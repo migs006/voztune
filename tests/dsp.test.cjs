@@ -204,6 +204,32 @@ for (const sr of [44100, 48000]) {
       `${cents(per110.f, 110).toFixed(1)} cents, clareza ${per110.clarity.toFixed(3)}`);
   }
 
+  // 12b) A camada de oitava sozinha tem que soar como uma voz mais grave, e não como a voz
+  // original com o volume pulsando (isso soa como um filtro metálico): a correlação no
+  // período original fica baixa e os harmônicos novos (ímpares de f/2) não ficam fracos.
+  for (const f of [110, 147, 196, 262]) {
+    const T0 = Math.round(sr / f);
+    const x = synthVoice(sr, 1.5, () => f, { noise: 0.002 });
+    const base = { retune: 0, humanize: 0, mix: 100, allowed: ALL };
+    const a0 = run(createAutotune(sr, { ...base, octave: 0 }).proc, x);
+    const a1 = run(createAutotune(sr, { ...base, octave: 100 }).proc, x);
+    const L = a1.map((v, i) => v - a0[i]);
+    const s0 = Math.round(0.5 * sr), n = Math.round(0.6 * sr);
+    let num = 0, d1 = 0, d2 = 0;
+    for (let i = s0; i < s0 + n; i++) { num += L[i] * L[i + T0]; d1 += L[i] * L[i]; d2 += L[i + T0] * L[i + T0]; }
+    const r = num / Math.sqrt(d1 * d2);
+    const amp = (fr) => {
+      let c = 0, q = 0;
+      for (let i = s0; i < s0 + n; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - s0) / n); c += w * L[i] * Math.cos(2 * Math.PI * fr * i / sr); q += w * L[i] * Math.sin(2 * Math.PI * fr * i / sr); }
+      return 20 * Math.log10(Math.hypot(c, q) + 1e-12);
+    };
+    let odd = 0, even = 0;
+    for (let k = 1; k <= 12; k++) { if (k % 2) odd += amp(k * f / 2); else even += amp(k * f / 2); }
+    const bal = (odd - even) / 6;
+    check(`camada de oitava em ${f} Hz soa uma oitava abaixo (sem "filtro")`, r < 0.2 && bal > -1,
+      `correlação no período original ${r.toFixed(2)}, harmônicos novos ${bal >= 0 ? '+' : ''}${bal.toFixed(1)} dB`);
+  }
+
   // 13) Flex-Tune: com flex alto, nota longe do alvo passa; perto do alvo é corrigida
   {
     const run1 = (flex, det) => {

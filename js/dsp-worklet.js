@@ -81,6 +81,11 @@ function autotuneWorkletSource() {
       this.inBuf = new Float32Array(size);
       this.outBuf = new Float32Array(size);
       this.outBuf2 = new Float32Array(size); // camada uma oitava abaixo
+      // a camada grave passa por um passa-baixas suave (800 Hz): sem ele ela fica
+      // mais brilhante que uma voz grave de verdade
+      this.octA = Math.exp(-2 * Math.PI * 800 / sr);
+      this.octZ = 0;
+      this.octMakeup = 1;
       this.n = 0; // total de amostras recebidas
 
       // Envelope (nível de entrada) ~20 ms
@@ -380,6 +385,17 @@ function autotuneWorkletSource() {
 
     // Grão com janela de Hann centrado em `om` (saída), lido em torno de `im` (entrada).
     // phi != 1 reamostra o grão => desloca os formantes sem mudar o pitch.
+    addGrainAsym(im, om, Hpre, Hpost, phi, gain, ob) {
+      const k0 = Math.ceil(om - Hpre), k1 = Math.floor(om + Hpost);
+      const wPre = Math.PI / Hpre, wPost = Math.PI / Hpost;
+      const M = this.MASK;
+      for (let k = k0; k <= k1; k++) {
+        const u = k - om;
+        const win = 0.5 + 0.5 * Math.cos(u * (u < 0 ? wPre : wPost));
+        ob[k & M] += win * gain * this.readInterp(im + u * phi);
+      }
+    }
+
     addGrain(im, om, H, phi, gain, ob) {
       const k0 = Math.ceil(om - H), k1 = Math.floor(om + H);
       const w = Math.PI / H;
@@ -417,6 +433,25 @@ function autotuneWorkletSource() {
       this.synthesizeOctave(phi);
     }
 
+    /** Pico de energia de curto prazo (janela ~T0/4) a até meio período de `c`. */
+    epochNear(c, T0) {
+      const ib = this.inBuf, M = this.MASK;
+      const L = Math.max(2, Math.round(T0 / 8));
+      const lo = Math.ceil(c - T0 / 2);
+      // não passa do que já chegou: o grão lê até T0 depois do centro
+      const hi = Math.min(Math.floor(c + T0 / 2), Math.floor(c + this.lead - T0 - L - 2));
+      if (hi <= lo) return Math.round(c);
+      let e = 0;
+      for (let j = lo - L; j <= lo + L; j++) { const v = ib[j & M]; e += v * v; }
+      let best = lo, bestE = e;
+      for (let k = lo + 1; k <= hi; k++) {
+        const vIn = ib[(k + L) & M], vOut = ib[(k - L - 1) & M];
+        e += vIn * vIn - vOut * vOut;
+        if (e > bestE) { bestE = e; best = k; }
+      }
+      return best;
+    }
+
     // Camada extra uma oitava abaixo (o "heartbreak" do 808s: Auto-Tune + oitava + distorção).
     // Só existe nos trechos com nota; consoantes ficam só na voz principal.
     synthesizeOctave(phi) {
@@ -429,10 +464,17 @@ function autotuneWorkletSource() {
         if (this.voiced) {
           const T0 = this.T0;
           const T1 = T0 / Math.pow(2, (this.shift - 12) / 12);
-          while (this.im2Next <= this.om2) { this.im2Prev = this.im2Next; this.im2Next += T0; }
-          const im = (this.om2 - this.im2Prev <= this.im2Next - this.om2) ? this.im2Prev : this.im2Next;
+          // Para descer uma oitava, cada grão precisa estar centrado no mesmo ponto de
+          // cada ciclo da voz (o pulso glotal). Com marcas em fase qualquer, o grão
+          // pega dois meios-ciclos e a saída continua na altura original, só
+          // modulada em volume (soa como um filtro metálico). Por isso o centro é o
+          // pico de energia do ciclo mais perto de om2.
+          const im = this.epochNear(this.om2, T0);
           const H = Math.min(T0 / phi, this.Tmax);
-          this.addGrain(im, this.om2, H, phi, clamp(Math.sqrt(T1 / H), 0.5, 1.6), this.outBuf2);
+          // janela assimétrica: sobe em 1/4 de período até o pulso e decai até o fim
+          // do período, como o pulso de uma voz grave de verdade (sem a cauda do
+          // ciclo anterior, que deixaria a altura original audível)
+          this.addGrainAsym(im, this.om2, H * 0.25, H, phi, clamp(Math.sqrt(T1 / (0.625 * H)), 0.5, 2), this.outBuf2);
           this.om2 += T1;
         } else {
           this.im2Prev = this.om2;
@@ -496,19 +538,22 @@ function autotuneWorkletSource() {
       }
       const mixT = this.p.bypass ? 0 : this.p.mix;
       const ob2 = this.outBuf2, oct = this.p.octave;
-      let mix = this.mix, agc = this.agc;
+      let mix = this.mix, agc = this.agc, oz = this.octZ;
+      const oa = this.octA, og = this.octMakeup;
       const step = (mixT - mix) / len, gStep = (agcT - agc) / len;
       for (let i = 0; i < len; i++) {
         const idx = (base + i) & M;
         mix += step;
         agc += gStep;
-        const wet = (ob[idx] + oct * ob2[idx]) * agc;
+        oz = (1 - oa) * ob2[idx] + oa * oz;
+        const wet = (ob[idx] + oct * og * oz) * agc;
         ob[idx] = 0;
         ob2[idx] = 0;
         const dry = ib[idx];
         out[i] = dry + mix * (wet - dry);
       }
       this.mix = mixT;
+      this.octZ = Math.abs(oz) < 1e-20 ? 0 : oz;
       this.agc = agcT;
       for (let ch = 1; ch < output.length; ch++) output[ch].set(out);
 
