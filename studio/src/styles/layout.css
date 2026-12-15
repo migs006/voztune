@@ -9,6 +9,7 @@
   background: var(--bg-1); border-right: 1px solid var(--line); overflow: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; color: var(--text); text-decoration: none !important; }
+.logo { display: block; width: auto; flex: none; user-select: none; }
 .brand-name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 6px; }
 .brand-sub { font-weight: 400; color: var(--text-3); font-size: 13px; }
 .new-btn { width: 100%; margin-bottom: 14px; justify-content: flex-start; padding: 0 12px; }
@@ -65,6 +66,7 @@
   :root { --sidebar: 64px; }
   .sidebar { align-items: center; padding: 14px 10px 12px; }
   .brand { padding: 2px 0 14px; }
+  .logo { height: auto; width: 44px; }
   .brand-name, .nav-text, .nav-count, .user-text { display: none; }
   .new-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
   .nav-item { width: 40px; height: 40px; justify-content: center; padding: 0; }

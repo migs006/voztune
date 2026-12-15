@@ -1,3 +1,6 @@
+import logoDark from '../assets/logo.png';
+import logoLight from '../assets/logo-light.png';
+import { useTheme } from '../lib/theme';
 /* Ícones desenhados para o VozTune (traço de 1,6 px em grade de 20). */
 const P: Record<string, string> = {
   plus: 'M10 4v12M4 10h12',
@@ -63,14 +66,8 @@ export function Icon({ name, size = 18, className, stroke = 1.6, title }: { name
   );
 }
 
-/** Marca: uma linha de afinação "travada" em degraus. */
-export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <rect width="28" height="28" rx="6" fill="var(--logo-bg)" />
-      <rect x="0.5" y="0.5" width="27" height="27" rx="5.5" fill="none" stroke="var(--line-2)" />
-      <path d="M5.5 18.5c1.5-.2 2.2-1.6 3.4-1.8" fill="none" stroke="var(--text-3)" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M8.5 18.5h3.5v-5h4v-4h3.5v7h3" fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
+/** Marca do app (imagem em assets/; versão escura do "A" no tema claro). */
+export function Logo({ size = 30 }: { size?: number }) {
+  const theme = useTheme();
+  return <img className="logo" src={theme === 'light' ? logoLight : logoDark} height={size} alt="" aria-hidden="true" draggable={false} />;
 }
