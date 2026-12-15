@@ -29,7 +29,9 @@ function arc(cx0: number, cy0: number, r: number, a0: number, a1: number) {
  * Knob de plugin: arraste para cima/baixo (Shift = ajuste fino), roda do mouse,
  * setas do teclado, duplo clique volta ao padrão.
  */
-export function Knob({ def, value, defaultValue, onChange, size = 64, large, label, onInfo, id }: Props) {
+export function Knob({ def, value: raw, defaultValue, onChange, size = 64, large, label, onInfo, id }: Props) {
+  // valor ausente (projeto salvo antes do controle existir): mostra o padrão em vez de NaN
+  const value = Number.isFinite(raw) ? raw : Number.isFinite(defaultValue) ? defaultValue! : def.min;
   const [drag, setDrag] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const st = useRef({ y: 0, v: 0 });

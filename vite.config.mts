@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, join, normalize } from 'node:path';
 
 /*
@@ -27,11 +28,31 @@ function serveEngine(): Plugin {
   };
 }
 
+/*
+ * Os scripts do motor têm sempre o mesmo endereço; sem isso o navegador pode usar
+ * uma cópia antiga deles junto com a interface nova (controles novos aparecem como
+ * "NaN" e o efeito não funciona). No build, cada um ganha ?v=<hash do conteúdo>.
+ */
+function versionEngine(): Plugin {
+  return {
+    name: 'voztune-engine-version',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace(/(<script src="\.\/(js\/[^"?]+\.js))"/g, (m, head: string, rel: string) => {
+        const file = join(ROOT, rel);
+        if (!existsSync(file)) return m;
+        const v = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
+        return `${head}?v=${v}"`;
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: resolve(ROOT, 'studio'),
   base: './',
   publicDir: false,
-  plugins: [react(), serveEngine()],
+  plugins: [react(), serveEngine(), versionEngine()],
   build: {
     outDir: ROOT,
     emptyOutDir: false,

@@ -18,6 +18,12 @@ subscribe(() => setThemePref(getState().prefs.theme));
 // usado pelos testes automáticos (tests/e2e.cjs)
 (window as unknown as { __voztune: unknown }).__voztune = { engine, getState };
 
+// cópia antiga do motor em cache (o navegador não pegou os js/*.js novos): pede para recarregar
+if (typeof (DEFAULT_SETTINGS as unknown as Record<string, unknown>).harm !== 'number') {
+  const r = sessionStorage.getItem('voztune.reloaded');
+  if (!r) { sessionStorage.setItem('voztune.reloaded', '1'); location.reload(); }
+} else sessionStorage.removeItem('voztune.reloaded');
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
