@@ -164,7 +164,19 @@ export function TuneRack(p: RackProps) {
           {knob('mix', 48)}
           {knob('octave', 48)}
         </div>
-        <div className="talk-row" onMouseEnter={() => p.setInfo(INFO.talkHarm)} onMouseLeave={() => p.setInfo(null)}>
+        <div className="talk-row" onMouseEnter={() => p.setInfo(INFO.distStyle)} onMouseLeave={() => p.setInfo(null)}>
+          {knob('dist', 48)}
+          <div className="talk-harm">
+            <span className="field-label">Estilo da distorção</span>
+            <Seg<string> label="Estilo da distorção" value={String(p.s.distStyle ?? 2)} onChange={(v) => p.set({ distStyle: Number(v) }, true)}
+              options={[
+                { value: '0', label: 'Leve', title: 'Válvula: aquece e encorpa sem rasgar.' },
+                { value: '1', label: 'Rádio', title: 'Megafone/telefone: banda estreita e saturação forte.' },
+                { value: '2', label: 'Fuzz', title: 'Guitarra distorcida, como no final de Runaway.' },
+              ]} />
+          </div>
+        </div>
+        <div className="talk-row talk-row-2" onMouseEnter={() => p.setInfo(INFO.talkHarm)} onMouseLeave={() => p.setInfo(null)}>
           {knob('talk', 48)}
           <div className="talk-harm">
             <span className="field-label">Harmonia do talkbox</span>

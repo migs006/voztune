@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS = {
   octave: 0,         // % camada uma oitava abaixo
   talk: 0,           // % talkbox (sintetizador falando pela sua boca)
   talkHarm: 0,       // harmonia do talkbox: 0 nenhuma, 1 terça, 2 acorde
+  dist: 0,           // % distorção da voz
+  distStyle: 2,      // estilo: 0 leve (válvula), 1 rádio, 2 fuzz (guitarra)
   // Timbre
   hp: 80,            // Hz (corta graves)
   body: 0,           // dB (200 Hz)
@@ -155,15 +157,15 @@ const FACTORY_PRESETS = [
   {
     id: 'runaway', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com um sintetizador falando junto.',
     basis: 'estimativa',
-    sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder/talkbox. Por isso: distorção forte, talkbox a 50%, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
+    sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder/talkbox. Por isso: distorção fuzz forte (80%, na aba Auto-Tune), talkbox a 50%, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
     sources: [
       { label: 'Wikipedia: Runaway', url: 'https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)' },
       { label: 'Mixdown: análise do My Beautiful Dark Twisted Fantasy', url: 'https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/' },
       { label: 'Splice: recriando o final de Runaway (VocalSynth 2)', url: 'https://splice.com/blog/?p=5035' },
     ],
     settings: {
-      retune: 25, humanize: 0, octave: 20, talk: 50, talkHarm: 0,
-      hp: 150, body: 3, presence: -2, air: -8, lp: 4500, drive: 85,
+      retune: 25, humanize: 0, octave: 20, talk: 50, talkHarm: 0, dist: 80, distStyle: 2,
+      hp: 150, body: 3, presence: -2, air: -8, lp: 4500, drive: 10,
       dblAmount: 40, dblDetune: 15, dblWidth: 90,
       delayDiv: '1/4', delayFb: 30, delayTone: 2500, delayMix: 12,
       revSize: 2.0, revDamp: 70, revPredelay: 20, revMix: 15,

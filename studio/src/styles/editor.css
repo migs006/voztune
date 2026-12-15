@@ -308,3 +308,4 @@
 .beat-pick { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-1); background: transparent; color: var(--text); }
 .beat-pick:hover { border-color: var(--accent-line); background: var(--accent-soft); }
 .beat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-row-2 { border-top: 0; padding-top: 4px; }

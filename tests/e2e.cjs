@@ -120,10 +120,15 @@ function parseWav(buf) {
   await page.keyboard.press('Home');
   s = await st();
   check('knob Talkbox desliga', s.data.projects[0].settings.talk === 0);
+  await page.locator('#k-dist').focus();
+  await page.keyboard.press('End');
+  await page.getByRole('group', { name: 'Estilo da distorção' }).getByRole('button', { name: 'Rádio' }).click();
+  s = await st();
+  check('distorção na aba Auto-Tune (knob + estilo)', s.data.projects[0].settings.dist === 100 && s.data.projects[0].settings.distStyle === 1);
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Runaway/ }).click();
   s = await st();
-  check('preset Runaway: distorção pesada + talkbox', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.drive === 85 && s.data.projects[0].settings.talk === 50);
+  check('preset Runaway: distorção pesada + talkbox', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.dist === 80 && s.data.projects[0].settings.distStyle === 2 && s.data.projects[0].settings.talk === 50);
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
 

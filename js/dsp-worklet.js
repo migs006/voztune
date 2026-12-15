@@ -125,6 +125,14 @@ function autotuneWorkletSource() {
       this.tbY = new Float32Array(256);
       this.tbGate = new Float32Array(256);
 
+      // Distorção da voz (3 estilos), com 2x de sobreamostragem no estágio não linear
+      this.dsStyle = -1;
+      this.dsPrev = 0;
+      this.dsAgc = 1;
+      this.dsPin = 0;
+      this.dsPout = 0;
+      this.dsAmt = 0;   // quantidade suavizada entre blocos
+
       // Envelope (nível de entrada) ~20 ms
       this.env = 0;
       this.envA = 1 - Math.exp(-1 / (0.02 * sr));
@@ -205,6 +213,8 @@ function autotuneWorkletSource() {
         flex: 0,          // 0..1 Flex-Tune (0 = corrige sempre)
         talk: 0,          // 0..1 quanto da voz vira talkbox
         talkHarm: 0,      // 0 = só a melodia, 1 = + terça, 2 = + terça e quinta
+        dist: 0,          // 0..1 distorção
+        distStyle: 2,     // 0 = leve (válvula), 1 = rádio, 2 = fuzz (guitarra)
       };
       this.allowed = new Array(12).fill(true);
 
@@ -230,6 +240,8 @@ function autotuneWorkletSource() {
       if (num(d.flex)) p.flex = clamp(d.flex, 0, 100) / 100;
       if (num(d.talk)) p.talk = clamp(d.talk, 0, 100) / 100;
       if (num(d.talkHarm)) p.talkHarm = clamp(Math.round(d.talkHarm), 0, 2);
+      if (num(d.dist)) p.dist = clamp(d.dist, 0, 100) / 100;
+      if (num(d.distStyle)) p.distStyle = clamp(Math.round(d.distStyle), 0, 2);
       if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
         this.allowed = d.allowed.map(Boolean);
@@ -664,6 +676,84 @@ function autotuneWorkletSource() {
       this.tbVg = vg < 1e-5 ? 0 : vg;
     }
 
+    /** Filtros de cada estilo de distorção (refeitos só quando o estilo muda). */
+    distSetup(style) {
+      const sr = this.sr, sr2 = 2 * sr;
+      // antes da não linearidade: corta graves (e, no rádio, os agudos) para a
+      // distorção não embolar; depois: tira o chiado áspero (no fuzz, como uma caixa de guitarra)
+      const pre = [[60, 0], [450, 3200], [180, 0]][style];
+      const post = [12000, 3000, 4500][style];
+      this.dsHp = makeBiquad('highpass', sr, pre[0], Math.SQRT1_2);
+      this.dsLpPre = pre[1] ? makeBiquad('lowpass', sr, pre[1], Math.SQRT1_2) : null;
+      this.dsAa1 = makeBiquad('lowpass', sr2, 0.42 * sr, 0.5412);
+      this.dsAa2 = makeBiquad('lowpass', sr2, 0.42 * sr, 1.3066);
+      this.dsLp1 = makeBiquad('lowpass', sr, Math.min(post, 0.45 * sr), 0.5412);
+      this.dsLp2 = makeBiquad('lowpass', sr, Math.min(post, 0.45 * sr), 1.3066);
+      this.dsStyle = style;
+    }
+
+    distShape(x, style, g) {
+      if (style === 0) {
+        // válvula: curva assimétrica suave (harmônicos pares, aquece sem "rasgar")
+        const b = 0.25;
+        return (Math.tanh(g * x + b) - Math.tanh(b)) / g;
+      }
+      if (style === 1) {
+        // rádio/megafone: corte duro e banda estreita
+        return clamp(g * x, -0.5, 0.5);
+      }
+      // fuzz: ganho enorme, quase onda quadrada (a voz vira guitarra, como no final de Runaway)
+      const y = Math.tanh(g * x);
+      return clamp(1.25 * y, -1, 1);
+    }
+
+    /** Distorção sobre a saída já afinada; o volume médio fica igual ao de antes. */
+    distort(out, len) {
+      const style = this.p.distStyle;
+      if (style !== this.dsStyle) this.distSetup(style);
+      const a0 = this.dsAmt, a1 = this.p.dist;
+      let pin = 0, pout = 0;
+      const gOf = (a) => style === 0 ? 1 + 8 * a : style === 1 ? 2 + 40 * a : 4 + 400 * a * a;
+      let prev = this.dsPrev;
+      if (!this.dsY || this.dsY.length < len) { this.dsY = new Float32Array(len); this.dsX = new Float32Array(len); this.dsW = new Float32Array(len); }
+      const ys = this.dsY, xs = this.dsX, ws = this.dsW;
+      // nível: compara a potência de entrada e saída (~0,3 s) e iguala
+      for (let i = 0; i < len; i++) {
+        const fr = (i + 1) / len;
+        const amt = a0 + (a1 - a0) * fr;
+        const x = out[i];
+        let v = runBiquad(this.dsHp, x);
+        if (this.dsLpPre) v = runBiquad(this.dsLpPre, v);
+        const g = gOf(amt);
+        // 2x: amostra do meio (interpolada) e a atual, filtradas na taxa dobrada
+        const m = 0.5 * (prev + v);
+        prev = v;
+        runBiquad(this.dsAa2, runBiquad(this.dsAa1, this.distShape(m, style, g)));
+        let y = runBiquad(this.dsAa2, runBiquad(this.dsAa1, this.distShape(v, style, g)));
+        y = runBiquad(this.dsLp2, runBiquad(this.dsLp1, y));
+        pin += x * x;
+        pout += y * y;
+        ys[i] = y;
+        xs[i] = x;
+        ws[i] = Math.min(1, amt * 4); // entra aos poucos no primeiro quarto do knob
+      }
+      this.dsPrev = Math.abs(prev) < 1e-20 ? 0 : prev;
+      this.dsAmt = a1;
+      const aP = 1 - Math.exp(-(len / this.sr) / 0.3);
+      const g0 = this.dsAgc;
+      if (pin > 1e-8 * len && pout > 1e-12) {
+        if (this.dsPin === 0) { this.dsPin = pin / len; this.dsPout = pout / len; }
+        this.dsPin += aP * (pin / len - this.dsPin);
+        this.dsPout += aP * (pout / len - this.dsPout);
+        if (this.dsPout > 1e-14) this.dsAgc = clamp(Math.sqrt(this.dsPin / this.dsPout), 0.02, 50);
+      }
+      const g1 = this.dsAgc;
+      for (let i = 0; i < len; i++) {
+        const g = g0 + (g1 - g0) * (i + 1) / len;
+        out[i] = xs[i] + ws[i] * (ys[i] * g - xs[i]);
+      }
+    }
+
     process(inputs, outputs) {
       const output = outputs[0];
       if (!output || output.length === 0) return true;
@@ -738,6 +828,8 @@ function autotuneWorkletSource() {
         const dry = ib[(base + i) & M];
         out[i] = dry + mix * (wetA[i] - dry);
       }
+      if (!this.p.bypass && (this.p.dist > 0 || this.dsAmt > 0)) this.distort(out, len);
+      else { this.dsAmt = 0; this.dsPrev = 0; this.dsPin = 0; this.dsPout = 0; this.dsAgc = 1; }
       this.mix = mixT;
       this.octZ = Math.abs(oz) < 1e-20 ? 0 : oz;
       this.agc = agcT;

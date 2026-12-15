@@ -326,6 +326,24 @@ for (const sr of [44100, 48000]) {
     check('talkbox roda em tempo real', secs / 5 < 0.25, `${(100 * secs / 5).toFixed(1)}% de um núcleo`);
   }
 
+  // 16) Distorção da voz: mesmo volume e mesma nota, mais harmônicos, silêncio continua silêncio
+  {
+    const x = synthVoice(sr, 1.6, () => 220, { noise: 0.001 });
+    const st = Math.round(0.5 * sr), len = Math.round(0.8 * sr);
+    const crest = (y) => { let pk = 0; for (let i = st; i < st + len; i++) pk = Math.max(pk, Math.abs(y[i])); return pk / rms(y, st, len); };
+    const y0 = run(createAutotune(sr, { retune: 0, allowed: ALL }).proc, x);
+    for (const [style, name] of [[0, 'leve'], [1, 'rádio'], [2, 'fuzz']]) {
+      const y = run(createAutotune(sr, { retune: 0, allowed: ALL, dist: 85, distStyle: style }).proc, x);
+      const g = 20 * Math.log10(rms(y, st, len) / rms(y0, st, len));
+      const pm = measurePitch(y, sr, st, 4096, 220);
+      check(`distorção ${name}: mesmo volume, mesma nota e voz mais "quadrada"`,
+        Math.abs(g) < 1 && Math.abs(cents(pm.f, 220)) < 3 && crest(y) < crest(y0) - 0.4 && y.every(Number.isFinite),
+        `${g.toFixed(1)} dB, fator de crista ${crest(y).toFixed(2)} (sem: ${crest(y0).toFixed(2)})`);
+    }
+    const z = run(createAutotune(sr, { retune: 0, allowed: ALL, dist: 100, distStyle: 2 }).proc, new Float32Array(sr));
+    check('distorção em silêncio fica em silêncio', z.every((v) => Math.abs(v) < 1e-6));
+  }
+
   // 10) Desempenho: segundos de CPU por segundo de áudio
   {
     const x = synthVoice(sr, 10, (t) => 150 + 60 * Math.sin(t));

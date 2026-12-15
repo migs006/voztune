@@ -78,6 +78,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Formant | Muda o timbre (mais grosso ou mais fino) sem mudar a nota. |
 | Mix | Proporção entre voz afinada e voz original. |
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
+| Distorção | Distorce a voz já afinada, com o volume igual. Estilos: **Leve** (válvula, aquece), **Rádio** (megafone/telefone) e **Fuzz** (voz virando guitarra, como no final de Runaway). Diferente da Saturação dos Efeitos, funciona mesmo com os Efeitos desligados. |
 | Talkbox | Troca a voz por um sintetizador que "fala" com a sua boca (intro de 24K Magic). O sintetizador toca a nota já afinada; as consoantes continuam sendo a sua voz. **Harmonia**: Melodia, + Terça ou Acorde (dentro da escala). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
@@ -156,8 +157,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 120 testes do DSP (precisão, escala, retune, flex-tune, formant, talkbox, nível, CPU)
-npm run test:e2e     # 73 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 128 testes do DSP (precisão, escala, retune, flex-tune, formant, talkbox, distorção, nível, CPU)
+npm run test:e2e     # 74 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

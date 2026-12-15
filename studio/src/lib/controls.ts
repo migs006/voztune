@@ -45,6 +45,10 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     label: 'Oitava abaixo', short: 'Oitava −1', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligada' : v + '%'),
     help: 'Acrescenta uma segunda voz sua cantando uma oitava abaixo. Deixa o vocal grave e encorpado, como no 808s & Heartbreak.',
   },
+  dist: {
+    label: 'Distorção', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligada' : v + '%'),
+    help: 'Distorce a voz já afinada, como no final de Runaway. Escolha o estilo ao lado: Leve aquece, Rádio deixa com cara de megafone e Fuzz transforma a voz numa guitarra distorcida. O volume continua o mesmo.',
+  },
   talk: {
     label: 'Talkbox', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : v + '%'),
     help: 'Troca a sua voz por um sintetizador que "fala" com a sua boca, como o talkbox da intro de 24K Magic. O sintetizador toca a nota já afinada; as consoantes continuam sendo a sua voz. Funciona melhor com Retune rápido e o tom certo.',
@@ -125,6 +129,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
 };
 
 export const INFO = {
+  distStyle: 'Distorção da voz: Leve (válvula) aquece sem rasgar; Rádio corta graves e agudos e satura forte, como megafone ou telefone; Fuzz é a voz virando guitarra distorcida, como no final de Runaway. O volume fica igual ao da voz sem distorção.',
   talkHarm: 'Talkbox: um sintetizador toca a nota que você canta (já afinada) e a sua boca dá forma a ele, como no talkbox de 24K Magic. Em Harmonia, "+ Terça" e "Acorde" acrescentam vozes dentro da escala escolhida.',
   key: 'Tom da música. As notas da escala ficam destacadas no gráfico: a voz só é puxada para elas. Use "Detectar" para descobrir o tom pelo próprio áudio.',
   voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
@@ -137,4 +142,4 @@ export const INFO = {
   idle: 'Passe o mouse sobre um controle para ver o que ele faz.',
 };
 
-export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave', 'talk'];
+export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave', 'talk', 'dist'];

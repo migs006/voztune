@@ -10,7 +10,7 @@ declare global {
   interface EngineSettings {
     retune: number; humanize: number; mix: number;
     transpose: number; formant: number; octave: number;
-    talk: number; talkHarm: number;
+    talk: number; talkHarm: number; dist: number; distStyle: number;
     hp: number; body: number; presence: number; air: number; lp: number; drive: number;
     dblAmount: number; dblDetune: number; dblWidth: number;
     delayDiv: DelayDivision; delayFb: number; delayTone: number; delayMix: number;
