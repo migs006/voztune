@@ -64,10 +64,10 @@ export function Icon({ name, size = 18, className, stroke = 1.6, title }: { name
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <rect width="28" height="28" rx="6" fill="#16171b" />
-      <rect x="0.5" y="0.5" width="27" height="27" rx="5.5" fill="none" stroke="#2c2f35" />
-      <path d="M5.5 18.5c1.5-.2 2.2-1.6 3.4-1.8" fill="none" stroke="#6c717b" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M8.5 18.5h3.5v-5h4v-4h3.5v7h3" fill="none" stroke="#9d8cff" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+      <rect width="28" height="28" rx="6" fill="#181818" />
+      <rect x="0.5" y="0.5" width="27" height="27" rx="5.5" fill="none" stroke="#303030" />
+      <path d="M5.5 18.5c1.5-.2 2.2-1.6 3.4-1.8" fill="none" stroke="#727272" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M8.5 18.5h3.5v-5h4v-4h3.5v7h3" fill="none" stroke="#44e08a" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

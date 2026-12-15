@@ -120,8 +120,8 @@ export function Knob({ def, value, defaultValue, onChange, size = 64, large, lab
           <circle cx={c} cy={c} r={inner} fill="url(#kg)" stroke="var(--line-3)" />
           <defs>
             <radialGradient id="kg" cx="50%" cy="30%" r="75%">
-              <stop offset="0" stopColor="#2a2c32" />
-              <stop offset="1" stopColor="#17181c" />
+              <stop offset="0" stopColor="#2e2e2e" />
+              <stop offset="1" stopColor="#1a1a1a" />
             </radialGradient>
           </defs>
           <line x1={c + Math.cos(rad) * inner * 0.35} y1={c + Math.sin(rad) * inner * 0.35}

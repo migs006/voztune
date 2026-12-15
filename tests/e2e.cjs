@@ -106,7 +106,7 @@ function parseWav(buf) {
   await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
   s = await st();
   proj = s.data.projects[0];
-  check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 26 && proj.settings.retune === 0);
+  check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 10 && proj.settings.retune === 0);
   check('tom e escala não mudam com o preset', proj.settings.key === 9 && proj.settings.scale === 'minor');
   await page.getByRole('button', { name: 'De onde vêm esses valores?' }).click();
   check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());

@@ -24,17 +24,17 @@ const LIVE_SPAN = 8;     // s visíveis no modo microfone
 const C = {
   grid: 'rgba(255,255,255,0.035)',
   gridStrong: 'rgba(255,255,255,0.06)',
-  rowOn: 'rgba(157,140,255,0.055)',
-  rowRoot: 'rgba(157,140,255,0.1)',
-  text3: '#6c717b',
-  text2: '#a3a7b0',
-  text4: '#4b4f57',
-  accent: '#9d8cff',
-  inp: 'rgba(190,194,204,0.55)',
-  wave: '#3b3f47',
-  waveHi: '#5a5f69',
-  line: '#222429',
-  bg1: '#0f1012',
+  rowOn: 'rgba(68,224,138,0.055)',
+  rowRoot: 'rgba(68,224,138,0.1)',
+  text3: '#727272',
+  text2: '#aaaaaa',
+  text4: '#515151',
+  accent: '#44e08a',
+  inp: 'rgba(197,197,197,0.55)',
+  wave: '#414141',
+  waveHi: '#606060',
+  line: '#262626',
+  bg1: '#101010',
 };
 
 function noteName(m: number) { return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }
@@ -144,9 +144,9 @@ export function Arrange(p: Props) {
       const pc = ((m % 12) + 12) % 12;
       const y = yOf(m);
       const black = [1, 3, 6, 8, 10].includes(pc);
-      if (black) { g.fillStyle = '#0a0a0c'; g.fillRect(0, y - rowH / 2 + 0.5, 22, rowH - 1); }
+      if (black) { g.fillStyle = '#0b0b0b'; g.fillRect(0, y - rowH / 2 + 0.5, 22, rowH - 1); }
       if (allowed[pc]) {
-        g.fillStyle = pc === rootPc ? C.accent : 'rgba(157,140,255,0.55)';
+        g.fillStyle = pc === rootPc ? C.accent : 'rgba(68,224,138,0.55)';
         g.fillRect(GUTTER - 3, y - rowH / 2 + 1, 2, rowH - 2);
       }
       if (rowH >= 9 && (allowed[pc] || pc === 0)) {
@@ -284,7 +284,7 @@ export function Arrange(p: Props) {
         g.restore();
         // nível de entrada como barras na faixa de onda
         const mid = waveTop + WAVE_H / 2;
-        g.fillStyle = engine.recording ? 'rgba(255,95,95,0.5)' : 'rgba(90,95,105,0.8)';
+        g.fillStyle = engine.recording ? 'rgba(255,95,95,0.5)' : 'rgba(98,98,98,0.8)';
         for (const f of arr) {
           const x = xOf(f.t);
           if (x < x0) continue;
@@ -318,10 +318,10 @@ export function Arrange(p: Props) {
       }
       const x = GUTTER + (pos - v.start) * v.pps;
       if (x >= GUTTER) {
-        g.fillStyle = 'rgba(157,140,255,0.07)';
+        g.fillStyle = 'rgba(68,224,138,0.07)';
         g.fillRect(GUTTER, waveTop, Math.min(plotW, x - GUTTER), WAVE_H);
         if (x <= size.w) {
-          g.fillStyle = '#ecedf0';
+          g.fillStyle = '#eeeeee';
           g.fillRect(Math.round(x) - 0.5, RULER, 1, size.h - RULER);
           g.beginPath();
           g.moveTo(x - 5, RULER - 9); g.lineTo(x + 5, RULER - 9); g.lineTo(x + 5, RULER - 4); g.lineTo(x, RULER); g.lineTo(x - 5, RULER - 4);
@@ -348,9 +348,9 @@ export function Arrange(p: Props) {
         g.font = '500 10px "Geist Mono", ui-monospace, monospace';
         const tw = g.measureText(label).width + 10;
         const bx = Math.min(h.x + 8, size.w - tw - 4);
-        g.fillStyle = '#202227';
+        g.fillStyle = '#242424';
         g.fillRect(bx, RULER + 6, tw, 18);
-        g.fillStyle = '#ecedf0';
+        g.fillStyle = '#eeeeee';
         g.fillText(label, bx + 5, RULER + 19);
       }
     };
@@ -419,7 +419,7 @@ export function Arrange(p: Props) {
     <div className="arrange" ref={wrap}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { hover.current = null; }}
-      onMouseEnter={() => p.onInfo('Gráfico de afinação: linha cinza é a nota que foi cantada, linha violeta é a nota depois do Auto-Tune. As faixas destacadas são as notas da escala; clique nos nomes à esquerda para ligar ou desligar uma nota. Clique na linha do tempo para pular para aquele ponto; Ctrl + roda dá zoom.')}
+      onMouseEnter={() => p.onInfo('Gráfico de afinação: linha cinza é a nota que foi cantada, linha verde é a nota depois do Auto-Tune. As faixas destacadas são as notas da escala; clique nos nomes à esquerda para ligar ou desligar uma nota. Clique na linha do tempo para pular para aquele ponto; Ctrl + roda dá zoom.')}
       onMouseLeave={() => p.onInfo(null)}
       role="application" aria-label="Linha do tempo com gráfico de afinação e forma de onda">
       <canvas ref={base} className="arrange-layer" />

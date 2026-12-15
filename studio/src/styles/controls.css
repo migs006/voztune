@@ -14,7 +14,7 @@
 .btn:disabled { opacity: 0.45; }
 .btn svg { flex: none; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.btn-primary:hover:not(:disabled) { background: #ada0ff; border-color: #ada0ff; }
+.btn-primary:hover:not(:disabled) { background: #6cea9f; border-color: #6cea9f; }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover:not(:disabled) { background: var(--bg-3); border-color: transparent; color: var(--text); }
 .btn-danger { color: var(--danger); }
@@ -194,7 +194,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 /* ------------------------------------------------------------------ modal */
 .scrim {
   position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px;
-  background: rgba(5, 5, 7, 0.66); backdrop-filter: blur(3px);
+  background: rgba(6, 6, 6, 0.66); backdrop-filter: blur(3px);
   animation: fade 0.16s var(--ease);
 }
 .modal {
@@ -215,7 +215,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 @media (max-width: 720px) { .toasts { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); } }
 .toast {
   display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px 11px 14px;
-  background: #1d1f24; border-radius: var(--r-2); box-shadow: var(--shadow-pop);
+  background: #202020; border-radius: var(--r-2); box-shadow: var(--shadow-pop);
   font-size: 13px; line-height: 1.45; pointer-events: auto; animation: rise 0.2s var(--ease);
 }
 .toast .dot { margin-top: 7px; color: var(--signal); }

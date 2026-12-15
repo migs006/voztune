@@ -36,10 +36,10 @@ const DEFAULT_SETTINGS = {
   delayTone: 5000,   // Hz
   delayMix: 0,       // %
   // Reverb
-  revSize: 1.6,      // s
+  revSize: 1.2,      // s
   revDamp: 50,       // %
   revPredelay: 20,   // ms
-  revMix: 12,        // %
+  revMix: 8,         // %
 };
 
 /*
@@ -56,12 +56,12 @@ const FACTORY_PRESETS = [
     basis: 'fonte',
     sourced: 'Retune lento e Humanize alto para correção natural (recomendação da Antares).',
     sources: [{ label: 'Antares: guia de afinação', url: 'https://antarestech.com/community/pitch-correction-the-complete-guide-to-tuning-vocals' }],
-    settings: { retune: 80, humanize: 45, revMix: 10, revSize: 1.4 },
+    settings: { retune: 80, humanize: 45, revMix: 5, revSize: 1.0, revPredelay: 15 },
   },
   {
-    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas, eco no tempo e reverb grande e escuro.',
+    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas e eco no tempo da batida.',
     basis: 'estimativa',
-    sourced: 'Nenhum engenheiro publicou as configurações dele. Usei o que os guias concordam: correção bem rápida (0–15), no tom da batida, reverb longo (2,5–4 s) e delay de 1/4.',
+    sourced: 'Nenhum engenheiro publicou as configurações dele. Usei o que os guias concordam: correção bem rápida (0–15), no tom da batida e delay de 1/4. O reverb longo que esses guias sugerem não tem fonte, então deixei baixo (o espaço vem do eco).',
     sources: [
       { label: 'VocalPresets: Travis Scott', url: 'https://vocalpresets.com/blog/travis-scott-vocal-chain' },
       { label: 'Onloopin: Travis Scott', url: 'https://onloopin.com/blog/how-to-sound-like-travis-scott' },
@@ -71,7 +71,7 @@ const FACTORY_PRESETS = [
       hp: 120, body: -1, presence: 3, air: 2, lp: 14000, drive: 28,
       dblAmount: 45, dblDetune: 12, dblWidth: 85,
       delayDiv: '1/4', delayFb: 30, delayTone: 3500, delayMix: 18,
-      revSize: 3.5, revDamp: 70, revPredelay: 30, revMix: 26,
+      revSize: 1.8, revDamp: 65, revPredelay: 30, revMix: 10,
     },
   },
   {
@@ -87,24 +87,25 @@ const FACTORY_PRESETS = [
       hp: 100, presence: 2, air: 3,
       dblAmount: 15, dblDetune: 6, dblWidth: 60,
       delayDiv: '1/4', delayFb: 20, delayTone: 6000, delayMix: 10,
-      revSize: 1.4, revDamp: 40, revPredelay: 15, revMix: 14,
+      revSize: 1.0, revDamp: 40, revPredelay: 15, revMix: 6,
     },
   },
   {
-    id: 'future', name: 'Future', desc: 'Autotune pesado, voz grave e escura, eco de 1/4 e reverb.',
+    id: 'future', name: 'Future', desc: 'Autotune pesado, voz grave e escura, eco de 1/4 e só um toque de reverb.',
     basis: 'parcial',
-    sourced: 'O engenheiro dele (Seth Firkins) disse que retune abaixo de ~15 já soa robótico, e que Future grava ouvindo Auto-Tune + delay de 1/4 + reverb. Os níveis exatos são estimativa.',
+    sourced: 'O engenheiro dele (Seth Firkins) disse que retune abaixo de ~15 já soa robótico, e que Future grava ouvindo Auto-Tune + delay de 1/4 + reverb. À Sound On Sound ele contou que o reverb era o D-Verb padrão do Pro Tools, sala comum, mix de 12–15% e pre-delay de 12 ms (usei 13%). O resto é estimativa.',
     sources: [
       { label: 'Complex: Seth Firkins', url: 'https://www.complex.com/music/a/kyle-kramer/the-t-pain-efffect-how-auto-tune-ruined-music-and-saved-hip-hop' },
       { label: 'Paste: Auto-Tune', url: 'https://www.pastemagazine.com/music/scene-report/finding-your-voice-through-auto-tune' },
       { label: 'Red Bull Music Academy', url: 'https://daily.redbullmusicacademy.com/2017/08/seth-firkins-interview/' },
+      { label: 'Sound On Sound: Inside Track Future', url: 'https://www.soundonsound.com/techniques/inside-track-future-draco' },
     ],
     settings: {
       retune: 10, humanize: 0, formant: -1,
       hp: 90, body: 2, presence: 1, air: -1, lp: 11000, drive: 20,
       dblAmount: 30, dblDetune: 10, dblWidth: 70,
       delayDiv: '1/4', delayFb: 35, delayTone: 3000, delayMix: 22,
-      revSize: 2.8, revDamp: 65, revPredelay: 25, revMix: 28,
+      revSize: 1.2, revDamp: 50, revPredelay: 12, revMix: 13,
     },
   },
   {
@@ -117,20 +118,20 @@ const FACTORY_PRESETS = [
       hp: 130, body: -2, presence: 3, air: 5, drive: 10,
       dblAmount: 35, dblDetune: 14, dblWidth: 90,
       delayDiv: '1/8', delayFb: 25, delayTone: 6000, delayMix: 12,
-      revSize: 1.8, revDamp: 35, revPredelay: 15, revMix: 14,
+      revSize: 1.0, revDamp: 35, revPredelay: 15, revMix: 7,
     },
   },
   {
-    id: 'don', name: 'Don Toliver', desc: 'Suave e melódico, correção mais natural, bastante ambiência.',
+    id: 'don', name: 'Don Toliver', desc: 'Suave e melódico, correção mais natural, ambiência vinda do eco.',
     basis: 'estimativa',
-    sourced: 'Não há configurações publicadas. Um relato da turnê dele cita reverb do álbum, um eco curto e um eco longo. Os guias sugerem reverb de 2–3 s e delay baixo de 1/8 pontuada.',
+    sourced: 'Não há configurações publicadas. Um relato da turnê dele cita reverb do álbum, um eco curto e um eco longo. Os guias sugerem delay baixo de 1/8 pontuada; o reverb de 2–3 s que eles citam não tem fonte, então usei um reverb curto e baixo.',
     sources: [{ label: 'VocalPresets: Don Toliver', url: 'https://vocalpresets.com/blog/don-toliver-vocal-chain' }],
     settings: {
       retune: 12, humanize: 30,
       hp: 100, body: 1, presence: 1, air: 2, lp: 15000, drive: 5,
       dblAmount: 30, dblDetune: 9, dblWidth: 80,
       delayDiv: '1/8D', delayFb: 35, delayTone: 3200, delayMix: 18,
-      revSize: 2.8, revDamp: 55, revPredelay: 30, revMix: 32,
+      revSize: 1.8, revDamp: 55, revPredelay: 30, revMix: 12,
     },
   },
   {
@@ -143,7 +144,7 @@ const FACTORY_PRESETS = [
       hp: 110, body: -1, presence: 2, air: 1, lp: 13000, drive: 32,
       dblAmount: 20, dblDetune: 8, dblWidth: 60,
       delayDiv: '1/4', delayFb: 30, delayTone: 3000, delayMix: 15,
-      revSize: 3.2, revDamp: 70, revPredelay: 35, revMix: 28,
+      revSize: 1.8, revDamp: 70, revPredelay: 30, revMix: 10,
     },
   },
   {
@@ -156,7 +157,7 @@ const FACTORY_PRESETS = [
       hp: 110, presence: 3, air: 3, drive: 15,
       dblAmount: 40, dblDetune: 15, dblWidth: 85,
       delayDiv: '1/8', delayFb: 25, delayTone: 4500, delayMix: 18,
-      revSize: 1.6, revDamp: 45, revPredelay: 15, revMix: 20,
+      revSize: 1.0, revDamp: 45, revPredelay: 15, revMix: 8,
     },
   },
 ];

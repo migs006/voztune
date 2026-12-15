@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 
 /**
  * Animação de fundo: uma voz "desafinada" (linha cinza, ondulando) e a mesma
- * voz depois do autotune (degraus violeta), rolando da direita para a esquerda.
+ * voz depois do autotune (degraus verdes), rolando da direita para a esquerda.
  */
 function PitchAnimation() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -48,7 +48,7 @@ function PitchAnimation() {
       }
       const t0 = time * 0.55;
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(163,167,176,0.45)';
+      ctx.strokeStyle = 'rgba(170,170,170,0.45)';
       ctx.beginPath();
       for (let x = 0; x <= w; x += 2) {
         const t = t0 + x / pxs;
@@ -58,9 +58,9 @@ function PitchAnimation() {
       }
       ctx.stroke();
       const grad = ctx.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, 'rgba(157,140,255,0)');
-      grad.addColorStop(0.35, 'rgba(157,140,255,0.9)');
-      grad.addColorStop(1, 'rgba(157,140,255,0.9)');
+      grad.addColorStop(0, 'rgba(68,224,138,0)');
+      grad.addColorStop(0.35, 'rgba(68,224,138,0.9)');
+      grad.addColorStop(1, 'rgba(68,224,138,0.9)');
       ctx.strokeStyle = grad;
       ctx.lineWidth = 2.2;
       ctx.beginPath();

@@ -2,25 +2,25 @@
 :root {
   color-scheme: dark;
 
-  --bg: #0b0b0d;
-  --bg-1: #0f1012;        /* barra lateral, régua */
-  --bg-2: #131417;        /* painéis */
-  --bg-3: #191a1e;        /* campos e botões */
-  --bg-4: #202227;        /* hover */
-  --line: #222429;
-  --line-2: #2c2f35;
-  --line-3: #3a3e46;
+  --bg: #0c0c0c;
+  --bg-1: #101010;        /* barra lateral, régua */
+  --bg-2: #151515;        /* painéis */
+  --bg-3: #1c1c1c;        /* campos e botões */
+  --bg-4: #242424;        /* hover */
+  --line: #262626;
+  --line-2: #303030;
+  --line-3: #404040;
 
-  --text: #ecedf0;
-  --text-2: #a3a7b0;
-  --text-3: #6c717b;
-  --text-4: #4b4f57;
+  --text: #eeeeee;
+  --text-2: #aaaaaa;
+  --text-3: #727272;
+  --text-4: #515151;
 
-  --accent: #9d8cff;      /* violeta elétrico: correção, seleção, ação principal */
-  --accent-strong: #8a76ff;
-  --accent-ink: #120d2b;
-  --accent-soft: rgba(157, 140, 255, 0.13);
-  --accent-line: rgba(157, 140, 255, 0.38);
+  --accent: #44e08a;      /* verde neon: correção, seleção, ação principal */
+  --accent-strong: #2fc874;
+  --accent-ink: #05200f;
+  --accent-soft: rgba(68, 224, 138, 0.13);
+  --accent-line: rgba(68, 224, 138, 0.38);
 
   --signal: #39e09b;      /* verde: nível bom, ligado */
   --signal-soft: rgba(57, 224, 155, 0.14);
