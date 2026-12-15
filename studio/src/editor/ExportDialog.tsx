@@ -1,0 +1,109 @@
+import { useState } from 'react';
+import { Modal, Seg, Switch } from '../components/Controls';
+import { Icon } from '../components/Icon';
+import { toast } from '../components/Toasts';
+import { renderMix } from '../engine/offline';
+import type { Project } from '../lib/types';
+import { downloadBlob, fmtBytes, fmtClock, safeFileName } from '../lib/util';
+import { actions, presetName, useStore } from '../store/store';
+
+type Stage = { kind: 'idle' } | { kind: 'work'; label: string; p: number } | { kind: 'done'; blob: Blob; name: string } | { kind: 'error'; msg: string };
+
+export function ExportDialog({ project, buffer, onClose }: { project: Project; buffer: AudioBuffer; onClose: () => void }) {
+  const prefs = useStore((s) => s.prefs);
+  const [format, setFormat] = useState(prefs.exportFormat);
+  const [fx, setFx] = useState(project.fxOn);
+  const [tail, setTail] = useState(prefs.reverbTail);
+  const preset = presetName(project.preset);
+  const [name, setName] = useState(`${project.name} (${preset})`);
+  const [stage, setStage] = useState<Stage>({ kind: 'idle' });
+  const working = stage.kind === 'work';
+  const tailS = tail && fx ? Math.min(3, Math.max(0.5, project.settings.revSize * 0.6)) : 0.05;
+
+  const run = async () => {
+    actions.setPrefs({ exportFormat: format, reverbTail: tail });
+    try {
+      setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: 0 });
+      const mix = await renderMix(buffer, project.settings, {
+        autotune: project.autotuneOn, fx, tail: tailS,
+        onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
+      });
+      let blob: Blob;
+      if (format === 'mp3') {
+        setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 });
+        blob = await encodeMp3(mix.L, mix.R, mix.sampleRate, (f) => setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 + f * 0.5 }));
+      } else {
+        blob = encodeWav(mix.L, mix.R, mix.sampleRate);
+      }
+      const file = safeFileName(name) + '.' + format;
+      await actions.addHistory(blob, {
+        projectId: project.id, projectName: project.name, fileName: file, format,
+        duration: mix.L.length / mix.sampleRate, preset,
+      });
+      downloadBlob(blob, file);
+      setStage({ kind: 'done', blob, name: file });
+      toast(`${file} exportado.`);
+    } catch (e) {
+      console.error(e);
+      setStage({ kind: 'error', msg: (e as Error).message || String(e) });
+    }
+  };
+
+  const pct = stage.kind === 'work' ? Math.round(stage.p * 100) : 0;
+  return (
+    <Modal title="Exportar vocal" onClose={() => { if (!working) onClose(); }}
+      footer={stage.kind === 'done' ? (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={() => downloadBlob(stage.blob, stage.name)}><Icon name="download" size={16} /> Baixar de novo</button>
+          <button type="button" className="btn btn-primary" onClick={onClose} data-autofocus>Concluir</button>
+        </>
+      ) : (
+        <>
+          <button type="button" className="btn btn-ghost" disabled={working} onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn-primary" disabled={working || !name.trim()} onClick={run}>
+            {working ? <span className="spinner" /> : <Icon name="download" size={16} />} Exportar {format.toUpperCase()}
+          </button>
+        </>
+      )}>
+      {stage.kind === 'done' ? (
+        <div className="export-done">
+          <span className="done-icon"><Icon name="check" size={22} stroke={2.2} /></span>
+          <div>
+            <strong>{stage.name}</strong>
+            <p className="muted">{fmtBytes(stage.blob.size)} · salvo também em Arquivos processados</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="ex-name">Nome do arquivo</label>
+            <input id="ex-name" className="input" value={name} maxLength={80} disabled={working} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="ex-grid">
+            <div className="field">
+              <span className="field-label">Formato</span>
+              <Seg label="Formato" value={format} onChange={(v) => !working && setFormat(v)}
+                options={[{ value: 'wav', label: 'WAV · 16 bits' }, { value: 'mp3', label: 'MP3 · 320 kbps' }]} />
+            </div>
+            <div className="ex-opts">
+              <Switch checked={fx} onChange={(v) => !working && setFx(v)} label="Com efeitos (timbre, dobra, eco, reverb)" />
+              <Switch checked={tail && fx} onChange={(v) => !working && setTail(v)} label="Deixar o eco e o reverb terminarem" />
+            </div>
+          </div>
+          <dl className="ex-summary">
+            <div><dt>Duração</dt><dd className="mono">{fmtClock(buffer.duration + (fx ? tailS : 0), 1)}</dd></div>
+            <div><dt>Qualidade</dt><dd>{(buffer.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz, estéreo</dd></div>
+            <div><dt>Auto-Tune</dt><dd>{project.autotuneOn ? preset : 'Desligado'}</dd></div>
+          </dl>
+          {stage.kind === 'work' && (
+            <div className="field" role="status">
+              <span className="field-label">{stage.label}… <span className="mono">{pct}%</span></span>
+              <div className="progress"><i style={{ width: pct + '%' }} /></div>
+            </div>
+          )}
+          {stage.kind === 'error' && <p className="ex-error">Não foi possível exportar: {stage.msg}</p>}
+        </>
+      )}
+    </Modal>
+  );
+}

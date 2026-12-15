@@ -1,0 +1,285 @@
+/*
+ * Teste de ponta a ponta no Chromium (Playwright), usando o build da raiz.
+ *   npm run build && npm run test:e2e
+ * Usa um microfone falso tocando uma melodia desafinada.
+ */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+const { measurePitch, cents, midiToHz } = require('./harness.cjs');
+
+const ROOT = path.join(__dirname, '..');
+const SHOTS = process.env.SHOTS || '';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wav': 'audio/wav' };
+
+let fails = 0, oks = 0;
+function check(name, cond, detail) {
+  if (cond) { oks++; console.log(`  ok   ${name}${detail ? '  (' + detail + ')' : ''}`); }
+  else { fails++; console.log(`  FAIL ${name}${detail ? '  (' + detail + ')' : ''}`); }
+}
+
+function serve() {
+  const srv = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split('?')[0]);
+    let f = path.normalize(path.join(ROOT, u === '/' ? 'index.html' : u));
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  return new Promise((r) => srv.listen(0, () => r(srv)));
+}
+
+function parseWav(buf) {
+  const ch = buf.readUInt16LE(22), sr = buf.readUInt32LE(24);
+  let off = 12;
+  while (buf.toString('ascii', off, off + 4) !== 'data') off += 8 + buf.readUInt32LE(off + 4);
+  const n = buf.readUInt32LE(off + 4) / 2 / ch;
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = buf.readInt16LE(off + 8 + i * ch * 2) / 32768;
+  return { x, sr };
+}
+
+(async () => {
+  const wav = path.join(require('os').tmpdir(), 'voztune-mic.wav');
+  execFileSync('node', [path.join(__dirname, 'make-test-wav.cjs'), wav]);
+  const srv = await serve();
+  const URL = `http://localhost:${srv.address().port}/`;
+  const browser = await chromium.launch({
+    env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, // nomes de arquivo com acento
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, '--autoplay-policy=no-user-gesture-required'],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  await ctx.grantPermissions(['microphone']);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const st = () => page.evaluate(() => {
+    const s = window.__voztune.getState();
+    return JSON.parse(JSON.stringify({ data: s.data, prefs: s.prefs }));
+  });
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
+  const waitAnalysis = async () => {
+    await page.waitForTimeout(400);
+    await page.waitForSelector('.arrange-badge', { state: 'detached', timeout: 20000 });
+  };
+
+  console.log('\n== início');
+  await page.goto(URL);
+  await page.waitForSelector('.drop');
+  check('página inicial carrega', await page.locator('h1').innerText() === 'Afine um vocal novo');
+  await shot('01-inicio-vazio');
+
+  console.log('\n== voz de exemplo -> editor');
+  await page.getByRole('button', { name: 'Usar voz de exemplo' }).click();
+  await page.waitForURL(/#\/editor\//);
+  await waitAnalysis();
+  let s = await st();
+  let proj = s.data.projects[0];
+  check('projeto de exemplo criado com preset T-Pain', s.data.projects.length === 1 && proj.preset === 'tpain' && proj.settings.retune === 0);
+  check('áudio de exemplo na biblioteca', s.data.audio.length === 1 && s.data.audio[0].kind === 'demo');
+  await shot('02-editor');
+
+  console.log('\n== knobs, desfazer, refazer');
+  await page.locator('#k-humanize').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  s = await st();
+  check('knob Humanize sobe com as setas', s.data.projects[0].settings.humanize === 5, 'humanize ' + s.data.projects[0].settings.humanize);
+  check('preset marcado como modificado', await page.locator('.preset-btn .mod').count() === 1);
+  await page.locator('#k-humanize').dblclick();
+  s = await st();
+  check('duplo clique volta ao valor do preset', s.data.projects[0].settings.humanize === 0);
+  await page.locator('body').click({ position: { x: 600, y: 20 } });
+  await page.keyboard.press('Control+z');
+  s = await st();
+  check('Ctrl+Z desfaz', s.data.projects[0].settings.humanize === 5, 'humanize ' + s.data.projects[0].settings.humanize);
+  await page.keyboard.press('Control+Shift+z');
+  s = await st();
+  check('Ctrl+Shift+Z refaz', s.data.projects[0].settings.humanize === 0);
+
+  console.log('\n== presets');
+  await page.locator('.preset-btn').click();
+  await shot('03-menu-presets');
+  await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
+  s = await st();
+  proj = s.data.projects[0];
+  check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 26 && proj.settings.retune === 0);
+  check('tom e escala não mudam com o preset', proj.settings.key === 9 && proj.settings.scale === 'minor');
+  await page.getByRole('button', { name: 'De onde vêm esses valores?' }).click();
+  check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());
+  await page.keyboard.press('Escape');
+
+  console.log('\n== tom e escala');
+  await page.locator('.pk', { hasText: /^C$/ }).first().click();
+  s = await st();
+  check('teclado escolhe o tom (Dó)', s.data.projects[0].settings.key === 0);
+  await page.locator('#sel-scale').selectOption('chromatic');
+  s = await st();
+  check('escala cromática', s.data.projects[0].settings.scale === 'chromatic');
+  await waitAnalysis();
+  await page.getByRole('button', { name: 'Detectar' }).click();
+  await page.waitForTimeout(300);
+  s = await st();
+  const k = s.data.projects[0].settings;
+  check('detectar tom encontra Lá menor (ou o relativo Dó maior)', (k.key === 9 && k.scale === 'minor') || (k.key === 0 && k.scale === 'major'), `${k.key} ${k.scale}`);
+
+  console.log('\n== reprodução');
+  await page.getByRole('button', { name: 'Tocar' }).click();
+  await page.waitForTimeout(1500);
+  const pos = await page.evaluate(() => window.__voztune.engine.position());
+  check('toca o áudio', pos > 0.8 && pos < 3, pos.toFixed(2) + ' s');
+  const rd = await page.locator('.ro-cell.out .ro-note').innerText();
+  check('visor mostra a nota de saída', /^[A-G]#?\d$/.test(rd), rd);
+  await shot('04-tocando');
+  await page.getByRole('button', { name: 'Processado' }).click();
+  await page.getByRole('button', { name: 'Original' }).click();
+  check('A/B: ouvir o original', await page.evaluate(() => window.__voztune.engine.comparing));
+  await page.keyboard.press('b');
+  check('atalho B volta para o processado', !(await page.evaluate(() => window.__voztune.engine.comparing)));
+  await page.getByRole('button', { name: 'Pausar' }).click();
+  const p1 = await page.evaluate(() => window.__voztune.engine.position());
+  await page.waitForTimeout(400);
+  const p2 = await page.evaluate(() => window.__voztune.engine.position());
+  check('pausa', p1 === p2);
+  const box = await page.locator('.arrange').boundingBox();
+  await page.mouse.click(box.x + 52 + (box.width - 52) * 0.5, box.y + 200);
+  const p3 = await page.evaluate(() => window.__voztune.engine.position());
+  check('clicar na linha do tempo pula para o ponto', Math.abs(p3 - 6.16) < 0.4, p3.toFixed(2) + ' s');
+  await page.getByRole('tab', { name: /Efeitos/ }).click();
+  await page.locator('#fx-revMix').fill('40');
+  s = await st();
+  check('slider de efeito atualiza o valor', s.data.projects[0].settings.revMix === 40);
+  await shot('05-efeitos');
+  await page.getByRole('tab', { name: /Auto-Tune/ }).click();
+
+  console.log('\n== exportação');
+  // volta a uma configuração conhecida: T-Pain em Lá menor, sem efeitos
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /T-Pain/ }).click();
+  await page.locator('.pk', { hasText: /^A$/ }).first().click();
+  await page.locator('#sel-scale').selectOption('minor');
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByRole('switch', { name: /Com efeitos/ }).click();
+  await shot('06-exportar');
+  let [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar WAV' }).click()]);
+  const wavPath = await dl.path();
+  const wbuf = fs.readFileSync(wavPath);
+  check('WAV baixado', wbuf.toString('ascii', 0, 4) === 'RIFF' && /\.wav$/.test(dl.suggestedFilename()), dl.suggestedFilename() + ', ' + wbuf.length + ' bytes');
+  // a nota longa final (A3, cantada 26 cents acima com vibrato) sai afinada no Lá
+  const { x, sr } = parseWav(wbuf);
+  let worst = 0;
+  for (const t of [10.75, 10.95, 11.15]) {
+    const m = measurePitch(x, sr, Math.round(t * sr), Math.round(0.04 * sr), midiToHz(57));
+    worst = Math.max(worst, Math.abs(cents(m.f, midiToHz(57))));
+  }
+  check('áudio exportado está afinado (A3)', worst < 8, `pior erro ${worst.toFixed(1)} cents`);
+  await shot('07-exportado');
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByRole('button', { name: 'MP3 · 320 kbps' }).click();
+  [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: 'Exportar MP3' }).click()]);
+  const mbuf = fs.readFileSync(await dl.path());
+  check('MP3 baixado', mbuf[0] === 0xff && (mbuf[1] & 0xe0) === 0xe0 && /\.mp3$/.test(dl.suggestedFilename()), dl.suggestedFilename() + ', ' + mbuf.length + ' bytes');
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  s = await st();
+  check('histórico guarda as 2 exportações', s.data.history.length === 2 && s.data.history[0].format === 'mp3');
+
+  console.log('\n== páginas');
+  await page.goto(URL + '#/');
+  await page.waitForSelector('.history-item');
+  check('início lista o projeto recente e os arquivos processados', await page.locator('.projects-table tbody tr').count() === 1 && await page.locator('.history-item').count() === 2);
+  await shot('08-inicio');
+  [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.history-item').first().getByRole('button', { name: /Baixar/ }).click()]);
+  check('baixar de novo pelo histórico', /\.mp3$/.test(dl.suggestedFilename()));
+  await page.getByRole('link', { name: /Meus projetos/ }).click();
+  await page.waitForSelector('.projects-table');
+  await page.getByRole('button', { name: /Ações de/ }).click();
+  await page.getByRole('menuitem', { name: 'Duplicar' }).click();
+  check('duplicar projeto', await page.locator('.projects-table tbody tr').count() === 2);
+  await page.getByPlaceholder('Buscar projeto').fill('cópia');
+  check('busca de projetos', await page.locator('.projects-table tbody tr').count() === 1);
+  await page.getByRole('button', { name: /Ações de/ }).click();
+  await page.getByRole('menuitem', { name: 'Renomear' }).click();
+  await page.locator('#prompt-input').fill('Minha faixa');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByPlaceholder('Buscar projeto').fill('');
+  check('renomear projeto', await page.getByText('Minha faixa').count() === 1);
+  await page.getByRole('button', { name: /Ações de Minha faixa/ }).click();
+  await page.getByRole('menuitem', { name: 'Excluir' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click();
+  check('excluir projeto (com confirmação)', await page.locator('.projects-table tbody tr').count() === 1);
+  await shot('09-projetos');
+  await page.getByRole('link', { name: 'Biblioteca' }).click();
+  await page.waitForSelector('.table');
+  check('biblioteca lista o áudio', await page.locator('.table tbody tr').count() === 1);
+  await page.getByRole('button', { name: /^Ouvir / }).click();
+  await page.waitForTimeout(300);
+  check('pré-escuta na biblioteca', await page.locator('.play-chip.on').count() === 1);
+  await page.getByRole('button', { name: /^Parar / }).click();
+  await shot('10-biblioteca');
+  await page.getByRole('tab', { name: /Exportações/ }).click();
+  check('aba de exportações', await page.locator('.history-item').count() === 2);
+
+  console.log('\n== configurações');
+  await page.getByRole('button', { name: 'Configurações' }).click();
+  await page.locator('#set-name').fill('MC Teste');
+  await shot('11-configuracoes');
+  await page.keyboard.press('Escape');
+  check('nome do usuário salvo', (await st()).prefs.userName === 'MC Teste' && await page.locator('.sidebar .avatar').innerText() === 'MT');
+
+  console.log('\n== microfone e gravação');
+  await page.getByRole('button', { name: 'Novo projeto' }).first().click();
+  await shot('12-novo-projeto');
+  await page.getByRole('dialog').getByRole('button', { name: 'Gravar com microfone' }).click();
+  await page.waitForURL(/#\/editor\//);
+  await page.getByRole('button', { name: 'Ligar microfone' }).click();
+  await page.waitForTimeout(1500);
+  check('microfone liga', await page.evaluate(() => window.__voztune.engine.micOn));
+  const live = await page.evaluate(() => { const f = window.__voztune.engine.last; return f && f.voiced; });
+  check('voz ao vivo detectada', !!live);
+  await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+  await page.waitForTimeout(2600);
+  await shot('13-gravando');
+  await page.getByRole('button', { name: 'Parar gravação' }).click();
+  await page.waitForTimeout(800);
+  s = await st();
+  const rec = s.data.projects.find((p) => p.name.startsWith('Gravação'));
+  const take = rec && s.data.audio.find((a) => a.id === rec.audioId);
+  check('gravação vira o áudio do projeto', !!take && take.kind === 'take' && take.duration > 2 && take.duration < 3.5, take ? take.duration.toFixed(2) + ' s' : 'sem áudio');
+  check('editor volta para o modo arquivo', await page.getByRole('button', { name: 'Tocar' }).isVisible());
+  await waitAnalysis();
+  await shot('14-gravacao-no-editor');
+
+  console.log('\n== persistência');
+  await page.reload();
+  await page.waitForSelector('.editor');
+  await waitAnalysis();
+  s = await st();
+  check('dados continuam depois de recarregar', s.data.projects.length === 2 && s.data.audio.length === 2 && s.data.history.length === 2);
+
+  console.log('\n== telas menores');
+  for (const [w, h, name] of [[1024, 768, 'tablet'], [390, 844, 'celular']]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(URL + '#/');
+    await page.waitForTimeout(400);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check(`início sem rolagem lateral (${name})`, !over);
+    await shot(`15-${name}-inicio`);
+    await page.goto(URL + '#/projetos');
+    await page.locator('.projects-table tbody tr').first().click();
+    await page.waitForSelector('.editor');
+    await waitAnalysis();
+    const over2 = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check(`editor sem rolagem lateral (${name})`, !over2);
+    await shot(`16-${name}-editor`);
+  }
+
+  check('nenhum erro no console', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  srv.close();
+  console.log(`\n${oks} ok, ${fails} falhas`);
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

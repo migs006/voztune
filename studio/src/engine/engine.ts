@@ -1,0 +1,353 @@
+/*
+ * Motor de reprodução do editor: um AudioContext com
+ *   fonte (arquivo ou microfone) -> ganho -> autotune (worklet) -> cadeia de efeitos -> volume -> saída
+ * Reprodução de arquivo, microfone ao vivo e gravação passam todos por aqui.
+ */
+import type { TuneSettings } from '../lib/types';
+import { applyChain, loadWorklet, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
+
+export interface PitchFrame {
+  t: number;          // tempo (s) na linha do tempo do arquivo, ou do contexto no modo microfone
+  voiced: boolean;
+  midiIn: number;
+  midiOut: number;
+  target: number;
+  level: number;      // dB de entrada
+}
+
+type Mode = 'file' | 'mic';
+
+class Engine {
+  ctx: AudioContext | null = null;
+  private tuner: AudioWorkletNode | null = null;
+  private chain: VocalChain | null = null;
+  private inGain: GainNode | null = null;
+  private monitor: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private recorder: AudioWorkletNode | null = null;
+  private initP: Promise<void> | null = null;
+
+  buffer: AudioBuffer | null = null;
+  private src: AudioBufferSourceNode | null = null;
+  private startedAt = 0;
+  private offset = 0;
+  playing = false;
+  loop = false;
+  mode: Mode = 'file';
+  latency = 0;
+
+  private stream: MediaStream | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
+  micOn = false;
+  recording = false;
+  private recChunks: Float32Array[] = [];
+  private recDone: (() => void) | null = null;
+
+  private settings: TuneSettings | null = null;
+  private autotuneOn = true;
+  private fxOn = true;
+  private compare = false;     // A/B: true = original
+  private volumeDb = 0;
+  private monitorMic = false;
+  private irKey = '';
+  private irTimer = 0;
+
+  last: PitchFrame | null = null;
+  private listeners = new Set<() => void>();
+  private pitchListeners = new Set<(f: PitchFrame) => void>();
+  private levelBuf: Float32Array | null = null;
+
+  subscribe(fn: () => void) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  onPitch(fn: (f: PitchFrame) => void) { this.pitchListeners.add(fn); return () => { this.pitchListeners.delete(fn); }; }
+  private emit() { this.listeners.forEach((l) => l()); }
+
+  /** Cria o contexto (pode ser chamado sem gesto; o som só sai depois de resume()). */
+  init(): Promise<void> {
+    if (this.initP) return this.initP;
+    const err = supported();
+    if (err) return Promise.reject(new Error(err));
+    this.initP = (async () => {
+      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      this.ctx = ctx;
+      await loadWorklet(ctx);
+      this.inGain = ctx.createGain();
+      this.tuner = makeTuner(ctx);
+      this.chain = new VocalChain(ctx);
+      this.monitor = ctx.createGain();
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.recorder = makeRecorder(ctx);
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+
+      this.inGain.connect(this.tuner);
+      this.tuner.connect(this.chain.input);
+      this.chain.out.connect(this.analyser);
+      this.chain.out.connect(this.monitor);
+      this.monitor.connect(ctx.destination);
+      // o gravador recebe a voz crua (depois do ganho): a tomada pode ser re-afinada depois
+      this.inGain.connect(this.recorder);
+      this.recorder.connect(silent);
+      silent.connect(ctx.destination);
+
+      this.tuner.port.onmessage = (e) => this.onTuner(e.data);
+      this.recorder.port.onmessage = (e) => this.onRecorder(e.data);
+      this.pushAll();
+    })();
+    this.initP.catch(() => { this.initP = null; });
+    return this.initP;
+  }
+
+  get sampleRate() { return this.ctx ? this.ctx.sampleRate : 48000; }
+
+  async decode(data: ArrayBuffer): Promise<AudioBuffer> {
+    await this.init();
+    return this.ctx!.decodeAudioData(data);
+  }
+
+  // ---------------------------------------------------------------- parâmetros
+  setSettings(s: TuneSettings, flags: { autotuneOn: boolean; fxOn: boolean }) {
+    const prev = this.settings;
+    this.settings = s;
+    this.autotuneOn = flags.autotuneOn;
+    this.fxOn = flags.fxOn;
+    this.pushAll(prev);
+  }
+  setCompare(on: boolean) { this.compare = on; this.pushAll(this.settings); this.emit(); }
+  get comparing() { return this.compare; }
+
+  setVolume(db: number) {
+    this.volumeDb = db;
+    this.applyMonitor();
+  }
+  setMonitorMic(on: boolean) { this.monitorMic = on; this.applyMonitor(); }
+  setInputGain(db: number) {
+    if (this.inGain && this.ctx) this.inGain.gain.setTargetAtTime(Math.pow(10, db / 20), this.ctx.currentTime, 0.01);
+  }
+
+  private applyMonitor() {
+    if (!this.monitor || !this.ctx) return;
+    const audible = this.mode === 'file' || this.monitorMic;
+    const g = audible && this.volumeDb > -40 ? Math.pow(10, this.volumeDb / 20) : 0;
+    this.monitor.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
+  }
+
+  private pushAll(prev?: TuneSettings | null) {
+    const s = this.settings;
+    if (!s || !this.tuner || !this.chain) return;
+    this.tuner.port.postMessage(tunerMessage(s, this.compare || !this.autotuneOn));
+    const fx = this.fxOn && !this.compare;
+    applyChain(this.chain, s, fx, true);
+    // a resposta ao impulso do reverb é cara: só refaz quando tamanho/escurecimento mudam
+    const key = s.revSize.toFixed(2) + '|' + s.revDamp.toFixed(0);
+    if (key !== this.irKey) {
+      clearTimeout(this.irTimer);
+      const apply = () => { this.irKey = key; this.chain?.setReverb({ size: s.revSize, damp: s.revDamp }); };
+      if (!prev || !this.irKey) apply(); else this.irTimer = window.setTimeout(apply, 150);
+    }
+    this.applyMonitor();
+  }
+
+  // ---------------------------------------------------------------- arquivo
+  setBuffer(buf: AudioBuffer | null) {
+    this.stopSource();
+    this.buffer = buf;
+    this.offset = 0;
+    this.playing = false;
+    this.emit();
+  }
+
+  get duration() { return this.buffer ? this.buffer.duration : 0; }
+
+  position(): number {
+    if (!this.buffer) return 0;
+    if (!this.playing || !this.ctx) return this.offset;
+    const d = this.buffer.duration;
+    const p = this.offset + (this.ctx.currentTime - this.startedAt);
+    return this.loop ? p % d : Math.min(p, d);
+  }
+
+  async play(from?: number) {
+    if (!this.buffer) return;
+    await this.init();
+    if (this.mode !== 'file') await this.setMode('file');
+    const ctx = this.ctx!;
+    await ctx.resume();
+    this.stopSource();
+    let at = from ?? this.offset;
+    if (at >= this.buffer.duration - 0.01) at = 0;
+    const src = ctx.createBufferSource();
+    src.buffer = this.buffer;
+    src.loop = this.loop;
+    src.connect(this.inGain!);
+    src.onended = () => {
+      if (this.src !== src) return;
+      this.src = null;
+      this.playing = false;
+      this.offset = this.buffer ? this.buffer.duration : 0;
+      this.emit();
+    };
+    src.start(0, at);
+    this.src = src;
+    this.startedAt = ctx.currentTime;
+    this.offset = at;
+    this.playing = true;
+    this.emit();
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.offset = this.position();
+    this.stopSource();
+    this.playing = false;
+    this.emit();
+  }
+
+  toggle() { return this.playing ? this.pause() : this.play(); }
+
+  seek(t: number) {
+    if (!this.buffer) return;
+    const at = Math.max(0, Math.min(t, this.buffer.duration));
+    if (this.playing) this.play(at);
+    else { this.offset = at; this.emit(); }
+  }
+
+  setLoop(on: boolean) {
+    this.loop = on;
+    if (this.src) {
+      if (on) { this.offset = this.position(); this.startedAt = this.ctx!.currentTime; }
+      this.src.loop = on;
+    }
+    this.emit();
+  }
+
+  private stopSource() {
+    if (this.src) {
+      const s = this.src;
+      this.src = null;
+      try { s.stop(); } catch { /* já parou */ }
+      s.disconnect();
+    }
+  }
+
+  // ---------------------------------------------------------------- microfone
+  async setMode(mode: Mode) {
+    if (mode === this.mode) return;
+    if (mode === 'mic') this.pause();
+    else await this.stopMic();
+    this.mode = mode;
+    this.applyMonitor();
+    this.emit();
+  }
+
+  async startMic(deviceId: string): Promise<string> {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('O navegador só libera o microfone em páginas seguras (https ou localhost).');
+    }
+    await this.init();
+    await this.setMode('mic');
+    const constraints: MediaStreamConstraints = {
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } },
+    };
+    if (deviceId) (constraints.audio as MediaTrackConstraints).deviceId = { exact: deviceId };
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (e) {
+      const err = e as DOMException;
+      if (deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
+        delete (constraints.audio as MediaTrackConstraints).deviceId;
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } else throw e;
+    }
+    this.releaseStream();
+    this.stream = stream;
+    this.micSource = this.ctx!.createMediaStreamSource(stream);
+    this.micSource.connect(this.inGain!);
+    await this.ctx!.resume();
+    this.micOn = true;
+    this.applyMonitor();
+    this.emit();
+    const track = stream.getAudioTracks()[0];
+    return track?.getSettings?.().deviceId || '';
+  }
+
+  private releaseStream() {
+    if (this.micSource) { this.micSource.disconnect(); this.micSource = null; }
+    if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
+  }
+
+  async stopMic() {
+    if (this.recording) await this.stopRecording();
+    this.releaseStream();
+    this.micOn = false;
+    this.emit();
+  }
+
+  startRecording() {
+    if (!this.micOn || this.recording || !this.recorder) return;
+    this.recChunks = [];
+    this.recording = true;
+    this.recorder.port.postMessage({ type: 'start' });
+    this.emit();
+  }
+
+  /** Para a gravação e devolve a voz crua gravada (mono). */
+  async stopRecording(): Promise<AudioBuffer | null> {
+    if (!this.recording || !this.recorder || !this.ctx) return null;
+    await new Promise<void>((resolve) => {
+      this.recDone = resolve;
+      setTimeout(resolve, 1500);
+      this.recorder!.port.postMessage({ type: 'stop' });
+    });
+    this.recDone = null;
+    this.recording = false;
+    this.emit();
+    const total = this.recChunks.reduce((n, c) => n + c.length, 0);
+    if (total < this.ctx.sampleRate * 0.3) return null;
+    const buf = this.ctx.createBuffer(1, total, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    let o = 0;
+    for (const c of this.recChunks) { ch.set(c, o); o += c.length; }
+    this.recChunks = [];
+    return buf;
+  }
+
+  async devices(): Promise<MediaDeviceInfo[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const list = await navigator.mediaDevices.enumerateDevices();
+    return list.filter((d) => d.kind === 'audioinput');
+  }
+
+  // ---------------------------------------------------------------- mensagens
+  private onTuner(m: { type: string; [k: string]: unknown }) {
+    if (!m) return;
+    if (m.type === 'ready') { this.latency = (m.latency as number) / (m.sampleRate as number); return; }
+    if (m.type !== 'pitch') return;
+    const t = this.mode === 'file' ? Math.max(0, this.position() - this.latency) : (this.ctx ? this.ctx.currentTime : 0);
+    const f: PitchFrame = {
+      t, voiced: !!m.voiced, midiIn: m.midiIn as number, midiOut: m.midiOut as number,
+      target: m.target as number, level: m.level as number,
+    };
+    this.last = f;
+    this.pitchListeners.forEach((l) => l(f));
+  }
+
+  private onRecorder(m: { type: string; L?: Float32Array }) {
+    if (!m) return;
+    if (m.type === 'chunk' && m.L) this.recChunks.push(m.L);
+    else if (m.type === 'done' && this.recDone) this.recDone();
+  }
+
+  /** Nível de saída (pico, dB) para o medidor. */
+  outputLevel(): number {
+    if (!this.analyser) return -Infinity;
+    if (!this.levelBuf) this.levelBuf = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(this.levelBuf);
+    let p = 0;
+    for (let i = 0; i < this.levelBuf.length; i++) { const v = Math.abs(this.levelBuf[i]); if (v > p) p = v; }
+    return p > 0 ? 20 * Math.log10(p) : -Infinity;
+  }
+}
+
+export const engine = new Engine();

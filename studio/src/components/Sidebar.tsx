@@ -1,0 +1,54 @@
+import { href, useRoute } from '../lib/router';
+import { setUI } from '../lib/ui';
+import { cx, initials } from '../lib/util';
+import { useStore } from '../store/store';
+import { Icon, Logo, type IconName } from './Icon';
+
+const NAV: { page: 'home' | 'projects' | 'library'; label: string; icon: IconName }[] = [
+  { page: 'home', label: 'Início', icon: 'home' },
+  { page: 'projects', label: 'Meus projetos', icon: 'folder' },
+  { page: 'library', label: 'Biblioteca', icon: 'library' },
+];
+
+export function Sidebar() {
+  const route = useRoute();
+  const name = useStore((s) => s.prefs.userName);
+  const count = useStore((s) => s.data.projects.length);
+  const active = route.page === 'editor' ? 'projects' : route.page;
+  return (
+    <aside className="sidebar">
+      <a className="brand" href="#/" aria-label="VozTune, início">
+        <Logo />
+        <span className="brand-name">VozTune<span className="brand-sub">Studio</span></span>
+      </a>
+
+      <button type="button" className="btn btn-primary new-btn" onClick={() => setUI({ newProject: true })} title="Novo projeto">
+        <Icon name="plus" size={16} stroke={2} />
+        <span className="nav-text">Novo projeto</span>
+      </button>
+
+      <nav className="nav" aria-label="Principal">
+        {NAV.map((n) => (
+          <a key={n.page} href={href({ page: n.page })} className={cx('nav-item', active === n.page && 'active')}
+            aria-current={active === n.page ? 'page' : undefined} title={n.label}>
+            <Icon name={n.icon} size={18} />
+            <span className="nav-text">{n.label}</span>
+            {n.page === 'projects' && count > 0 && <span className="nav-count mono">{count}</span>}
+          </a>
+        ))}
+        <button type="button" className="nav-item" onClick={() => setUI({ settings: true })} title="Configurações">
+          <Icon name="settings" size={18} />
+          <span className="nav-text">Configurações</span>
+        </button>
+      </nav>
+
+      <button type="button" className="user" onClick={() => setUI({ settings: true })} title="Perfil e configurações">
+        <span className="avatar">{initials(name)}</span>
+        <span className="user-text">
+          <span className="user-name">{name}</span>
+          <span className="user-plan">Neste navegador</span>
+        </span>
+      </button>
+    </aside>
+  );
+}

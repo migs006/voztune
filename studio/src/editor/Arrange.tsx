@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { engine, type PitchFrame } from '../engine/engine';
+import type { PitchCurve } from '../engine/offline';
+import { allowedNotes } from '../engine/dsp';
+import type { TuneSettings } from '../lib/types';
+import { fmtClock } from '../lib/util';
+import { GUTTER, RULER, WAVE_H, clampView, fitView, tickStep, type View } from './view';
+
+interface Props {
+  buffer: AudioBuffer | null;
+  curve: PitchCurve | null;
+  analyzing: boolean;
+  settings: TuneSettings;
+  autotuneOn: boolean;
+  mode: 'file' | 'mic';
+  follow: boolean;
+  view: View | null;
+  setView: (v: View) => void;
+  onToggleNote: (pc: number) => void;
+  onInfo: (t: string | null) => void;
+}
+
+const LIVE_SPAN = 8;     // s visíveis no modo microfone
+const C = {
+  grid: 'rgba(255,255,255,0.035)',
+  gridStrong: 'rgba(255,255,255,0.06)',
+  rowOn: 'rgba(157,140,255,0.055)',
+  rowRoot: 'rgba(157,140,255,0.1)',
+  text3: '#6c717b',
+  text2: '#a3a7b0',
+  text4: '#4b4f57',
+  accent: '#9d8cff',
+  inp: 'rgba(190,194,204,0.55)',
+  wave: '#3b3f47',
+  waveHi: '#5a5f69',
+  line: '#222429',
+  bg1: '#0f1012',
+};
+
+function noteName(m: number) { return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }
+
+/** min/max de cada coluna de pixel do trecho visível. */
+function columnPeaks(data: Float32Array, sr: number, v: View, w: number) {
+  const mins = new Float32Array(w), maxs = new Float32Array(w);
+  const spp = sr / v.pps;
+  for (let x = 0; x < w; x++) {
+    const a = Math.floor((v.start + x / v.pps) * sr);
+    const b = Math.min(data.length, Math.floor(a + spp) + 1);
+    let lo = 0, hi = 0;
+    const stride = Math.max(1, Math.floor((b - a) / 256));
+    for (let i = Math.max(0, a); i < b; i += stride) { const s = data[i]; if (s < lo) lo = s; if (s > hi) hi = s; }
+    mins[x] = lo; maxs[x] = hi;
+  }
+  return { mins, maxs };
+}
+
+export function Arrange(p: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const base = useRef<HTMLCanvasElement>(null);
+  const over = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const mono = useRef<Float32Array | null>(null);
+  const hover = useRef<{ x: number; y: number } | null>(null);
+  const scrub = useRef<{ active: boolean; last: number }>({ active: false, last: 0 });
+  const live = useRef<PitchFrame[]>([]);
+  const propsRef = useRef(p);
+  propsRef.current = p;
+
+  const plotW = Math.max(1, size.w - GUTTER);
+  const graphH = Math.max(60, size.h - RULER - WAVE_H - 2);
+  const duration = p.buffer ? p.buffer.duration : 0;
+
+  // tamanho
+  useEffect(() => {
+    const el = wrap.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // mono do buffer para a forma de onda
+  useEffect(() => {
+    const b = p.buffer;
+    if (!b) { mono.current = null; return; }
+    if (b.numberOfChannels === 1) { mono.current = b.getChannelData(0); return; }
+    const out = new Float32Array(b.length);
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) out[i] += d[i] / b.numberOfChannels; }
+    mono.current = out;
+  }, [p.buffer]);
+
+  // janela inicial / ao redimensionar
+  useEffect(() => {
+    if (!size.w || !duration) return;
+    const v = p.view;
+    if (!v) p.setView(fitView(duration, plotW));
+    else {
+      const c = clampView(v, duration, plotW);
+      if (c.start !== v.start || c.pps !== v.pps) p.setView(c);
+    }
+  }, [size.w, duration]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // faixa vertical (notas) do gráfico
+  const range = (() => {
+    const c = p.curve;
+    let lo = 48, hi = 72;
+    if (p.mode === 'file' && c && isFinite(c.min) && isFinite(c.max)) { lo = Math.floor(c.min) - 2; hi = Math.ceil(c.max) + 2; }
+    if (p.mode === 'mic') { lo = 40; hi = 76; }
+    if (hi - lo < 14) { const mid = (lo + hi) / 2; lo = Math.floor(mid - 7); hi = lo + 14; }
+    return { lo, hi };
+  })();
+  const yOf = useCallback((m: number) => RULER + graphH - ((m - range.lo + 0.5) / (range.hi - range.lo + 1)) * graphH, [graphH, range.lo, range.hi]);
+  const rowH = graphH / (range.hi - range.lo + 1);
+
+  // ------------------------------------------------------------ camada base
+  useEffect(() => {
+    const cv = base.current;
+    if (!cv || !size.w) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(size.w * dpr); cv.height = Math.round(size.h * dpr);
+    const g = cv.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size.w, size.h);
+    const allowed = allowedNotes(p.settings);
+    const rootPc = p.settings.scale === 'custom' || p.settings.scale === 'chromatic' ? -1 : p.settings.key;
+    const waveTop = RULER + graphH + 1;
+
+    // linhas das notas
+    for (let m = range.lo; m <= range.hi; m++) {
+      const pc = ((m % 12) + 12) % 12;
+      const y = yOf(m) - rowH / 2;
+      if (allowed[pc]) {
+        g.fillStyle = pc === rootPc ? C.rowRoot : C.rowOn;
+        g.fillRect(GUTTER, y + 0.5, plotW, rowH - 1);
+      }
+      g.fillStyle = pc === 0 ? C.gridStrong : C.grid;
+      g.fillRect(GUTTER, Math.round(y + rowH) - 0.5, plotW, 1);
+    }
+    // teclado lateral
+    g.fillStyle = C.bg1;
+    g.fillRect(0, RULER, GUTTER, graphH);
+    g.font = '500 10px "Geist Mono", ui-monospace, monospace';
+    g.textBaseline = 'middle';
+    for (let m = range.lo; m <= range.hi; m++) {
+      const pc = ((m % 12) + 12) % 12;
+      const y = yOf(m);
+      const black = [1, 3, 6, 8, 10].includes(pc);
+      if (black) { g.fillStyle = '#0a0a0c'; g.fillRect(0, y - rowH / 2 + 0.5, 22, rowH - 1); }
+      if (allowed[pc]) {
+        g.fillStyle = pc === rootPc ? C.accent : 'rgba(157,140,255,0.55)';
+        g.fillRect(GUTTER - 3, y - rowH / 2 + 1, 2, rowH - 2);
+      }
+      if (rowH >= 9 && (allowed[pc] || pc === 0)) {
+        g.fillStyle = allowed[pc] ? (pc === rootPc ? C.accent : C.text2) : C.text4;
+        g.textAlign = 'right';
+        g.fillText(noteName(m), GUTTER - 8, y + 0.5);
+      }
+    }
+    g.fillStyle = C.line;
+    g.fillRect(GUTTER - 0.5, RULER, 1, size.h - RULER);
+
+    // régua
+    g.fillStyle = C.bg1;
+    g.fillRect(0, 0, size.w, RULER);
+    g.fillStyle = C.line;
+    g.fillRect(0, RULER - 1, size.w, 1);
+    g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+
+    // forma de onda: fundo
+    g.fillStyle = C.bg1;
+    g.fillRect(0, waveTop, size.w, WAVE_H);
+    g.fillStyle = C.line;
+    g.fillRect(0, waveTop - 1, size.w, 1);
+    g.fillStyle = C.text3;
+    g.font = '500 10px "Geist", system-ui, sans-serif';
+    g.fillText('Onda', 10, waveTop + 16);
+
+    if (p.mode === 'file' && p.buffer && p.view) {
+      const v = p.view;
+      const step = tickStep(v.pps);
+      const first = Math.floor(v.start / step) * step;
+      g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+      for (let t = first; t < v.start + plotW / v.pps + step; t += step) {
+        const x = GUTTER + (t - v.start) * v.pps;
+        if (x < GUTTER - 1) continue;
+        g.fillStyle = C.text4;
+        g.fillRect(Math.round(x) - 0.5, RULER - 7, 1, 6);
+        g.fillStyle = 'rgba(255,255,255,0.025)';
+        g.fillRect(Math.round(x) - 0.5, RULER, 1, graphH);
+        g.fillStyle = C.text3;
+        const dec = step === 0.25 ? 2 : step < 1 ? 1 : 0;
+        if (x + 40 < size.w - 84) g.fillText(fmtClock(t + 1e-9, dec), x + 4, RULER - 10);
+        for (let k = 1; k < 4; k++) {
+          const xs = x + (k * step * v.pps) / 4;
+          g.fillStyle = C.line;
+          g.fillRect(Math.round(xs) - 0.5, RULER - 4, 1, 3);
+        }
+      }
+      // forma de onda
+      if (mono.current) {
+        const { mins, maxs } = columnPeaks(mono.current, p.buffer.sampleRate, v, Math.ceil(plotW));
+        const mid = waveTop + WAVE_H / 2, amp = WAVE_H / 2 - 8;
+        g.fillStyle = C.waveHi;
+        for (let x = 0; x < mins.length; x++) {
+          const top = mid - maxs[x] * amp, bot = mid - mins[x] * amp;
+          g.fillRect(GUTTER + x, top, 1, Math.max(1, bot - top));
+        }
+        g.fillStyle = 'rgba(255,255,255,0.05)';
+        g.fillRect(GUTTER, mid, plotW, 1);
+      }
+      // curvas de afinação
+      const c = p.curve;
+      if (c) {
+        const drawCurve = (arr: Float32Array, color: string, width: number) => {
+          g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.lineCap = 'round';
+          const i0 = Math.max(0, Math.floor((v.start - c.t0) / c.hop) - 1);
+          const i1 = Math.min(arr.length - 1, Math.ceil((v.start + plotW / v.pps - c.t0) / c.hop) + 1);
+          const stride = Math.max(1, Math.floor(1 / (c.hop * v.pps * 1.5)));
+          g.save();
+          g.beginPath(); g.rect(GUTTER, RULER, plotW, graphH); g.clip();
+          g.beginPath();
+          let pen = false;
+          for (let i = i0; i <= i1; i += stride) {
+            const m = arr[i];
+            if (!(m === m)) { pen = false; continue; }
+            const x = GUTTER + (c.t0 + i * c.hop - v.start) * v.pps, y = yOf(m);
+            if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; }
+          }
+          g.stroke();
+          g.restore();
+        };
+        drawCurve(c.inp, C.inp, 1.5);
+        if (p.autotuneOn) drawCurve(c.out, C.accent, 2.2);
+      }
+    }
+  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, graphH, plotW, range.lo, range.hi, rowH, yOf]);
+
+  // ------------------------------------------------------------ microfone: guarda os quadros recentes
+  useEffect(() => {
+    if (p.mode !== 'mic') return;
+    live.current = [];
+    return engine.onPitch((f) => {
+      const arr = live.current;
+      arr.push(f);
+      while (arr.length && arr[0].t < f.t - LIVE_SPAN - 1) arr.shift();
+    });
+  }, [p.mode]);
+
+  // ------------------------------------------------------------ camada animada (cursor, hover, modo ao vivo)
+  useEffect(() => {
+    const cv = over.current;
+    if (!cv || !size.w) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(size.w * dpr); cv.height = Math.round(size.h * dpr);
+    const g = cv.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let raf = 0;
+    const waveTop = RULER + graphH + 1;
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const q = propsRef.current;
+      g.clearRect(0, 0, size.w, size.h);
+      if (q.mode === 'mic') {
+        const now = engine.ctx ? engine.ctx.currentTime : 0;
+        const x0 = GUTTER, w = plotW;
+        const xOf = (t: number) => x0 + w - ((now - t) / LIVE_SPAN) * w;
+        const arr = live.current;
+        const draw = (key: 'midiIn' | 'midiOut', color: string, lw: number) => {
+          g.strokeStyle = color; g.lineWidth = lw; g.lineJoin = 'round';
+          g.beginPath();
+          let pen = false;
+          for (const f of arr) {
+            if (!f.voiced) { pen = false; continue; }
+            const x = xOf(f.t), y = yOf(f[key]);
+            if (x < x0) continue;
+            if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; }
+          }
+          g.stroke();
+        };
+        g.save(); g.beginPath(); g.rect(GUTTER, RULER, plotW, graphH); g.clip();
+        draw('midiIn', C.inp, 1.5);
+        if (q.autotuneOn) draw('midiOut', C.accent, 2.2);
+        g.restore();
+        // nível de entrada como barras na faixa de onda
+        const mid = waveTop + WAVE_H / 2;
+        g.fillStyle = engine.recording ? 'rgba(255,95,95,0.5)' : 'rgba(90,95,105,0.8)';
+        for (const f of arr) {
+          const x = xOf(f.t);
+          if (x < x0) continue;
+          const a = Math.max(0, Math.min(1, (f.level + 60) / 60));
+          const h = Math.max(1, a * (WAVE_H - 16));
+          g.fillRect(Math.round(x), mid - h / 2, 1, h);
+        }
+        // régua relativa
+        g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+        g.fillStyle = C.text3;
+        for (let s = 0; s <= LIVE_SPAN; s += 2) {
+          const x = x0 + w - (s / LIVE_SPAN) * w;
+          g.fillText(s === 0 ? 'agora' : `−${s} s`, Math.min(x + 4, size.w - 34), RULER - 10);
+        }
+        if (!engine.micOn) {
+          g.fillStyle = C.text3;
+          g.font = '500 13px "Geist", system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.fillText('Ligue o microfone para ver sua voz aqui em tempo real', GUTTER + plotW / 2, RULER + graphH / 2);
+          g.textAlign = 'left';
+        }
+        return;
+      }
+      const v = q.view;
+      if (!v || !q.buffer) return;
+      const pos = scrub.current.active ? scrub.current.last : engine.position();
+      // acompanha o cursor
+      if (q.follow && engine.playing && !scrub.current.active) {
+        const span = plotW / v.pps;
+        if (pos > v.start + span * 0.92 || pos < v.start) q.setView(clampView({ ...v, start: pos - span * 0.08 }, q.buffer.duration, plotW));
+      }
+      const x = GUTTER + (pos - v.start) * v.pps;
+      if (x >= GUTTER) {
+        g.fillStyle = 'rgba(157,140,255,0.07)';
+        g.fillRect(GUTTER, waveTop, Math.min(plotW, x - GUTTER), WAVE_H);
+        if (x <= size.w) {
+          g.fillStyle = '#ecedf0';
+          g.fillRect(Math.round(x) - 0.5, RULER, 1, size.h - RULER);
+          g.beginPath();
+          g.moveTo(x - 5, RULER - 9); g.lineTo(x + 5, RULER - 9); g.lineTo(x + 5, RULER - 4); g.lineTo(x, RULER); g.lineTo(x - 5, RULER - 4);
+          g.closePath(); g.fill();
+        }
+      }
+      // ponto da nota atual durante a reprodução
+      const f = engine.last;
+      if (engine.playing && f && f.voiced && x >= GUTTER && x <= size.w) {
+        g.fillStyle = C.accent;
+        g.beginPath(); g.arc(x, yOf(q.autotuneOn ? f.midiOut : f.midiIn), 3.5, 0, Math.PI * 2); g.fill();
+      }
+      // hover
+      const h = hover.current;
+      if (h && h.x > GUTTER && !scrub.current.active) {
+        const t = v.start + (h.x - GUTTER) / v.pps;
+        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.fillRect(Math.round(h.x) - 0.5, RULER, 1, size.h - RULER);
+        let label = fmtClock(t, 2);
+        if (h.y > RULER && h.y < RULER + graphH) {
+          const m = Math.round(range.lo - 0.5 + ((RULER + graphH - h.y) / graphH) * (range.hi - range.lo + 1));
+          label += '  ' + noteName(m);
+        }
+        g.font = '500 10px "Geist Mono", ui-monospace, monospace';
+        const tw = g.measureText(label).width + 10;
+        const bx = Math.min(h.x + 8, size.w - tw - 4);
+        g.fillStyle = '#202227';
+        g.fillRect(bx, RULER + 6, tw, 18);
+        g.fillStyle = '#ecedf0';
+        g.fillText(label, bx + 5, RULER + 19);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [size, graphH, plotW, yOf, range.lo, range.hi]);
+
+  // ------------------------------------------------------------ interação
+  const timeAt = (clientX: number) => {
+    const r = wrap.current!.getBoundingClientRect();
+    const v = p.view!;
+    return Math.max(0, Math.min(duration, v.start + (clientX - r.left - GUTTER) / v.pps));
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (p.mode !== 'file' || !p.view || !p.buffer || e.button !== 0) return;
+    const r = wrap.current!.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < GUTTER) {
+      // clique no teclado: liga/desliga a nota na escala
+      if (y > RULER && y < RULER + graphH) {
+        const m = Math.round(range.lo - 0.5 + ((RULER + graphH - y) / graphH) * (range.hi - range.lo + 1));
+        p.onToggleNote(((m % 12) + 12) % 12);
+      }
+      return;
+    }
+    (e.target as Element).setPointerCapture(e.pointerId);
+    scrub.current = { active: true, last: timeAt(e.clientX) };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const r = wrap.current!.getBoundingClientRect();
+    hover.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (scrub.current.active) scrub.current.last = timeAt(e.clientX);
+  };
+  const onPointerUp = () => {
+    if (!scrub.current.active) return;
+    scrub.current.active = false;
+    engine.seek(scrub.current.last);
+  };
+
+  // roda: rolar e (com Ctrl/⌘) zoom em volta do mouse
+  useEffect(() => {
+    const el = wrap.current!;
+    const wheel = (e: WheelEvent) => {
+      const q = propsRef.current;
+      if (q.mode !== 'file' || !q.view || !q.buffer) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const v = q.view;
+      const w = Math.max(1, r.width - GUTTER);
+      if (e.ctrlKey || e.metaKey) {
+        const t = v.start + (e.clientX - r.left - GUTTER) / v.pps;
+        const pps = v.pps * Math.exp(-e.deltaY * 0.004);
+        q.setView(clampView({ pps, start: t - (e.clientX - r.left - GUTTER) / pps }, q.buffer.duration, w));
+      } else {
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        q.setView(clampView({ ...v, start: v.start + d / v.pps }, q.buffer.duration, w));
+      }
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+
+  const empty = p.mode === 'file' && !p.buffer;
+  return (
+    <div className="arrange" ref={wrap}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      onPointerLeave={() => { hover.current = null; }}
+      onMouseEnter={() => p.onInfo('Gráfico de afinação: linha cinza é a nota que foi cantada, linha violeta é a nota depois do Auto-Tune. As faixas destacadas são as notas da escala; clique nos nomes à esquerda para ligar ou desligar uma nota. Clique na linha do tempo para pular para aquele ponto; Ctrl + roda dá zoom.')}
+      onMouseLeave={() => p.onInfo(null)}
+      role="application" aria-label="Linha do tempo com gráfico de afinação e forma de onda">
+      <canvas ref={base} className="arrange-layer" />
+      <canvas ref={over} className="arrange-layer" />
+      {p.analyzing && p.mode === 'file' && (
+        <div className="arrange-badge"><span className="spinner" /> Analisando afinação</div>
+      )}
+      {empty && <div className="arrange-empty">Este projeto ainda não tem áudio.</div>}
+    </div>
+  );
+}

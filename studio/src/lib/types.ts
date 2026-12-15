@@ -1,0 +1,67 @@
+export interface TuneSettings extends EngineSettings {
+  flex: number;            // Flex-Tune 0..100
+  key: number;             // 0 = C
+  scale: string;           // id em SCALES
+  customNotes: boolean[] | null;
+  bpm: number;             // para o delay no tempo
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  audioId: string | null;
+  preset: string;          // id do preset de origem ('' = nenhum)
+  settings: TuneSettings;
+  autotuneOn: boolean;
+  fxOn: boolean;
+}
+
+export type AudioKind = 'import' | 'take' | 'demo';
+
+export interface AudioItem {
+  id: string;
+  name: string;
+  kind: AudioKind;
+  mime: string;
+  size: number;
+  duration: number;
+  sampleRate: number;
+  channels: number;
+  createdAt: number;
+  peaks: number[];         // ~120 valores 0..1 para miniaturas
+}
+
+export interface HistoryItem {
+  id: string;
+  projectId: string;
+  projectName: string;
+  fileName: string;
+  format: 'wav' | 'mp3';
+  size: number;
+  duration: number;
+  preset: string;
+  createdAt: number;
+  blobId: string;
+}
+
+export interface UserPreset {
+  id: string;
+  name: string;
+  settings: Partial<EngineSettings> & { flex?: number };
+  createdAt: number;
+}
+
+export interface Prefs {
+  userName: string;
+  deviceId: string;
+  monitor: boolean;        // ouvir o microfone no fone
+  inputGain: number;       // dB
+  volume: number;          // dB do retorno (não afeta exportação)
+  defaultPreset: string;
+  exportFormat: 'wav' | 'mp3';
+  reverbTail: boolean;
+  showInfo: boolean;       // painel de ajuda no editor
+  followPlayhead: boolean;
+}

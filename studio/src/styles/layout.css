@@ -1,0 +1,87 @@
+/* ------------------------------------------------------------------ casca */
+.app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100%; }
+.main { overflow: auto; position: relative; background: var(--bg); }
+.in-editor .main { overflow: hidden; }
+
+/* ------------------------------------------------------------------ barra lateral */
+.sidebar {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 12px 12px;
+  background: var(--bg-1); border-right: 1px solid var(--line); overflow: auto;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; color: var(--text); text-decoration: none !important; }
+.brand-name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 6px; }
+.brand-sub { font-weight: 400; color: var(--text-3); font-size: 13px; }
+.new-btn { width: 100%; margin-bottom: 14px; justify-content: flex-start; padding: 0 12px; }
+.nav { display: grid; gap: 1px; }
+.nav-item {
+  display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 10px; width: 100%;
+  border: 0; border-radius: var(--r-2); background: transparent; color: var(--text-2);
+  font-size: 13px; font-weight: 500; text-decoration: none !important; text-align: left;
+  transition: background 0.14s, color 0.14s;
+  position: relative;
+}
+.nav-item:hover { background: var(--bg-3); color: var(--text); }
+.nav-item.active { color: var(--text); background: var(--bg-3); }
+.nav-item.active::before { content: ''; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 2px; background: var(--accent); border-radius: 0 2px 2px 0; }
+.nav-item svg { flex: none; }
+.nav-item.active svg { color: var(--accent); }
+.nav-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-count { font-size: 11px; color: var(--text-3); }
+.user {
+  margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; width: 100%;
+  border: 1px solid transparent; border-radius: var(--r-2); background: none; text-align: left;
+  transition: background 0.14s, border-color 0.14s;
+}
+.user:hover { background: var(--bg-3); }
+.avatar {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: #24203d; color: var(--accent); font-size: 12px; font-weight: 600; border: 1px solid var(--accent-line);
+}
+.user-text { display: grid; min-width: 0; }
+.user-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.user-plan { font-size: 11px; color: var(--text-3); }
+
+/* ------------------------------------------------------------------ páginas comuns */
+.page { max-width: 1180px; margin: 0 auto; padding: 36px 40px 64px; display: grid; gap: 36px; }
+.page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.page-head .grow { flex: 1; min-width: 220px; }
+.page-head p { color: var(--text-2); margin-top: 6px; }
+.section { display: grid; gap: 14px; }
+.section-head { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+.section-head h2 { flex: 1; }
+.section-head .count { color: var(--text-3); font-weight: 400; margin-left: 6px; font-family: var(--mono); font-size: 12px; }
+.empty {
+  display: grid; justify-items: start; gap: 10px; padding: 26px 24px;
+  border: 1px dashed var(--line-2); border-radius: var(--r-3); color: var(--text-2); font-size: 13px;
+}
+.empty strong { color: var(--text); font-weight: 600; font-size: 14px; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.toolbar .search-wrap { width: 260px; max-width: 100%; }
+
+/* ------------------------------------------------------------------ responsivo */
+@media (max-width: 1180px) {
+  :root { --sidebar: 64px; }
+  .sidebar { align-items: center; padding: 14px 10px 12px; }
+  .brand { padding: 2px 0 14px; }
+  .brand-name, .nav-text, .nav-count, .user-text { display: none; }
+  .new-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .nav-item { width: 40px; height: 40px; justify-content: center; padding: 0; }
+  .nav-item.active::before { left: -10px; }
+  .user { width: auto; padding: 4px; }
+  .page { padding: 32px 28px 56px; }
+}
+@media (max-width: 720px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .sidebar {
+    grid-row: 2; flex-direction: row; justify-content: space-around; align-items: center;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); overflow: visible;
+  }
+  .brand { display: none; }
+  .nav { display: contents; }
+  .new-btn { margin: 0; order: 2; }
+  .nav-item:nth-child(1) { order: 0; } .nav-item:nth-child(2) { order: 1; } .nav-item:nth-child(3) { order: 3; } .nav-item:nth-child(4) { order: 4; }
+  .user { display: none; }
+  .nav-item.active::before { left: 10px; right: 10px; top: auto; bottom: -6px; width: auto; height: 2px; }
+  .page { padding: 24px 16px 40px; gap: 28px; }
+  h1 { font-size: 24px; }
+}

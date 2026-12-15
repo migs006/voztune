@@ -2,3 +2,4 @@ node_modules/
 tests/*.wav
 tests/*.png
 tests/*.mp3
+dist/

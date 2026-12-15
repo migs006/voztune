@@ -1,7 +1,7 @@
 // Gera uma melodia desafinada (Lá menor) para servir de microfone falso.
 'use strict';
 const fs = require('fs');
-const { synthVoice, midiToHz } = require('./harness');
+const { synthVoice, midiToHz } = require('./harness.cjs');
 const { encodeWav } = require('../js/wav.js');
 const sr = 48000;
 // [nota MIDI, desafinação em cents]

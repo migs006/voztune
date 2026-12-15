@@ -1,0 +1,225 @@
+import { useState } from 'react';
+import { HSlider, MenuButton, Power, type MenuItem } from '../components/Controls';
+import { Modal } from '../components/Controls';
+import { Icon } from '../components/Icon';
+import { Knob } from '../components/Knob';
+import { allowedNotes } from '../engine/dsp';
+import { CONTROLS, INFO, type NumKey } from '../lib/controls';
+import type { TuneSettings, UserPreset } from '../lib/types';
+import { cx } from '../lib/util';
+import { Readout } from './Readout';
+
+const BASIS = {
+  fonte: { label: 'Com fonte', cls: 'signal' },
+  parcial: { label: 'Parte com fonte', cls: 'accent' },
+  estimativa: { label: 'Estimativa', cls: '' },
+} as const;
+
+const WHITE = [0, 2, 4, 5, 7, 9, 11];
+const BLACK: [number, number][] = [[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]]; // [pc, posição após a n-ésima branca]
+
+export interface RackProps {
+  s: TuneSettings;
+  defaults: TuneSettings;
+  set: (patch: Partial<TuneSettings>, discrete?: boolean) => void;
+  autotuneOn: boolean;
+  setAutotuneOn: (v: boolean) => void;
+  fxOn: boolean;
+  setFxOn: (v: boolean) => void;
+  presetId: string;
+  modified: boolean;
+  userPresets: UserPreset[];
+  applyPreset: (id: string) => void;
+  savePreset: () => void;
+  deletePreset: (p: UserPreset) => void;
+  reset: () => void;
+  detectKey: () => void;
+  canDetect: boolean;
+  detecting: boolean;
+  liveActive: boolean;
+  info: string | null;
+  setInfo: (t: string | null) => void;
+  showInfo: boolean;
+}
+
+function Keyboard({ s, set, onInfo }: { s: TuneSettings; set: RackProps['set']; onInfo: (t: string | null) => void }) {
+  const allowed = allowedNotes(s);
+  const root = s.scale === 'custom' || s.scale === 'chromatic' ? -1 : s.key;
+  const pick = (pc: number) => set({ key: pc, scale: s.scale === 'custom' || s.scale === 'chromatic' ? 'major' : s.scale }, true);
+  const key = (pc: number, black: boolean, style?: React.CSSProperties) => (
+    <button key={pc} type="button" style={style}
+      className={cx('pk', black ? 'pk-b' : 'pk-w', allowed[pc] && 'in', pc === root && 'root')}
+      aria-pressed={pc === root} aria-label={`Tom ${NOTE_NAMES[pc]} (${NOTE_NAMES_PT[pc]})${allowed[pc] ? ', na escala' : ''}`}
+      title={`${NOTE_NAMES[pc]} · ${NOTE_NAMES_PT[pc]}`}
+      onClick={() => pick(pc)}>
+      <span className="pk-name">{NOTE_NAMES[pc]}</span>
+    </button>
+  );
+  return (
+    <div className="piano" onMouseEnter={() => onInfo(INFO.key)} onMouseLeave={() => onInfo(null)}>
+      {WHITE.map((pc) => key(pc, false))}
+      {BLACK.map(([pc, after]) => key(pc, true, { left: `calc(${(after / 7) * 100}% - 5%)` }))}
+    </div>
+  );
+}
+
+export function TuneRack(p: RackProps) {
+  const [sources, setSources] = useState(false);
+  const factory = FACTORY_PRESETS.find((f) => f.id === p.presetId);
+  const user = p.userPresets.find((u) => u.id === p.presetId);
+  const presetLabel = factory?.name || user?.name || 'Personalizado';
+
+  const knob = (k: NumKey, size: number, large = false) => (
+    <Knob id={'k-' + k} def={CONTROLS[k]!} value={p.s[k] as number} defaultValue={p.defaults[k] as number}
+      onChange={(v, d) => p.set({ [k]: v } as Partial<TuneSettings>, d)} size={size} large={large} onInfo={p.setInfo} />
+  );
+
+  const items: MenuItem[] = [
+    { head: 'Estilos' },
+    ...FACTORY_PRESETS.map((f): MenuItem => ({
+      className: 'preset-opt',
+      checked: f.id === p.presetId,
+      onSelect: () => p.applyPreset(f.id),
+      label: (
+        <span className="po-main">
+          <span className="po-name">{f.name}</span>
+          <span className="po-desc">{f.desc}</span>
+        </span>
+      ),
+    })),
+    ...(p.userPresets.length ? [{ sep: true }, { head: 'Meus presets' }] as MenuItem[] : []),
+    ...p.userPresets.map((u): MenuItem => ({ label: u.name, checked: u.id === p.presetId, onSelect: () => p.applyPreset(u.id) })),
+    { sep: true },
+    { label: 'Salvar ajustes atuais como preset…', icon: 'save', onSelect: p.savePreset },
+    ...(user ? [{ label: `Apagar o preset "${user.name}"`, icon: 'trash', danger: true, onSelect: () => p.deletePreset(user) }] as MenuItem[] : []),
+  ];
+
+  return (
+    <div className="module">
+      <div className="module-head">
+        <Power on={p.autotuneOn} onChange={p.setAutotuneOn} label={p.autotuneOn ? 'Ligado' : 'Desligado'} title={INFO.power} />
+        <MenuButton className="preset-btn" label={`Preset: ${presetLabel}`} items={items} width={320} align="end">
+          <span className="preset-btn-text">
+            <span className="dim">Preset</span>
+            <span className="preset-btn-name">{presetLabel}{p.modified && <i className="mod" title="Modificado" />}</span>
+          </span>
+          <Icon name="chevronDown" size={16} />
+        </MenuButton>
+        <button type="button" className="icon-btn" title="Restaurar parâmetros do preset" aria-label="Restaurar parâmetros do preset"
+          onClick={p.reset} onMouseEnter={() => p.setInfo('Restaurar: volta todos os controles para os valores do preset escolhido. Ctrl+Z desfaz.')} onMouseLeave={() => p.setInfo(null)}>
+          <Icon name="reset" size={17} />
+        </button>
+      </div>
+
+      {factory && (
+        <div className="preset-meta">
+          <span className={cx('tag', BASIS[factory.basis].cls)}>{BASIS[factory.basis].label}</span>
+          <button type="button" className="link-btn" onClick={() => setSources(true)}>De onde vêm esses valores?</button>
+        </div>
+      )}
+
+      <Readout active={p.liveActive} autotuneOn={p.autotuneOn} />
+
+      <div className={cx('module-body', !p.autotuneOn && 'off')}>
+        <div className="key-block">
+          <div className="key-head">
+            <span className="field-label">Tom</span>
+            <span className="key-name">{s_keyName(p.s)}</span>
+            <button type="button" className="btn btn-sm" disabled={!p.canDetect || p.detecting} onClick={p.detectKey}
+              onMouseEnter={() => p.setInfo('Detectar: descobre o tom pelas notas cantadas no áudio. Com o microfone ligado, cante a melodia por 10 segundos.')} onMouseLeave={() => p.setInfo(null)}>
+              {p.detecting ? <span className="spinner" /> : <Icon name="target" size={14} />} Detectar
+            </button>
+          </div>
+          <Keyboard s={p.s} set={p.set} onInfo={p.setInfo} />
+          <div className="scale-row" onMouseEnter={() => p.setInfo(INFO.scale)} onMouseLeave={() => p.setInfo(null)}>
+            <label className="field-label" htmlFor="sel-scale">Escala</label>
+            <select id="sel-scale" className="select" value={p.s.scale}
+              onChange={(e) => p.set(e.target.value === 'custom' ? { scale: 'custom', customNotes: allowedNotes(p.s) } : { scale: e.target.value }, true)}>
+              {Object.entries(SCALES).map(([id, sc]) => <option key={id} value={id}>{sc.label.replace(' (clique nas notas)', '')}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="knobs-main">
+          {knob('retune', 104, true)}
+          <div className="knobs-side">
+            {knob('humanize', 58)}
+            {knob('flex', 58)}
+          </div>
+        </div>
+        <div className="knobs-row">
+          {knob('transpose', 48)}
+          {knob('formant', 48)}
+          {knob('mix', 48)}
+          {knob('octave', 48)}
+        </div>
+      </div>
+
+      {sources && factory && (
+        <Modal title={`${factory.name}: de onde vêm os valores`} onClose={() => setSources(false)}>
+          <p className="muted" style={{ lineHeight: 1.6 }}>{factory.sourced}</p>
+          {factory.sources.length > 0 && (
+            <ul className="src-list">
+              {factory.sources.map((s) => (
+                <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.label} <Icon name="external" size={13} /></a></li>
+              ))}
+            </ul>
+          )}
+          <p className="field-hint">São aproximações de timbre, não configurações oficiais dos artistas. Tom e escala dependem da música e não mudam com o preset.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function s_keyName(s: TuneSettings) {
+  if (s.scale === 'chromatic') return 'Todas as notas';
+  if (s.scale === 'custom') return allowedNotes(s).filter(Boolean).length + ' notas';
+  return `${NOTE_NAMES[s.key]} ${SCALES[s.scale]?.label.toLowerCase() || ''}`;
+}
+
+// ------------------------------------------------------------------ efeitos
+const FX: { title: string; keys: NumKey[] }[] = [
+  { title: 'Timbre', keys: ['hp', 'body', 'presence', 'air', 'lp', 'drive'] },
+  { title: 'Dobra de voz', keys: ['dblAmount', 'dblDetune', 'dblWidth'] },
+  { title: 'Delay', keys: ['delayFb', 'delayTone', 'delayMix'] },
+  { title: 'Reverb', keys: ['revSize', 'revDamp', 'revPredelay', 'revMix'] },
+];
+
+export function FxRack(p: RackProps) {
+  const slider = (k: NumKey) => (
+    <HSlider key={k} id={'fx-' + k} def={CONTROLS[k]!} value={p.s[k] as number} defaultValue={p.defaults[k] as number}
+      onChange={(v, d) => p.set({ [k]: v } as Partial<TuneSettings>, d)} onInfo={p.setInfo} />
+  );
+  return (
+    <div className="module">
+      <div className="module-head">
+        <Power on={p.fxOn} onChange={p.setFxOn} label={p.fxOn ? 'Efeitos ligados' : 'Efeitos desligados'} title={INFO.fxPower} />
+      </div>
+      <div className={cx('fx-body', !p.fxOn && 'off')}>
+        {FX.map((sec) => (
+          <section key={sec.title} className="fx-sec">
+            <h3>{sec.title}</h3>
+            {sec.title === 'Delay' && (
+              <div className="delay-row" onMouseEnter={() => p.setInfo('Divisão e BPM: o eco acompanha o andamento da batida. Coloque o BPM do beat para as repetições caírem no tempo.')} onMouseLeave={() => p.setInfo(null)}>
+                <div className="field">
+                  <label htmlFor="fx-div">Divisão</label>
+                  <select id="fx-div" className="select" value={p.s.delayDiv} onChange={(e) => p.set({ delayDiv: e.target.value as DelayDivision }, true)}>
+                    {Object.entries(DELAY_DIVISIONS).map(([id, d]) => <option key={id} value={id}>{d.label}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="fx-bpm">BPM do beat</label>
+                  <input id="fx-bpm" className="input mono" type="number" min={40} max={240} value={p.s.bpm}
+                    onChange={(e) => { const v = parseInt(e.target.value, 10); if (isFinite(v)) p.set({ bpm: v }); }}
+                    onBlur={(e) => { const v = Math.min(240, Math.max(40, parseInt(e.target.value, 10) || 140)); p.set({ bpm: v }); }} />
+                </div>
+              </div>
+            )}
+            {sec.keys.map(slider)}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

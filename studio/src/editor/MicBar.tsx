@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from 'react';
+import { Seg, Switch } from '../components/Controls';
+import { Icon } from '../components/Icon';
+import { toast } from '../components/Toasts';
+import { engine } from '../engine/engine';
+import { INFO } from '../lib/controls';
+import { fmtClock } from '../lib/util';
+import { actions, useStore } from '../store/store';
+import { OutMeter, useEngine } from './Transport';
+
+function InMeter() {
+  const fill = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const f = engine.last;
+      const db = engine.micOn && f ? Math.max(-70, f.level) : -70;
+      const el = fill.current;
+      if (!el) return;
+      el.style.width = ((db + 70) / 70) * 100 + '%';
+      el.classList.toggle('hot', db > -6);
+      el.classList.toggle('low', db < -45);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <div className="meter in-meter" title="Nível de entrada"><span className="meter-fill" ref={fill} /></div>;
+}
+
+export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void; onInfo: (t: string | null) => void }) {
+  useEngine();
+  const prefs = useStore((s) => s.prefs);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [recT0, setRecT0] = useState(0);
+  const [, force] = useState(0);
+
+  useEffect(() => { engine.devices().then(setDevices).catch(() => undefined); }, [engine.micOn]);
+  useEffect(() => {
+    if (!engine.recording) return;
+    const id = setInterval(() => force((x) => x + 1), 250);
+    return () => clearInterval(id);
+  }, [engine.recording]);
+
+  const toggleMic = async () => {
+    if (engine.micOn) { await engine.stopMic(); return; }
+    setBusy(true);
+    try {
+      engine.setMonitorMic(prefs.monitor);
+      engine.setInputGain(prefs.inputGain);
+      const id = await engine.startMic(prefs.deviceId);
+      if (id && id !== prefs.deviceId) actions.setPrefs({ deviceId: id });
+      setDevices(await engine.devices());
+      if (!prefs.monitor) toast('Microfone ligado. Ponha o fone e ative "Ouvir no fone" para se escutar com o Auto-Tune.', 'info', 6000);
+    } catch (e) {
+      const err = e as DOMException;
+      let msg = 'Não foi possível ligar o microfone: ' + err.message;
+      if (err.name === 'NotAllowedError') msg = 'Permissão do microfone negada. Libere no ícone ao lado do endereço do site e tente de novo.';
+      if (err.name === 'NotFoundError') msg = 'Nenhum microfone encontrado.';
+      if (err.name === 'NotReadableError') msg = 'O microfone está em uso por outro programa.';
+      toast(msg, 'error', 8000);
+    } finally { setBusy(false); }
+  };
+
+  const toggleRec = async () => {
+    if (engine.recording) {
+      const buf = await engine.stopRecording();
+      if (buf) onTake(buf); else toast('Gravação curta demais.', 'error');
+    } else {
+      engine.startRecording();
+      setRecT0(performance.now());
+    }
+  };
+
+  return (
+    <div className="transport mic-bar">
+      <div className="tp-group">
+        <button type="button" className={'btn ' + (engine.micOn ? '' : 'btn-primary')} disabled={busy} onClick={toggleMic}>
+          {busy ? <span className="spinner" /> : <Icon name="mic" size={16} />} {engine.micOn ? 'Desligar microfone' : 'Ligar microfone'}
+        </button>
+        <button type="button" className={'rec-btn' + (engine.recording ? ' on' : '')} disabled={!engine.micOn} onClick={toggleRec}
+          aria-label={engine.recording ? 'Parar gravação' : 'Gravar'} title={engine.recording ? 'Parar gravação' : 'Gravar a voz'}>
+          <Icon name={engine.recording ? 'stop' : 'record'} size={14} />
+        </button>
+        <span className="rec-time mono">{engine.recording ? fmtClock((performance.now() - recT0) / 1000, 1) : engine.micOn ? 'Pronto para gravar' : ''}</span>
+      </div>
+
+      <div className="tp-group tp-push" onMouseEnter={() => onInfo(INFO.compare)} onMouseLeave={() => onInfo(null)}>
+        <Seg label="Comparar" value={engine.comparing ? 'a' : 'b'} onChange={(v) => engine.setCompare(v === 'a')}
+          options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Processado' }]} />
+      </div>
+      <span className="tp-break" />
+
+      <div className="tp-group tp-dev">
+        <select className="select" aria-label="Microfone" value={prefs.deviceId}
+          onChange={async (e) => { actions.setPrefs({ deviceId: e.target.value }); if (engine.micOn) { try { await engine.startMic(e.target.value); } catch (err) { toast((err as Error).message, 'error'); } } }}>
+          <option value="">Microfone padrão</option>
+          {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microfone ${i + 1}`}</option>)}
+        </select>
+      </div>
+
+      <div className="tp-group" onMouseEnter={() => onInfo('Ouvir no fone: você escuta a própria voz com o Auto-Tune enquanto canta. Use fone para não dar microfonia.')} onMouseLeave={() => onInfo(null)}>
+        <Switch checked={prefs.monitor} onChange={(v) => { actions.setPrefs({ monitor: v }); engine.setMonitorMic(v); }} label={<><Icon name="headphones" size={16} /> Ouvir no fone</>} />
+      </div>
+
+      <div className="tp-group tp-levels tp-push" onMouseEnter={() => onInfo('Medidores: entrada (sua voz chegando) e saída. A entrada deve ficar verde quando você canta; se ficar vermelha, abaixe o ganho nas Configurações.')} onMouseLeave={() => onInfo(null)}>
+        <span className="lvl-label">Entrada</span><InMeter />
+        <span className="lvl-label">Saída</span><OutMeter />
+      </div>
+    </div>
+  );
+}

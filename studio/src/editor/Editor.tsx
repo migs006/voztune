@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MenuButton, Seg } from '../components/Controls';
+import { confirmDialog, promptDialog } from '../components/Dialogs';
+import { Icon } from '../components/Icon';
+import { toast } from '../components/Toasts';
+import { engine } from '../engine/engine';
+import { allowedNotes } from '../engine/dsp';
+import { analyzePitch, keyFromCurve, type PitchCurve } from '../engine/offline';
+import { INFO } from '../lib/controls';
+import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
+import { go, href } from '../lib/router';
+import type { TuneSettings } from '../lib/types';
+import { cx, fmtClock } from '../lib/util';
+import { actions, defaultTune, presetName, presetToSettings, useStore } from '../store/store';
+import { Arrange } from './Arrange';
+import { ExportDialog } from './ExportDialog';
+import { MicBar } from './MicBar';
+import { FxRack, TuneRack, type RackProps } from './Rack';
+import { Transport, ZoomControls, useEngine } from './Transport';
+import { GUTTER, type View } from './view';
+
+const SESSION_KEYS = new Set(['key', 'scale', 'customNotes', 'bpm']);
+const PITCH_KEYS: (keyof TuneSettings)[] = ['retune', 'humanize', 'flex', 'transpose', 'key', 'scale', 'customNotes'];
+
+function sameSound(a: TuneSettings, b: TuneSettings) {
+  for (const k of Object.keys(a) as (keyof TuneSettings)[]) {
+    if (SESSION_KEYS.has(k)) continue;
+    if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
+
+function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
+
+export function Editor({ id }: { id: string }) {
+  const project = useStore((s) => s.data.projects.find((p) => p.id === id));
+  const audioItem = useStore((s) => (project?.audioId ? s.data.audio.find((a) => a.id === project.audioId) : undefined));
+  const userPresets = useStore((s) => s.data.userPresets);
+  const prefs = useStore((s) => s.prefs);
+  useEngine();
+
+  const [buffer, setBuffer] = useState<AudioBuffer | null>(null);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'none' | 'error'>(project?.audioId ? 'loading' : 'none');
+  const [mode, setModeState] = useState<'file' | 'mic'>(project?.audioId ? 'file' : 'mic');
+  const [curve, setCurve] = useState<PitchCurve | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [view, setView] = useState<View | null>(null);
+  const [plotW, setPlotW] = useState(600);
+  const [tab, setTab] = useState<'tune' | 'fx'>('tune');
+  const [info, setInfoState] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const arrangeBox = useRef<HTMLDivElement>(null);
+  const infoTimer = useRef(0);
+
+  const s = project?.settings || defaultTune();
+  const autotuneOn = project?.autotuneOn ?? true;
+  const fxOn = project?.fxOn ?? true;
+
+  // ---------------------------------------------------------------- ajuda
+  const setInfo = useCallback((t: string | null) => {
+    clearTimeout(infoTimer.current);
+    if (t) setInfoState(t);
+    else infoTimer.current = window.setTimeout(() => setInfoState(null), 250);
+  }, []);
+
+  // ---------------------------------------------------------------- desfazer / refazer
+  // Mexer continuamente no mesmo controle vira um passo só; ações pontuais
+  // (duplo clique, preset, tom) sempre viram um passo próprio.
+  const undo = useRef<{ past: TuneSettings[]; future: TuneSettings[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
+  const [, bump] = useState(0);
+
+  const commit = useCallback((next: TuneSettings, extra: { preset?: string } = {}, group = '') => {
+    if (!project) return;
+    const u = undo.current;
+    const now = performance.now();
+    if (!group || group !== u.group || now - u.last > 600) { u.past.push(project.settings); if (u.past.length > 100) u.past.shift(); }
+    u.last = now;
+    u.group = group;
+    u.future = [];
+    actions.updateProject(project.id, { settings: next, ...extra });
+    bump((x) => x + 1);
+  }, [project]);
+
+  const set = useCallback((patch: Partial<TuneSettings>, discrete = false) =>
+    commit({ ...s, ...patch }, {}, discrete ? '' : Object.keys(patch).sort().join(',')), [commit, s]);
+
+  const doUndo = useCallback(() => {
+    const u = undo.current;
+    const prev = u.past.pop();
+    if (!prev || !project) return;
+    u.future.push(project.settings);
+    u.group = '';
+    actions.updateProject(project.id, { settings: prev });
+    bump((x) => x + 1);
+  }, [project]);
+  const doRedo = useCallback(() => {
+    const u = undo.current;
+    const next = u.future.pop();
+    if (!next || !project) return;
+    u.past.push(project.settings);
+    u.group = '';
+    actions.updateProject(project.id, { settings: next });
+    bump((x) => x + 1);
+  }, [project]);
+
+  // ---------------------------------------------------------------- presets
+  const presetBase = useMemo(() => presetToSettings(project?.preset || '', s), [project?.preset, s, userPresets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const modified = !!project?.preset && !sameSound(s, presetBase);
+  const applyPreset = (pid: string) => { commit(presetToSettings(pid, s), { preset: pid }); toast(`Preset ${presetName(pid)} aplicado.`, 'info', 2500); };
+  const reset = () => { commit(presetToSettings(project?.preset || 'natural', s)); toast('Parâmetros restaurados. Ctrl+Z desfaz.', 'info', 3000); };
+  const savePreset = async () => {
+    const n = await promptDialog('Salvar preset', 'Nome do preset', project?.preset && modified ? presetName(project.preset) + ' (meu)' : 'Meu preset');
+    if (!n || !project) return;
+    const p = actions.saveUserPreset(n, s);
+    actions.updateProject(project.id, { preset: p.id });
+    toast(`Preset "${n}" salvo.`);
+  };
+  const deletePreset = async (u: { id: string; name: string }) => {
+    if (!(await confirmDialog('Apagar preset?', `O preset "${u.name}" será apagado. Os projetos que usam ele mantêm os ajustes.`, 'Apagar', true))) return;
+    actions.deleteUserPreset(u.id);
+    if (project?.preset === u.id) actions.updateProject(project.id, { preset: '' });
+  };
+
+  // ---------------------------------------------------------------- áudio do projeto
+  useEffect(() => {
+    engine.setVolume(prefs.volume);
+    engine.setInputGain(prefs.inputGain);
+    engine.setMonitorMic(prefs.monitor);
+    engine.init().catch((e) => toast((e as Error).message, 'error', 8000));
+    return () => {
+      engine.pause();
+      engine.stopMic();
+      engine.setBuffer(null);
+      if (engine.comparing) engine.setCompare(false);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const audioId = project?.audioId || null;
+  useEffect(() => {
+    let alive = true;
+    if (!audioId) { setBuffer(null); setLoadState('none'); engine.setBuffer(null); return; }
+    setLoadState('loading');
+    loadBuffer(audioId)
+      .then((b) => { if (!alive) return; setBuffer(b); setLoadState('ready'); setView(null); setCurve(null); engine.setBuffer(b); })
+      .catch((e) => { if (!alive) return; setLoadState('error'); toast((e as Error).message, 'error', 7000); });
+    return () => { alive = false; };
+  }, [audioId]);
+
+  // parâmetros -> motor
+  useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
+
+  // ---------------------------------------------------------------- análise de afinação (arquivo inteiro)
+  const pitchSig = PITCH_KEYS.map((k) => JSON.stringify(s[k])).join('|');
+  const latest = useRef(s);
+  latest.current = s;
+  const hasCurve = useRef(false);
+  hasCurve.current = !!curve;
+  const job = useRef({ running: false, pending: false, token: 0 });
+  const [rerun, setRerun] = useState(0);
+  useEffect(() => {
+    if (!buffer) return;
+    const j = job.current;
+    const token = ++j.token;
+    const t = setTimeout(async () => {
+      // uma análise por vez; se algo mudou no meio, roda de novo no fim
+      if (j.running) { j.pending = true; return; }
+      j.running = true;
+      setAnalyzing(true);
+      try {
+        const c = await analyzePitch(buffer, latest.current);
+        if (token === j.token) setCurve(c);
+      } catch (e) {
+        console.error(e);
+      } finally {
+        j.running = false;
+        if (j.pending) { j.pending = false; setRerun((x) => x + 1); } else setAnalyzing(false);
+      }
+    }, hasCurve.current ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [buffer, pitchSig, rerun]);
+
+  // ---------------------------------------------------------------- modo
+  const setMode = async (m: 'file' | 'mic') => {
+    if (m === 'file' && !buffer) { toast('Este projeto ainda não tem áudio. Grave pelo microfone ou importe um arquivo.', 'info'); return; }
+    await engine.setMode(m);
+    setModeState(m);
+  };
+
+  const onTake = async (buf: AudioBuffer) => {
+    if (!project) return;
+    const n = project.audioId ? 2 : 1;
+    const item = await saveTake(buf, `${project.name}: tomada ${fmtClock(buf.duration)}`);
+    if (project.audioId) {
+      const ok = await confirmDialog('Usar a gravação nova?', 'Ela substitui o áudio deste projeto. O áudio anterior continua na Biblioteca.', 'Usar gravação nova');
+      if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
+    }
+    actions.updateProject(project.id, { audioId: item.id });
+    await engine.stopMic();
+    await engine.setMode('file');
+    setModeState('file');
+    toast(n === 1 ? 'Gravação salva. Agora ouça, ajuste e exporte.' : 'Gravação nova carregada no projeto.');
+  };
+
+  const replaceAudio = async (f: File) => {
+    if (!project) return;
+    try {
+      const item = await importFile(f);
+      actions.updateProject(project.id, { audioId: item.id });
+      await engine.setMode('file');
+      setModeState('file');
+      toast(`Áudio trocado para "${item.name}".`);
+    } catch (e) { toast((e as Error).message, 'error', 6000); }
+  };
+
+  // ---------------------------------------------------------------- detectar tom
+  const runDetectKey = async () => {
+    if (mode === 'file') {
+      if (!curve) return;
+      const r = keyFromCurve(curve);
+      if (!r) { toast('Não encontrei voz cantada suficiente para detectar o tom.', 'error'); return; }
+      set({ key: r.key, scale: r.mode }, true);
+      const rel = r.mode === 'major' ? keyName((r.key + 9) % 12, 'minor') : keyName((r.key + 3) % 12, 'major');
+      toast(`Tom detectado: ${keyName(r.key, r.mode)}. Se soar estranho, tente o relativo (${rel}): usa as mesmas notas.`, 'info', 8000);
+      return;
+    }
+    if (!engine.micOn) { toast('Ligue o microfone primeiro.', 'info'); return; }
+    setDetecting(true);
+    toast('Cante a melodia da música por 10 segundos…', 'info', 9000);
+    const hist = new Array(12).fill(0);
+    let voiced = 0;
+    const off = engine.onPitch((f) => {
+      if (!f.voiced) return;
+      const r = Math.round(f.midiIn);
+      hist[((r % 12) + 12) % 12] += Math.max(0, 1 - 2 * Math.abs(f.midiIn - r));
+      voiced += 512 / engine.sampleRate;
+    });
+    await new Promise((r) => setTimeout(r, 10000));
+    off();
+    setDetecting(false);
+    if (voiced < 2.5) { toast('Não ouvi voz suficiente. Tente de novo mais perto do microfone.', 'error'); return; }
+    const r = detectKey(hist);
+    set({ key: r.key, scale: r.mode }, true);
+    toast(`Tom detectado: ${keyName(r.key, r.mode)}.`, 'info', 6000);
+  };
+
+  const toggleNote = (pc: number) => {
+    const a = allowedNotes(s);
+    a[pc] = !a[pc];
+    set({ scale: 'custom', customNotes: a }, true);
+  };
+
+  // ---------------------------------------------------------------- atalhos
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (document.querySelector('.scrim')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
+      if (mod) return;
+      if (e.code === 'Space') {
+        if (t.tagName === 'BUTTON' || t.tagName === 'A' || t.getAttribute('role') === 'menuitem') return;
+        e.preventDefault();
+        if (mode === 'file') engine.toggle();
+      } else if (e.key === 'b' || e.key === 'B') {
+        engine.setCompare(!engine.comparing);
+      } else if (e.key === 'Home') {
+        e.preventDefault(); engine.seek(0);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [doUndo, doRedo, mode]);
+
+  // largura útil da linha do tempo
+  useEffect(() => {
+    const el = arrangeBox.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPlotW(Math.max(1, el.clientWidth - GUTTER)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [project?.id]);
+
+  if (!project) {
+    return (
+      <div className="page">
+        <div className="empty">
+          <strong>Projeto não encontrado</strong>
+          Ele pode ter sido excluído.
+          <a className="btn btn-sm" href={href({ page: 'projects' })}>Ver meus projetos</a>
+        </div>
+      </div>
+    );
+  }
+
+  const rackProps: RackProps = {
+    s, defaults: presetBase, set,
+    autotuneOn, setAutotuneOn: (v) => actions.updateProject(project.id, { autotuneOn: v }),
+    fxOn, setFxOn: (v) => actions.updateProject(project.id, { fxOn: v }),
+    presetId: project.preset, modified, userPresets, applyPreset, savePreset, deletePreset, reset,
+    detectKey: runDetectKey, canDetect: mode === 'file' ? !!curve : engine.micOn, detecting,
+    liveActive: true, info, setInfo, showInfo: prefs.showInfo,
+  };
+
+  return (
+    <div className="editor">
+      <header className="ed-head">
+        <a className="icon-btn" href={href({ page: 'projects' })} aria-label="Voltar para Meus projetos" title="Meus projetos"><Icon name="chevronLeft" size={18} /></a>
+        <div className="ed-title">
+          {editingName ? (
+            <input className="input ed-name-input" defaultValue={project.name} autoFocus maxLength={80} aria-label="Nome do projeto"
+              onBlur={(e) => { const v = e.target.value.trim(); if (v) actions.updateProject(project.id, { name: v }); setEditingName(false); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEditingName(false); }} />
+          ) : (
+            <button type="button" className="ed-name" onClick={() => setEditingName(true)} title="Clique para renomear">{project.name}</button>
+          )}
+          <span className="ed-meta">
+            {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
+            <span className="saved"><span className="dot" /> Salvo</span>
+          </span>
+        </div>
+
+        <Seg label="Fonte do áudio" value={mode} onChange={setMode} options={[
+          { value: 'file', label: <><Icon name="wave" size={15} /> <span className="seg-text">Arquivo</span></>, title: 'Editar o áudio do projeto' },
+          { value: 'mic', label: <><Icon name="mic" size={15} /> <span className="seg-text">Microfone</span></>, title: 'Cantar ao vivo e gravar' },
+        ]} />
+
+        <div className="ed-actions">
+          <button type="button" className="icon-btn" disabled={!undo.current.past.length} onClick={doUndo} aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><Icon name="undo" size={18} /></button>
+          <button type="button" className="icon-btn" disabled={!undo.current.future.length} onClick={doRedo} aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)"><Icon name="redo" size={18} /></button>
+          <MenuButton className="icon-btn" label="Mais opções do projeto" items={[
+            { label: 'Renomear', icon: 'edit', onSelect: () => setEditingName(true) },
+            { label: 'Trocar o áudio…', icon: 'upload', onSelect: () => replaceInput.current?.click() },
+            { label: 'Duplicar projeto', icon: 'copy', onSelect: () => { const d = actions.duplicateProject(project.id); if (d) { toast(`"${d.name}" criado.`); go({ page: 'editor', id: d.id }); } } },
+            { sep: true },
+            { label: 'Excluir projeto', icon: 'trash', danger: true, onSelect: async () => {
+              if (await confirmDialog('Excluir projeto?', `"${project.name}" será excluído. O áudio continua na Biblioteca.`, 'Excluir', true)) {
+                actions.deleteProject(project.id); go({ page: 'projects' }); toast('Projeto excluído.');
+              }
+            } },
+          ]}><Icon name="more" size={18} /></MenuButton>
+          <button type="button" className="btn btn-primary" disabled={!buffer} onClick={() => { engine.pause(); setExporting(true); }}>
+            <Icon name="download" size={16} /> <span className="hide-xs">Exportar</span>
+          </button>
+        </div>
+        <input ref={replaceInput} type="file" accept={ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) replaceAudio(f); e.target.value = ''; }} />
+      </header>
+
+      <div className="ed-main">
+        <div className="ed-stage" ref={arrangeBox}>
+          {loadState === 'loading' && mode === 'file' ? (
+            <div className="arrange arrange-loading"><span className="spinner" /> Carregando áudio…</div>
+          ) : loadState === 'error' && mode === 'file' ? (
+            <div className="arrange arrange-loading">
+              <div className="empty" style={{ maxWidth: 420 }}>
+                <strong>O áudio deste projeto não foi encontrado</strong>
+                Ele pode ter sido apagado da Biblioteca. Importe outro arquivo ou grave pelo microfone.
+                <button type="button" className="btn btn-sm" onClick={() => replaceInput.current?.click()}><Icon name="upload" size={14} /> Escolher arquivo</button>
+              </div>
+            </div>
+          ) : (
+            <>
+            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn}
+              mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo} />
+            {mode === 'file' && buffer && <ZoomControls view={view} setView={setView} plotW={plotW} />}
+            </>
+          )}
+        </div>
+        {mode === 'file'
+          ? <Transport view={view} plotW={plotW} onInfo={setInfo} />
+          : <MicBar onTake={onTake} onInfo={setInfo} />}
+      </div>
+
+      <aside className="rack" aria-label="Controles">
+        <div className="rack-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'tune'} className={cx('rack-tab', tab === 'tune' && 'active')} onClick={() => setTab('tune')}>
+            <span className={cx('tab-led', autotuneOn && 'on')} /> Auto-Tune
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'fx'} className={cx('rack-tab', tab === 'fx' && 'active')} onClick={() => setTab('fx')}>
+            <span className={cx('tab-led', fxOn && 'on')} /> Efeitos
+          </button>
+        </div>
+        <div className="rack-scroll">
+          {tab === 'tune' ? <TuneRack {...rackProps} /> : <FxRack {...rackProps} />}
+        </div>
+        {prefs.showInfo && (
+          <div className="info-strip" aria-live="polite">
+            <Icon name="info" size={15} />
+            <p>{info || (mode === 'mic' && !engine.micOn ? 'Ligue o microfone na barra de baixo. Com fone, ative "Ouvir no fone" para se escutar com o Auto-Tune.' : !buffer && mode === 'file' ? 'Grave pelo microfone ou troque o áudio no menu (⋯) para começar.' : INFO.idle)}</p>
+          </div>
+        )}
+      </aside>
+
+      {exporting && buffer && <ExportDialog project={project} buffer={buffer} onClose={() => setExporting(false)} />}
+    </div>
+  );
+}

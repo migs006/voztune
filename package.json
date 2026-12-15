@@ -1,11 +1,23 @@
 {
   "name": "voztune",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Autotune ao vivo no navegador, com presets de estilo",
+  "description": "Estúdio de autotune no navegador: editor vocal, presets de estilo e microfone ao vivo",
   "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && node scripts/clean-build.mjs && vite build",
+    "typecheck": "tsc --noEmit",
     "start": "python3 -m http.server 8000",
-    "test": "node tests/dsp.test.js",
-    "test:e2e": "node tests/make-test-wav.js tests/melody.wav && node tests/e2e.js tests/melody.wav tests && node tests/e2e-presets.js tests/melody.wav && node tests/e2e-mp3.js tests/melody.wav tests"
+    "test": "node tests/dsp.test.cjs",
+    "test:e2e": "node tests/e2e.cjs"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
   }
 }

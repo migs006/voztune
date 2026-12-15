@@ -1,6 +1,6 @@
 // Testes do DSP do autotune: node tests/dsp.test.js
 'use strict';
-const { createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness');
+const { createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness.cjs');
 
 let failures = 0, passes = 0;
 function check(name, cond, detail) {
@@ -202,6 +202,20 @@ for (const sr of [44100, 48000]) {
     const per110 = measurePitch(y1, sr, Math.round(0.6 * sr), Math.round(0.04 * sr), 110);
     check('camada de oitava: afinada exatamente em A2', Math.abs(cents(per110.f, 110)) < 6 && per110.clarity > 0.9,
       `${cents(per110.f, 110).toFixed(1)} cents, clareza ${per110.clarity.toFixed(3)}`);
+  }
+
+  // 13) Flex-Tune: com flex alto, nota longe do alvo passa; perto do alvo é corrigida
+  {
+    const run1 = (flex, det) => {
+      const { proc } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, flex, allowed: ALL });
+      const y = run(proc, synthVoice(sr, 1.2, () => midiToHz(57 + det / 100)));
+      return pitchSpread(y, sr, midiToHz(57), 0.4, 1.1);
+    };
+    const a = run1(0, 40), b = run1(100, 40), c = run1(100, 3), d = run1(50, 12);
+    check('flex-tune 0: +40c é corrigido', Math.abs(a.lo) < 6 && Math.abs(a.hi) < 6, `${a.lo.toFixed(1)}..${a.hi.toFixed(1)} c`);
+    check('flex-tune 100: +40c passa como foi cantado', a.hi < 6 && b.lo > 34 && b.hi < 46, `${b.lo.toFixed(1)}..${b.hi.toFixed(1)} c`);
+    check('flex-tune 100: +3c (já perto) é corrigido', Math.abs(c.lo) < 3 && Math.abs(c.hi) < 3, `${c.lo.toFixed(1)}..${c.hi.toFixed(1)} c`);
+    check('flex-tune 50: +12c ainda é corrigido', Math.abs(d.lo) < 6 && Math.abs(d.hi) < 6, `${d.lo.toFixed(1)}..${d.hi.toFixed(1)} c`);
   }
 
   // 10) Desempenho: segundos de CPU por segundo de áudio

@@ -47,7 +47,7 @@ function autotuneWorkletSource() {
   }
 
   class AutotuneProcessor extends AudioWorkletProcessor {
-    constructor() {
+    constructor(options) {
       super();
       const sr = sampleRate;
       this.sr = sr;
@@ -156,8 +156,14 @@ function autotuneWorkletSource() {
         formant: 0,       // semitons
         bypass: false,
         octave: 0,        // 0..1 nível da camada uma oitava abaixo
+        flex: 0,          // 0..1 Flex-Tune (0 = corrige sempre)
       };
       this.allowed = new Array(12).fill(true);
+
+      // Parâmetros iniciais podem vir no construtor (renderização offline começa
+      // antes de qualquer mensagem chegar pela porta).
+      const init = options && options.processorOptions && options.processorOptions.params;
+      if (init) this.onMessage(Object.assign({}, init, { type: 'params' }));
 
       this.port.onmessage = (e) => this.onMessage(e.data);
       this.port.postMessage({ type: 'ready', latency: this.latency, sampleRate: sr });
@@ -173,6 +179,7 @@ function autotuneWorkletSource() {
       if (num(d.transpose)) p.transpose = clamp(d.transpose, -12, 12);
       if (num(d.formant)) p.formant = clamp(d.formant, -5, 5);
       if (num(d.octave)) p.octave = clamp(d.octave, 0, 100) / 100;
+      if (num(d.flex)) p.flex = clamp(d.flex, 0, 100) / 100;
       if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
         this.allowed = d.allowed.map(Boolean);
@@ -337,7 +344,14 @@ function autotuneWorkletSource() {
       if (tgt !== this.target) { this.target = tgt; this.hold = 0; }
       else this.hold += dt;
 
-      const raw = tgt >= 0 ? tgt - m : 0;
+      let raw = tgt >= 0 ? tgt - m : 0;
+      // Flex-Tune: só corrige quando a voz já chega perto da nota-alvo.
+      // Com flex alto, notas longe do alvo (deslizes, ornamentos) passam como foram cantadas.
+      if (p.flex > 0 && raw !== 0) {
+        const zone = 0.5 - 0.45 * p.flex;               // semitons corrigidos por inteiro
+        const fade = 0.1 + 0.1 * (1 - p.flex);          // transição suave
+        raw *= clamp(1 - (Math.abs(raw) - zone) / fade, 0, 1);
+      }
       // Retune speed: tempo (ms) para chegar ~95% do alvo => constante de tempo = ms/3.
       // Humanize: em notas sustentadas a correção fica mais lenta e deixa passar o vibrato.
       let tau = p.retune / 3000;

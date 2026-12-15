@@ -1,0 +1,130 @@
+/*
+ * Processamento fora de tempo real (OfflineAudioContext):
+ *  - analyzePitch: passa o áudio pelo autotune e coleta a nota cantada e a nota
+ *    corrigida ao longo do arquivo inteiro (para o gráfico do editor e para detectar o tom);
+ *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
+ */
+import type { TuneSettings } from '../lib/types';
+import { applyChain, loadWorklet, makeTuner, tunerLatency, tunerMessage } from './dsp';
+
+export interface PitchCurve {
+  hop: number;            // s entre pontos
+  t0: number;             // tempo do primeiro ponto
+  inp: Float32Array;      // MIDI cantado (NaN = sem voz)
+  out: Float32Array;      // MIDI depois da correção
+  min: number;            // faixa útil para o gráfico
+  max: number;
+}
+
+const BLOCK = 128 * 4;    // o worklet relata o pitch a cada 4 blocos
+
+function monoBuffer(ctx: BaseAudioContext, src: AudioBuffer): AudioBuffer {
+  if (src.numberOfChannels === 1) return src;
+  const out = ctx.createBuffer(1, src.length, src.sampleRate);
+  const o = out.getChannelData(0);
+  const n = src.numberOfChannels;
+  for (let c = 0; c < n; c++) {
+    const d = src.getChannelData(c);
+    for (let i = 0; i < d.length; i++) o[i] += d[i] / n;
+  }
+  return out;
+}
+
+export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings): Promise<PitchCurve> {
+  const sr = buffer.sampleRate;
+  const lat = tunerLatency(sr);
+  const frames = buffer.length + lat + BLOCK * 2;
+  const ctx = new OfflineAudioContext(1, frames, sr);
+  await loadWorklet(ctx);
+  const tuner = makeTuner(ctx, tunerMessage(s, false));
+  const msgs: { voiced: boolean; midiIn: number; midiOut: number }[] = [];
+  tuner.port.onmessage = (e) => { if (e.data && e.data.type === 'pitch') msgs.push(e.data); };
+  const src = ctx.createBufferSource();
+  src.buffer = monoBuffer(ctx, buffer);
+  src.connect(tuner);
+  tuner.connect(ctx.destination);
+  src.start(0);
+  await ctx.startRendering();
+  // as mensagens chegam depois do fim da renderização: espera estabilizar
+  const expected = Math.floor(frames / 128 / 4) - 1;
+  for (let i = 0, last = -1; i < 60 && msgs.length < expected; i++) {
+    if (msgs.length === last && i > 4) break;
+    last = msgs.length;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  tuner.port.onmessage = null;
+  const n = msgs.length;
+  const inp = new Float32Array(n), out = new Float32Array(n);
+  const vals: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const m = msgs[i];
+    inp[i] = m.voiced ? m.midiIn : NaN;
+    out[i] = m.voiced ? m.midiOut : NaN;
+    if (m.voiced) vals.push(m.midiIn, m.midiOut);
+  }
+  // faixa do gráfico: ignora pontos isolados (1% de cada ponta)
+  vals.sort((a, b) => a - b);
+  const min = vals.length ? vals[Math.floor(vals.length * 0.01)] : Infinity;
+  const max = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.99))] : -Infinity;
+  // o ponto k corresponde ao instante analisado, ~lead amostras antes do fim do bloco k
+  const lead = 1.5 * Math.ceil(sr / 70) + 4;
+  return { hop: BLOCK / sr, t0: (BLOCK - lead + 64) / sr, inp, out, min, max };
+}
+
+/** Histograma de notas cantadas -> tom mais provável. */
+export function keyFromCurve(c: PitchCurve): { key: number; mode: 'major' | 'minor'; voicedSeconds: number } | null {
+  const hist = new Array(12).fill(0);
+  let voiced = 0;
+  for (const m of c.inp) {
+    if (!(m === m)) continue;
+    const r = Math.round(m);
+    hist[((r % 12) + 12) % 12] += Math.max(0, 1 - 2 * Math.abs(m - r));
+    voiced++;
+  }
+  const voicedSeconds = voiced * c.hop;
+  if (voicedSeconds < 1.5) return null;
+  const r = detectKey(hist);
+  return { key: r.key, mode: r.mode, voicedSeconds };
+}
+
+export interface RenderOptions {
+  autotune: boolean;
+  fx: boolean;
+  tail: number;           // s extras para a cauda do eco/reverb
+  onProgress?: (f: number) => void;
+}
+
+export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
+  const sr = buffer.sampleRate;
+  const lat = tunerLatency(sr);
+  const body = buffer.length;
+  const tail = Math.round(o.tail * sr);
+  const frames = body + tail + lat;
+  const ctx = new OfflineAudioContext(2, frames, sr);
+  await loadWorklet(ctx);
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune));
+  const chain = new VocalChain(ctx);
+  applyChain(chain, s, o.fx);
+  chain.setOutput(0);
+  const src = ctx.createBufferSource();
+  src.buffer = monoBuffer(ctx, buffer);
+  src.connect(tuner);
+  tuner.connect(chain.input);
+  chain.out.connect(ctx.destination);
+  src.start(0);
+
+  if (o.onProgress) {
+    const dur = frames / sr;
+    const steps = Math.min(40, Math.max(4, Math.floor(dur)));
+    for (let i = 1; i < steps; i++) {
+      const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
+      ctx.suspend(t).then(() => { o.onProgress!(i / steps); ctx.resume(); }).catch(() => undefined);
+    }
+  }
+  const out = await ctx.startRendering();
+  o.onProgress?.(1);
+  // remove o atraso fixo do autotune do começo
+  const L = out.getChannelData(0).slice(lat, lat + body + tail);
+  const R = out.getChannelData(1).slice(lat, lat + body + tail);
+  return { L, R, sampleRate: sr };
+}

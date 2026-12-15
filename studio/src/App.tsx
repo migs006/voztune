@@ -1,0 +1,31 @@
+import { Dialogs } from './components/Dialogs';
+import { NewProjectModal } from './components/NewProject';
+import { SettingsModal } from './components/Settings';
+import { Sidebar } from './components/Sidebar';
+import { Toasts } from './components/Toasts';
+import { useRoute } from './lib/router';
+import { useUI } from './lib/ui';
+import { Editor } from './editor/Editor';
+import { Home } from './pages/Home';
+import { Library } from './pages/Library';
+import { Projects } from './pages/Projects';
+
+export function App() {
+  const route = useRoute();
+  const ui = useUI();
+  return (
+    <div className={'app' + (route.page === 'editor' ? ' in-editor' : '')}>
+      <Sidebar />
+      <main className="main" id="main">
+        {route.page === 'home' && <Home />}
+        {route.page === 'projects' && <Projects />}
+        {route.page === 'library' && <Library />}
+        {route.page === 'editor' && <Editor key={route.id} id={route.id} />}
+      </main>
+      {ui.settings && <SettingsModal />}
+      {ui.newProject && <NewProjectModal />}
+      <Dialogs />
+      <Toasts />
+    </div>
+  );
+}

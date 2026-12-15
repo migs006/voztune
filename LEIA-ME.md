@@ -6,31 +6,43 @@ inspirados em rappers e grava em WAV.
 
 ## Como abrir
 
-**Jeito mais simples:** dê dois cliques no `index.html` para abrir no **Chrome** ou no **Edge**.
+**No site:** https://migs006.github.io/voztune/ (Chrome ou Edge). Cada mudança enviada ao GitHub
+aparece no site cerca de 1 minuto depois; use Ctrl+Shift+R para recarregar sem cache.
 
-**Com servidor local (opcional):** rode `iniciar-windows.bat` ou `iniciar-mac-linux.sh`.
-Precisa do Python instalado. O app abre em http://localhost:8000.
+**No computador:** rode `iniciar-windows.bat` ou `iniciar-mac-linux.sh` (precisa do Python) e abra
+http://localhost:8000. Abrir o `index.html` com dois cliques não funciona mais: a interface nova
+usa módulos JavaScript, que o navegador só carrega por um servidor.
 
-Depois:
-1. Clique em **Ligar microfone** e permita o acesso.
-2. **Ponha fone de ouvido** e ative **Ouvir**. Sem fone, o som da caixa volta para o
-   microfone e dá microfonia.
-3. Ajuste o **Ganho de entrada** até o medidor ficar verde quando você canta (entre −30 e −10 dB).
-4. Escolha o **Tom** e a **Escala** da música, ou clique em **Detectar tom** e cante a melodia por 10 s.
-5. Escolha um estilo e ajuste o que quiser. Duplo clique num controle volta ao valor do preset.
+## Como usar
+
+1. Na **Início**, clique em **Novo projeto**, arraste um arquivo de áudio para a área de importação
+   ou abra a **voz de demonstração**.
+2. No editor, escolha o **Tom** e a **Escala** (ou clique em **Detectar**) e um **preset**.
+3. Ajuste **Retune Speed**, **Humanize**, **Flex-Tune**, **Pitch** e **Formant**. A curva cinza é a
+   afinação original; a roxa, a corrigida.
+4. Use **A/B** para comparar com o original e **Exportar** para baixar em WAV ou MP3.
+5. Para gravar: troque o editor para **Microfone**, ponha **fone de ouvido**, ligue o microfone e
+   clique no botão de gravar. A gravação vira um projeto e pode ser reprocessada depois.
+
+Atalhos no editor: Espaço (tocar/pausar), B (comparar A/B), Home (voltar ao início),
+Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer). Duplo clique num controle volta ao valor padrão.
+
+Projetos, áudios e exportações ficam salvos **no próprio navegador** (IndexedDB). Limpar os dados
+do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço usado.
 
 ## Controles de afinação
 
 | Controle | O que faz |
 |---|---|
-| Retune speed | Velocidade com que a voz é puxada para a nota. **0 ms = efeito robótico** (T-Pain). 50 a 150 ms soa natural. |
+| Retune Speed | Velocidade com que a voz é puxada para a nota. **0 ms = efeito robótico** (T-Pain). 50 a 150 ms soa natural. |
 | Humanize | Deixa a correção mais lenta em notas longas, preservando o vibrato. |
-| Mix | Proporção entre voz afinada e voz original. |
-| Notas (teclado) | Clique para ligar/desligar notas e montar uma escala personalizada. |
-| Transpor | Muda a altura em semitons (±12 = uma oitava). |
+| Flex-Tune | Só corrige quando a nota está longe do alvo; notas quase certas ficam como foram cantadas. 0% corrige tudo. |
+| Tom e Escala | Notas permitidas. Clique nas teclas do piano (ou na lateral do gráfico) para montar uma escala própria. |
+| Pitch | Muda a altura em semitons (±12 = uma oitava). |
 | Formant | Muda o timbre (mais grosso ou mais fino) sem mudar a nota. |
-| Voz uma oitava abaixo | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
-| Bypass | Desliga só a correção; os efeitos continuam. |
+| Mix | Proporção entre voz afinada e voz original. |
+| Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
+| Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
 
@@ -39,29 +51,31 @@ Depois:
 3. **Tom e escala certos**: se a escala não bate com a batida, a voz pula para notas que soam erradas.
    Uma escala com menos notas (pentatônica) dá saltos maiores e soa ainda mais robótica.
 4. Cante **com melodia**, mesmo nas partes faladas: o efeito aparece quando a voz passa de uma nota para outra.
-5. Use o **Bypass** para comparar com e sem a correção.
+5. Use o **A/B** (tecla B) para comparar com e sem a correção.
 6. Reverb e delay altos encobrem o efeito: se só ouvir eco, baixe o **Mix** do Reverb e do Delay.
 
 ## Presets
 
 Natural, Travis Scott, T-Pain, Future, Lil Uzi Vert, Don Toliver, Kanye West (808s) e Young Thug.
 
-São **pontos de partida** inspirados nesses artistas, e não as configurações oficiais deles. Cada card tem um selo
-(Com fonte / Parte com fonte / Estimativa) e um "De onde vieram esses valores?". A pesquisa completa,
+São **pontos de partida** inspirados nesses artistas, e não as configurações oficiais deles. Cada preset mostra um selo
+(Com fonte / Parte com fonte / Estimativa) e um "De onde vêm esses valores?". A pesquisa completa,
 com links, está em `FONTES-PRESETS.md`. Um preset não muda o tom nem a escala, porque eles dependem
 da música. Para o delay ficar no tempo da batida, coloque o **BPM** da música.
 
-Os seus próprios presets ficam salvos no navegador (**Salvar atual…**).
+Os seus próprios presets ficam salvos no navegador (menu de presets → **Salvar ajustes atuais como preset…**).
 
-## Gravações
+## Exportação e gravações
 
-Clique em **Gravar**, cante e clique de novo para parar. Cada gravação tem dois botões:
-- **Baixar WAV**: sem perda de qualidade (bom para mixar).
-- **Baixar MP3**: 320 kbps, arquivo cerca de 4 vezes menor (bom para mandar para alguém).
-  O MP3 é gerado na hora do clique, e o botão mostra o progresso. Uma gravação de 3 minutos
-  leva uns 10 segundos.
+O botão **Exportar** do editor gera o arquivo processado:
+- **WAV**: sem perda de qualidade (bom para mixar).
+- **MP3**: 320 kbps, cerca de 4 vezes menor (bom para mandar para alguém).
 
-As gravações ficam só na página: baixe antes de fechar ou recarregar.
+Dá para exportar com ou sem os efeitos e com a cauda do reverb. Cada exportação fica na
+**Biblioteca → Exportações**, de onde pode ser ouvida ou baixada de novo.
+
+As gravações do microfone são salvas sem efeito (a voz crua), então dá para mudar o preset
+depois e exportar de novo.
 
 ## Latência
 
@@ -75,29 +89,38 @@ Dá para monitorar cantando, mas é mais do que um plugin de hardware. Para redu
 ## Arquivos
 
 ```
-index.html            interface
-css/style.css         visual
-js/dsp-worklet.js     DSP: detecção de pitch (YIN) + correção (PSOLA), roda no AudioWorklet
-js/effects.js         cadeia de efeitos (Web Audio)
-js/music.js           escalas, nomes de nota, detecção de tom (Krumhansl)
-js/presets.js         presets
-js/wav.js             exportação WAV
-js/mp3.js             exportação MP3
-js/vendor/lame.min.js codificador MP3 lamejs (LGPL-3.0)
-js/app.js             interface e ligação de tudo
-tests/                testes automáticos
+studio/                código-fonte da interface (React + TypeScript)
+  src/engine/          ligação com o motor de áudio (tempo real e processamento offline)
+  src/editor/          editor: forma de onda, curva de pitch, transporte, controles
+  src/pages/           Início, Projetos, Biblioteca
+  src/components/      botões, knobs, sliders, modais, barra lateral
+  src/styles/          CSS
+index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
+js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA), roda no AudioWorklet
+js/effects.js          cadeia de efeitos (Web Audio)
+js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
+js/presets.js          presets
+js/wav.js, js/mp3.js   exportação WAV e MP3
+js/vendor/lame.min.js  codificador MP3 lamejs (LGPL-3.0)
+tests/                 testes automáticos
 ```
 
-## Testes
+## Desenvolvimento
 
 ```
-node tests/dsp.test.js     # 72 testes do DSP (precisão, escala, retune, formant, nível, CPU)
-npm run test:e2e           # teste no Chromium com microfone simulado (precisa do Playwright)
+npm install
+npm run dev          # servidor de desenvolvimento com recarga automática
+npm run build        # verifica os tipos e gera index.html + assets/ na raiz
+npm test             # 80 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
+npm run test:e2e     # 45 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
+
+Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
+é essa versão compilada que o GitHub Pages publica.
 
 ## Navegadores
 
-Testado no Chromium (base do Chrome e do Edge), abrindo pelo arquivo e por localhost.
+Testado no Chromium (base do Chrome e do Edge), em computador, tablet e celular.
 Firefox e Safari recentes suportam as mesmas APIs, mas não foram testados.
 
 ## Créditos
