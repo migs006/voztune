@@ -17,13 +17,30 @@ do Auto-Tune (Antares). Abaixo, para cada preset, separo o que **tem fonte** do 
 | T-Pain | Com fonte | Retune **0** = "efeito Auto-Tune" | Manual da Antares; MusicRadar; Cipher Magazine |
 | Lil Uzi Vert | Parte com fonte | Retune começava em **20**; a pedido dele passou para **5 a 12** (usei 8). Auto-Tune é sempre o 1º plugin; voz alta e na frente | Engenheira Kesha Lee, Sound On Sound ("Inside Track: Lil Uzi Vert") |
 | Future | Parte com fonte | Retune abaixo de **~15** "começa a soar robótico" (usei 10). Grava ouvindo Auto-Tune + **delay de 1/4** + reverb. Reverb: D-Verb padrão do Pro Tools, sala comum, **mix 12–15%**, pre-delay **12 ms** | Engenheiro Seth Firkins: Complex, Paste Magazine, Red Bull Music Academy, Sound On Sound ("Inside Track: Future 'Draco'") |
-| Kanye West (808s) | Parte com fonte | O efeito "heartbreak" é **distorção + oitava + Auto-Tune** (a quantidade de cada um é estimativa) | Rolling Stone, "The Raw, Rushed Making of 808s & Heartbreak" |
+| Kanye West (808s) | Parte com fonte | Medido no acapella oficial de "Heartless": afinação travada (69% do tempo a menos de 10 cents da nota), troca de nota em ~30 ms (= retune **20** no VozTune), **sem voz uma oitava abaixo** (−45 dB em f/2), quase sem reverb e **sem eco** (cai 40 dB em 0,5 s no fim da música), timbre escuro (−24 dB em 3–6 kHz em relação a 200–400 Hz), estéreo um pouco aberto (lado 11 dB abaixo do centro). Tom: Si bemol menor | Análise do áudio (acapella enviado pelo usuário); Wikipedia "Heartless" |
 | Travis Scott | Estimativa | Nenhum engenheiro publicou. Os guias concordam em: retune rápido (0–15) no tom da batida, delay de 1/4. Também sugerem reverb de 2,5–4 s, mas sem fonte | Blogs/guias (VocalPresets, Onloopin): não oficiais |
 | Don Toliver | Estimativa | Nenhum engenheiro publicou. Relato de turnê: reverb do álbum + eco curto + eco longo. Guias: delay baixo de 1/8 pontuada (e reverb de 2–3 s, sem fonte) | Blogs/guias: não oficiais |
 | Young Thug | Estimativa | O engenheiro Alex Tumay fala de usar vários Auto-Tunes e regulagens diferentes por artista, sem números. Guias divergem (0 a 30), então usei 20 | Palestra de Alex Tumay na Red Bull Music Academy |
 
 **Tudo o que não está na coluna "O que tem fonte" é estimativa minha.** Isso inclui EQ,
 distorção, dobras, quantidade de eco e de reverb e formant.
+
+## Kanye West (808s): refeito a partir do acapella de "Heartless" (dezembro de 2026)
+
+Não existe configuração publicada para "Heartless" (só posts de fórum e blogs de presets). Então
+os valores vieram da medição do acapella oficial:
+
+| Medida no acapella | Valor | No preset |
+|---|---|---|
+| Voz a menos de 10 cents da nota | 69% do tempo | Retune rápido, Humanize 0 |
+| Tempo de troca de nota (10–90%) | ~30 ms | Retune **20** (no VozTune dá 30 ms) |
+| Energia uma oitava abaixo (f/2) | −45 dB (= ruído) | Oitava −1 desligada (era 45%) |
+| Queda do som no fim da música | 40 dB em 0,5 s, sem repetições | Reverb 4%, curto; eco desligado |
+| Timbre (3–6 kHz vs 200–400 Hz) | −24 dB (escuro) | Agudos cortados em 10 kHz, Air −2 |
+| Lado/centro do estéreo | −11 dB | Dobra 30%, largura 80% |
+| Notas mais usadas | Si bemol menor | (o tom é escolhido no editor) |
+
+Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
 ## Reverb: por que ficou mais baixo (dezembro de 2026)
 
@@ -40,7 +57,7 @@ espaço vindo do delay. Além disso, o reverb é colocado na mixagem, depois da 
 | Lil Uzi Vert | 14%, 1,8 s | 7%, 1,0 s |
 | Young Thug | 20%, 1,6 s | 8%, 1,0 s |
 | Travis Scott | 26%, 3,5 s | 10%, 1,8 s |
-| Kanye (808s) | 28%, 3,2 s | 10%, 1,8 s |
+| Kanye (808s) | 28%, 3,2 s | 10%, 1,8 s (depois 4%, 1,0 s: ver acima) |
 | Don Toliver | 32%, 2,8 s | 12%, 1,8 s |
 | Future | 28%, 2,8 s | **13%, 1,2 s, pre-delay 12 ms** (com fonte) |
 

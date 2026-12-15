@@ -135,16 +135,19 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'kanye808', name: 'Kanye West (808s)', desc: '"The heartbreak": Auto-Tune + distorção + voz uma oitava abaixo.',
+    id: 'kanye808', name: 'Kanye West (808s)', desc: 'Estilo "Heartless": Auto-Tune rápido e travado, voz seca, escura e um pouco aberta.',
     basis: 'parcial',
-    sourced: 'Segundo a Rolling Stone, o efeito "heartbreak" do 808s é a soma de distorção, oitava e Auto-Tune. As quantidades de cada um são estimativa.',
-    sources: [{ label: 'Rolling Stone: making of 808s', url: 'https://www.rollingstone.com/music/music-features/making-of-808s-heartbreak-759011/' }],
+    sourced: 'Medido no acapella oficial de "Heartless": a voz fica a menos de 10 cents da nota em 69% do tempo e troca de nota em ~30 ms (retune 20 no VozTune); não tem voz uma oitava abaixo (−45 dB em f/2); quase sem reverb e sem eco (o som cai 40 dB em 0,5 s no fim); timbre escuro (−24 dB em 3–6 kHz). Distorção e dobra são estimativa. A música está em Si bemol menor.',
+    sources: [
+      { label: 'Wikipedia: Heartless (créditos e Auto-Tune)', url: 'https://en.wikipedia.org/wiki/Heartless_(Kanye_West_song)' },
+      { label: 'Rolling Stone: making of 808s', url: 'https://www.rollingstone.com/music/music-features/making-of-808s-heartbreak-759011/' },
+    ],
     settings: {
-      retune: 0, humanize: 0, octave: 45,
-      hp: 110, body: -1, presence: 2, air: 1, lp: 13000, drive: 32,
-      dblAmount: 20, dblDetune: 8, dblWidth: 60,
-      delayDiv: '1/4', delayFb: 30, delayTone: 3000, delayMix: 15,
-      revSize: 1.8, revDamp: 70, revPredelay: 30, revMix: 10,
+      retune: 20, humanize: 0, octave: 0,
+      hp: 80, body: 1, presence: 0, air: -2, lp: 10000, drive: 12,
+      dblAmount: 30, dblDetune: 8, dblWidth: 80,
+      delayDiv: '1/4', delayFb: 20, delayTone: 3000, delayMix: 0,
+      revSize: 1.0, revDamp: 60, revPredelay: 10, revMix: 4,
     },
   },
   {
