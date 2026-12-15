@@ -18,9 +18,9 @@ function loadProcessors(sr) {
   return { registry, messages };
 }
 
-function createAutotune(sr, params) {
+function createAutotune(sr, params, fmin) {
   const { registry, messages } = loadProcessors(sr);
-  const proc = new registry['autotune-processor']();
+  const proc = new registry['autotune-processor'](fmin ? { processorOptions: { fmin } } : undefined);
   if (params) proc.port.onmessage({ data: Object.assign({ type: 'params' }, params) });
   return { proc, messages };
 }

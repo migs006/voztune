@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { HSlider, MenuButton, Power, type MenuItem } from '../components/Controls';
+import { HSlider, MenuButton, Power, Seg, type MenuItem } from '../components/Controls';
 import { Modal } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { Knob } from '../components/Knob';
 import { allowedNotes } from '../engine/dsp';
 import { CONTROLS, INFO, type NumKey } from '../lib/controls';
-import type { TuneSettings, UserPreset } from '../lib/types';
+import type { TuneSettings, UserPreset, VoiceRange } from '../lib/types';
 import { cx } from '../lib/util';
 import { Readout } from './Readout';
 
@@ -137,6 +137,17 @@ export function TuneRack(p: RackProps) {
               onChange={(e) => p.set(e.target.value === 'custom' ? { scale: 'custom', customNotes: allowedNotes(p.s) } : { scale: e.target.value }, true)}>
               {Object.entries(SCALES).map(([id, sc]) => <option key={id} value={id}>{sc.label.replace(' (clique nas notas)', '')}</option>)}
             </select>
+          </div>
+          <div className="scale-row" onMouseEnter={() => p.setInfo(INFO.voiceRange)} onMouseLeave={() => p.setInfo(null)}>
+            <span className="field-label">Voz</span>
+            <div className="range-seg">
+              <Seg<VoiceRange> label="Faixa da voz" value={p.s.voiceRange || 'grave'} onChange={(v) => p.set({ voiceRange: v }, true)}
+                options={[
+                  { value: 'grave', label: 'Grave', title: 'A partir de 70 Hz: vozes bem graves. Mais atraso (~36 ms).' },
+                  { value: 'media', label: 'Média', title: 'A partir de 100 Hz: a maioria das vozes masculinas. Atraso ~25 ms.' },
+                  { value: 'aguda', label: 'Aguda', title: 'A partir de 150 Hz: vozes agudas e femininas. Menor atraso (~17 ms).' },
+                ]} />
+            </div>
           </div>
         </div>
 

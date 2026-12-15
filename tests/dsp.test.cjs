@@ -218,6 +218,44 @@ for (const sr of [44100, 48000]) {
     check('flex-tune 50: +12c ainda é corrigido', Math.abs(d.lo) < 6 && Math.abs(d.hi) < 6, `${d.lo.toFixed(1)}..${d.hi.toFixed(1)} c`);
   }
 
+  // 14) Faixa da voz: nota mais grave menor = menos atraso, mesma precisão dentro da faixa
+  {
+    const lat = (fmin) => createAutotune(sr, { allowed: ALL }, fmin).messages.find((m) => m.type === 'ready').latency;
+    const l70 = lat(70), l100 = lat(100), l150 = lat(150);
+    const ms = (v) => (1000 * v / sr).toFixed(1) + ' ms';
+    check('faixa grave/média/aguda: atraso diminui', l70 > l100 && l100 > l150 && 1000 * l150 / sr < 20,
+      `grave ${ms(l70)}, média ${ms(l100)}, aguda ${ms(l150)}`);
+    for (const [fmin, midis] of [[100, [45, 57, 69]], [150, [52, 62, 74]]]) {
+      for (const midi of midis) {
+        const { proc } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, allowed: ALL }, fmin);
+        const y = run(proc, synthVoice(sr, 1.5, () => midiToHz(midi) * Math.pow(2, 38 / 1200), { noise: 0.002 }));
+        const r = pitchSpread(y, sr, midiToHz(midi), 0.4, 1.4);
+        check(`faixa ${fmin} Hz corrige ${midiToHz(midi).toFixed(0)} Hz`, Math.abs(r.lo) < 6 && Math.abs(r.hi) < 6 && r.minClar > 0.9,
+          `erro ${r.lo.toFixed(1)}..${r.hi.toFixed(1)} cents`);
+      }
+    }
+    // nota abaixo da faixa: passa sem correção e sem ruído estranho
+    {
+      const { proc } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, allowed: ALL }, 150);
+      const f = 110 * Math.pow(2, 38 / 1200);
+      const x = synthVoice(sr, 1.5, () => f, { noise: 0.002 });
+      const y = run(proc, x);
+      const r = pitchSpread(y, sr, f, 0.4, 1.4);
+      const st = Math.floor(0.4 * sr), len = Math.floor(sr);
+      const g = 20 * Math.log10(rms(y, st, len) / rms(x, st, len));
+      check('faixa aguda: nota grave demais passa sem correção', Math.abs(r.lo) < 6 && Math.abs(r.hi) < 6 && Math.abs(g) < 3,
+        `pitch ${r.lo.toFixed(1)}..${r.hi.toFixed(1)} c do original, nível ${g.toFixed(1)} dB`);
+    }
+    // grão limitado: nota no limite grave com formant -5 mantém a afinação
+    {
+      const { proc } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, formant: -5, allowed: ALL });
+      const y = run(proc, synthVoice(sr, 1.5, () => midiToHz(39) * Math.pow(2, 30 / 1200), { noise: 0.002 }));
+      const r = pitchSpread(y, sr, midiToHz(39), 0.4, 1.4);
+      check('nota grave (78 Hz) com formant -5 continua afinada', Math.abs(r.lo) < 8 && Math.abs(r.hi) < 8,
+        `erro ${r.lo.toFixed(1)}..${r.hi.toFixed(1)} cents`);
+    }
+  }
+
   // 10) Desempenho: segundos de CPU por segundo de áudio
   {
     const x = synthVoice(sr, 10, (t) => 150 + 60 * Math.sin(t));

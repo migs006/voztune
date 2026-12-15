@@ -5,7 +5,7 @@
  *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
  */
 import type { TuneSettings } from '../lib/types';
-import { applyChain, loadWorklet, makeTuner, tunerLatency, tunerMessage } from './dsp';
+import { applyChain, fminOf, loadWorklet, makeTuner, tunerLatency, tunerMessage } from './dsp';
 
 export interface PitchCurve {
   hop: number;            // s entre pontos
@@ -32,11 +32,11 @@ function monoBuffer(ctx: BaseAudioContext, src: AudioBuffer): AudioBuffer {
 
 export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings): Promise<PitchCurve> {
   const sr = buffer.sampleRate;
-  const lat = tunerLatency(sr);
+  const lat = tunerLatency(sr, fminOf(s));
   const frames = buffer.length + lat + BLOCK * 2;
   const ctx = new OfflineAudioContext(1, frames, sr);
   await loadWorklet(ctx);
-  const tuner = makeTuner(ctx, tunerMessage(s, false));
+  const tuner = makeTuner(ctx, tunerMessage(s, false), fminOf(s));
   const msgs: { voiced: boolean; midiIn: number; midiOut: number }[] = [];
   tuner.port.onmessage = (e) => { if (e.data && e.data.type === 'pitch') msgs.push(e.data); };
   const src = ctx.createBufferSource();
@@ -96,13 +96,13 @@ export interface RenderOptions {
 
 export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
   const sr = buffer.sampleRate;
-  const lat = tunerLatency(sr);
+  const lat = tunerLatency(sr, fminOf(s));
   const body = buffer.length;
   const tail = Math.round(o.tail * sr);
   const frames = body + tail + lat;
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
-  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune));
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune), fminOf(s));
   const chain = new VocalChain(ctx);
   applyChain(chain, s, o.fx);
   chain.setOutput(0);

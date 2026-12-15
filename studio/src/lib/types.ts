@@ -4,7 +4,10 @@ export interface TuneSettings extends EngineSettings {
   scale: string;           // id em SCALES
   customNotes: boolean[] | null;
   bpm: number;             // para o delay no tempo
+  voiceRange?: VoiceRange; // nota mais grave que o autotune acompanha (define o atraso)
 }
+
+export type VoiceRange = 'grave' | 'media' | 'aguda';
 
 export interface Project {
   id: string;

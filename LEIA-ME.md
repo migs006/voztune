@@ -100,14 +100,21 @@ Dá para exportar com ou sem os efeitos e com a cauda do reverb. Cada exportaç�
 As gravações do microfone são salvas sem efeito (a voz crua), então dá para mudar o preset
 depois e exportar de novo.
 
-## Latência
+## Atraso (latência)
 
-O autotune adiciona cerca de 40 ms (necessário para detectar notas graves, a partir de 70 Hz).
-Somando placa de som e navegador, o atraso total fica perto de 50 a 70 ms, e o valor aparece na tela.
-Dá para monitorar cantando, mas é mais do que um plugin de hardware. Para reduzir:
-- feche outros programas de áudio;
-- se usar interface de áudio, escolha um buffer pequeno no driver dela;
-- a gravação em WAV não é afetada: ela sai com tudo alinhado.
+O atraso entre cantar e se ouvir aparece na barra do microfone ("Atraso … ms"); passe o mouse
+para ver de onde vem cada parte. Ele tem duas partes:
+
+- **Auto-Tune:** depende da **faixa da voz** escolhida no painel (Grave ~36 ms, Média ~25 ms,
+  Aguda ~17 ms). O algoritmo precisa ouvir uns 2,5 ciclos da nota mais grave antes de corrigir,
+  então quanto mais aguda a faixa, menor o atraso. Notas abaixo da faixa passam sem correção:
+  escolha a mais aguda que ainda pega as suas notas mais graves.
+- **Navegador e placa de som:** em geral 15 a 30 ms. Para reduzir:
+  - use **fone com fio**: fone Bluetooth soma 100 a 300 ms e é a causa mais comum de atraso grande;
+  - feche outros programas de áudio e abas que tocam som;
+  - com interface de áudio, escolha um buffer pequeno (64 ou 128) no driver dela.
+
+A gravação e a exportação não são afetadas: saem com tudo alinhado.
 
 ## Arquivos
 
@@ -134,8 +141,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 80 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
-npm run test:e2e     # 52 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 98 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
+npm run test:e2e     # 56 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

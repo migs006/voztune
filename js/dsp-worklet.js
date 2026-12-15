@@ -52,8 +52,11 @@ function autotuneWorkletSource() {
       const sr = sampleRate;
       this.sr = sr;
 
-      // Faixa de voz detectável
-      this.fmin = 70;
+      // Faixa de voz detectável. A nota mais grave define o atraso do autotune
+      // (o PSOLA precisa de ~2,5 períodos dela), por isso pode ser escolhida:
+      // 70 Hz (voz grave), 100 Hz (média) ou 150 Hz (aguda).
+      const po = (options && options.processorOptions) || {};
+      this.fmin = typeof po.fmin === 'number' && isFinite(po.fmin) ? Math.min(200, Math.max(60, po.fmin)) : 70;
       this.fmax = 1100;
       this.Tmax = Math.ceil(sr / this.fmin);   // maior período (amostras)
       this.Tmin = Math.floor(sr / this.fmax);  // menor período
@@ -63,9 +66,10 @@ function autotuneWorkletSource() {
 
       // Um grão só é sintetizado quando todo o trecho de entrada que ele usa já
       // chegou (lead) e a saída tem atraso fixo grande o bastante para que nenhum
-      // grão escreva numa amostra que já foi enviada ao alto-falante.
+      // grão escreva numa amostra que já foi enviada ao alto-falante. A meia-largura
+      // dos grãos é limitada a Tmax (ver grainHalf), então basta lead + Tmax.
       this.lead = 1.5 * this.Tmax + 4;
-      this.latency = Math.ceil(this.lead + this.Tmax / this.phiMin) + 2;
+      this.latency = Math.ceil(this.lead + this.Tmax) + 2;
 
       // Período usado em trechos sem pitch (consoantes, respiração): 6 ms
       this.Tuv = Math.max(32, Math.round(sr * 0.006));
@@ -397,10 +401,10 @@ function autotuneWorkletSource() {
           T1 = T0 / ratio;
           while (this.imNext <= this.om) { this.imPrev = this.imNext; this.imNext += T0; }
           im = (this.om - this.imPrev <= this.imNext - this.om) ? this.imPrev : this.imNext;
-          H = T0 / phi;
+          H = Math.min(T0 / phi, this.Tmax);
           gain = clamp(Math.sqrt(T1 / H), 0.5, 1.6);
         } else {
-          H = this.Tuv / phi;
+          H = Math.min(this.Tuv / phi, this.Tmax);
           T1 = H; // janelas de Hann com sobreposição de 50% somam exatamente 1
           im = this.om;
           gain = 1;
@@ -427,7 +431,7 @@ function autotuneWorkletSource() {
           const T1 = T0 / Math.pow(2, (this.shift - 12) / 12);
           while (this.im2Next <= this.om2) { this.im2Prev = this.im2Next; this.im2Next += T0; }
           const im = (this.om2 - this.im2Prev <= this.im2Next - this.om2) ? this.im2Prev : this.im2Next;
-          const H = T0 / phi;
+          const H = Math.min(T0 / phi, this.Tmax);
           this.addGrain(im, this.om2, H, phi, clamp(Math.sqrt(T1 / H), 0.5, 1.6), this.outBuf2);
           this.om2 += T1;
         } else {

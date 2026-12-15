@@ -1,6 +1,6 @@
 import type { TuneSettings } from './types';
 
-export type NumKey = { [K in keyof TuneSettings]: TuneSettings[K] extends number ? K : never }[keyof TuneSettings];
+export type NumKey = { [K in keyof TuneSettings]-?: TuneSettings[K] extends number ? K : never }[keyof TuneSettings];
 
 export interface ControlDef {
   label: string;
@@ -122,6 +122,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
 
 export const INFO = {
   key: 'Tom da música. As notas da escala ficam destacadas no gráfico: a voz só é puxada para elas. Use "Detectar" para descobrir o tom pelo próprio áudio.',
+  voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
   scale: 'Escala: quais notas são permitidas. Na dúvida, Cromática corrige para qualquer semitom; Maior e Menor soam mais musicais quando o tom está certo.',
   power: 'Liga e desliga só o Auto-Tune. Os efeitos continuam.',
   fxPower: 'Liga e desliga a cadeia de efeitos (timbre, dobra, eco e reverb).',

@@ -30,12 +30,12 @@ export const DEFAULT_PREFS: Prefs = {
 };
 
 export function defaultTune(): TuneSettings {
-  return { ...DEFAULT_SETTINGS, flex: 0, key: 9, scale: 'minor', customNotes: null, bpm: 140 };
+  return { ...DEFAULT_SETTINGS, flex: 0, key: 9, scale: 'minor', customNotes: null, bpm: 140, voiceRange: 'grave' };
 }
 
 /** Configuração inicial a partir de um preset (de fábrica ou do usuário). */
 export function presetToSettings(presetId: string, base: TuneSettings): TuneSettings {
-  const keep = { key: base.key, scale: base.scale, customNotes: base.customNotes, bpm: base.bpm };
+  const keep = { key: base.key, scale: base.scale, customNotes: base.customNotes, bpm: base.bpm, voiceRange: base.voiceRange };
   const f = FACTORY_PRESETS.find((p) => p.id === presetId);
   if (f) return { ...defaultTune(), ...presetSettings(f), flex: 0, ...keep };
   const u = state.data.userPresets.find((p) => p.id === presetId);

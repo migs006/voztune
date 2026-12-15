@@ -29,6 +29,30 @@ function InMeter() {
   return <div className="meter in-meter" title="Nível de entrada"><span className="meter-fill" ref={fill} /></div>;
 }
 
+/** Atraso total medido (microfone -> fone), com a explicação de cada parte ao passar o mouse. */
+function LatencyTag({ onInfo }: { onInfo: (t: string | null) => void }) {
+  const [parts, setParts] = useState(() => engine.latencyParts());
+  useEffect(() => {
+    const id = setInterval(() => setParts(engine.latencyParts()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (!engine.micOn || !parts.tuner) return null;
+  const ms = (v: number) => Math.round(v * 1000);
+  const sys = parts.input + parts.base + parts.output;
+  const total = parts.tuner + sys;
+  const slowOut = parts.output > 0.06;
+  const text = `Atraso total: cerca de ${ms(total)} ms entre cantar e se ouvir. ` +
+    `Auto-Tune ${ms(parts.tuner)} ms (diminui escolhendo a faixa da voz Média ou Aguda no painel ao lado); ` +
+    `navegador e placa de som ${ms(sys)} ms (entrada ${ms(parts.input)}, processamento ${ms(parts.base)}, saída ${ms(parts.output)}).` +
+    (slowOut ? ' A saída está lenta: fone Bluetooth costuma somar 100 ms ou mais. Use fone com fio.' : ' Fone Bluetooth soma 100 ms ou mais: prefira fone com fio.');
+  return (
+    <span className={'lat-tag mono' + (slowOut || total > 0.1 ? ' warn' : '')} tabIndex={0} aria-label={text}
+      onMouseEnter={() => onInfo(text)} onMouseLeave={() => onInfo(null)} onFocus={() => onInfo(text)} onBlur={() => onInfo(null)}>
+      Atraso {ms(total)} ms
+    </span>
+  );
+}
+
 export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void; onInfo: (t: string | null) => void }) {
   useEngine();
   const prefs = useStore((s) => s.prefs);
@@ -116,7 +140,9 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
         <Switch checked={prefs.monitor} onChange={(v) => { actions.setPrefs({ monitor: v }); engine.setMonitorMic(v); }} label={<><Icon name="headphones" size={16} /> Ouvir no fone</>} />
       </div>
 
-      <div className="tp-group tp-levels tp-push" onMouseEnter={() => onInfo('Medidores: entrada (sua voz chegando) e saída. A entrada deve ficar verde quando você canta; se ficar vermelha, abaixe o ganho nas Configurações.')} onMouseLeave={() => onInfo(null)}>
+      <div className="tp-group tp-push"><LatencyTag onInfo={onInfo} /></div>
+
+      <div className="tp-group tp-levels" onMouseEnter={() => onInfo('Medidores: entrada (sua voz chegando) e saída. A entrada deve ficar verde quando você canta; se ficar vermelha, abaixe o ganho nas Configurações.')} onMouseLeave={() => onInfo(null)}>
         <span className="lvl-label">Entrada</span><InMeter />
         <span className="lvl-label">Saída</span><OutMeter />
       </div>

@@ -167,7 +167,9 @@
 .pk-b.root { background: var(--accent); color: var(--accent-ink); }
 .pk-name { font: 600 9px var(--mono); pointer-events: none; }
 .pk:focus-visible { outline-offset: -2px; z-index: 2; }
-.scale-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.scale-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 12px; }
+.range-seg .seg { display: flex; width: 100%; }
+.range-seg .seg button { flex: 1; justify-content: center; }
 
 /* knobs */
 .knobs-main {
@@ -263,3 +265,8 @@
 .call-pick .select { flex: 1; min-width: 220px; }
 .call-note { margin-top: 8px; }
 .call-toggle { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.lat-tag {
+  font-size: 11px; color: var(--text-2); padding: 2px 6px; border: 1px solid var(--line-2); border-radius: var(--r-1);
+  white-space: nowrap; cursor: help;
+}
+.lat-tag.warn { color: var(--warn); border-color: var(--warn-line); }

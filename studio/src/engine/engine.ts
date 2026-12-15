@@ -4,7 +4,7 @@
  * Reprodução de arquivo, microfone ao vivo e gravação passam todos por aqui.
  */
 import type { TuneSettings } from '../lib/types';
-import { applyChain, loadWorklet, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
+import { applyChain, fminOf, loadWorklet, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
 
 export interface PitchFrame {
   t: number;          // tempo (s) na linha do tempo do arquivo, ou do contexto no modo microfone
@@ -20,6 +20,7 @@ type Mode = 'file' | 'mic';
 class Engine {
   ctx: AudioContext | null = null;
   private tuner: AudioWorkletNode | null = null;
+  private tunerFmin = 70;
   private chain: VocalChain | null = null;
   private inGain: GainNode | null = null;
   private monitor: GainNode | null = null;
@@ -74,11 +75,13 @@ class Engine {
     const err = supported();
     if (err) return Promise.reject(new Error(err));
     this.initP = (async () => {
-      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      // latencyHint 0 pede o menor buffer que o sistema aceitar (o navegador arredonda para o mínimo)
+      const ctx = new AudioContext({ latencyHint: 0 });
       this.ctx = ctx;
       await loadWorklet(ctx);
       this.inGain = ctx.createGain();
-      this.tuner = makeTuner(ctx);
+      this.tunerFmin = this.settings ? fminOf(this.settings) : 70;
+      this.tuner = makeTuner(ctx, undefined, this.tunerFmin);
       this.chain = new VocalChain(ctx);
       this.monitor = ctx.createGain();
       this.analyser = ctx.createAnalyser();
@@ -103,6 +106,23 @@ class Engine {
     })();
     this.initP.catch(() => { this.initP = null; });
     return this.initP;
+  }
+
+  /**
+   * Atraso entre a voz entrar no microfone e sair no fone, em segundos, separado por parte.
+   * O do navegador/sistema vem do próprio navegador (pode faltar em alguns).
+   */
+  latencyParts() {
+    const ctx = this.ctx;
+    const track = this.stream?.getAudioTracks()[0];
+    const inLat = (track?.getSettings() as MediaTrackSettings & { latency?: number } | undefined)?.latency;
+    const c = ctx as (AudioContext & { outputLatency?: number }) | null;
+    return {
+      tuner: this.latency,
+      input: typeof inLat === 'number' && isFinite(inLat) ? inLat : 0.01,
+      base: c ? c.baseLatency || 0 : 0,
+      output: c && typeof c.outputLatency === 'number' && isFinite(c.outputLatency) ? c.outputLatency : 0,
+    };
   }
 
   get sampleRate() { return this.ctx ? this.ctx.sampleRate : 48000; }
@@ -139,9 +159,25 @@ class Engine {
     this.monitor.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
   }
 
+  /** Troca o nó do autotune (a faixa da voz muda o tamanho dos buffers e o atraso). */
+  private rebuildTuner(fmin: number) {
+    if (!this.ctx || !this.tuner || !this.inGain || !this.chain) return;
+    const old = this.tuner;
+    const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn) : undefined, fmin);
+    t.port.onmessage = (e) => this.onTuner(e.data);
+    this.inGain.connect(t);
+    t.connect(this.chain.input);
+    this.inGain.disconnect(old);
+    old.disconnect();
+    old.port.onmessage = null;
+    this.tuner = t;
+    this.tunerFmin = fmin;
+  }
+
   private pushAll(prev?: TuneSettings | null) {
     const s = this.settings;
     if (!s || !this.tuner || !this.chain) return;
+    if (fminOf(s) !== this.tunerFmin) this.rebuildTuner(fminOf(s));
     this.tuner.port.postMessage(tunerMessage(s, this.compare || !this.autotuneOn));
     const fx = this.fxOn && !this.compare;
     applyChain(this.chain, s, fx, true);

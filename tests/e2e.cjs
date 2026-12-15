@@ -248,6 +248,18 @@ function parseWav(buf) {
   const live = await page.evaluate(() => { const f = window.__voztune.engine.last; return f && f.voiced; });
   check('voz ao vivo detectada', !!live);
 
+  console.log('\n== atraso');
+  const lat0 = await page.evaluate(() => window.__voztune.engine.latency);
+  check('atraso do autotune na faixa grave ~36 ms', Math.abs(lat0 * 1000 - 35.9) < 1, (lat0 * 1000).toFixed(1) + ' ms');
+  check('medidor de atraso aparece', await page.locator('.lat-tag').isVisible(), await page.locator('.lat-tag').innerText());
+  await page.getByRole('group', { name: 'Faixa da voz' }).getByRole('button', { name: 'Média' }).click();
+  await page.waitForTimeout(900);
+  const lat1 = await page.evaluate(() => window.__voztune.engine.latency);
+  const live1 = await page.evaluate(() => { const f = window.__voztune.engine.last; return !!(f && f.voiced); });
+  check('faixa média: atraso cai para ~25 ms e a voz continua sendo afinada', Math.abs(lat1 * 1000 - 25.1) < 1 && live1, (lat1 * 1000).toFixed(1) + ' ms');
+  check('faixa salva no projeto', (await st()).data.projects[0].settings.voiceRange === 'media');
+  await page.getByRole('group', { name: 'Faixa da voz' }).getByRole('button', { name: 'Grave' }).click();
+
   console.log('\n== voz em chamadas');
   await page.getByRole('button', { name: 'Usar em chamadas' }).click();
   const callDlg = page.getByRole('dialog', { name: 'Usar a voz em chamadas' });

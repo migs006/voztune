@@ -1,5 +1,9 @@
 /* Ponte entre as configurações do projeto e o motor de áudio em /js. */
-import type { TuneSettings } from '../lib/types';
+import type { TuneSettings, VoiceRange } from '../lib/types';
+
+/** Nota mais grave acompanhada em cada faixa de voz (Hz). Menor = mais atraso. */
+export const RANGE_FMIN: Record<VoiceRange, number> = { grave: 70, media: 100, aguda: 150 };
+export const fminOf = (s: { voiceRange?: VoiceRange }) => RANGE_FMIN[s.voiceRange || 'grave'] || 70;
 
 export function allowedNotes(s: TuneSettings): boolean[] {
   if (s.scale === 'custom') {
@@ -35,10 +39,10 @@ export function applyChain(chain: VocalChain, s: TuneSettings, fxOn: boolean, sk
 }
 
 /** Atraso fixo do autotune em amostras (igual ao calculado dentro do worklet). */
-export function tunerLatency(sr: number): number {
-  const Tmax = Math.ceil(sr / 70);
+export function tunerLatency(sr: number, fmin = 70): number {
+  const Tmax = Math.ceil(sr / fmin);
   const lead = 1.5 * Tmax + 4;
-  return Math.ceil(lead + Tmax / Math.pow(2, -5 / 12)) + 2;
+  return Math.ceil(lead + Tmax) + 2;
 }
 
 const moduleCache = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -63,11 +67,11 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
   return p;
 }
 
-export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>): AudioWorkletNode {
+export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>, fmin = 70): AudioWorkletNode {
   return new AudioWorkletNode(ctx, 'autotune-processor', {
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
     channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-    processorOptions: params ? { params } : undefined,
+    processorOptions: params ? { params, fmin } : { fmin },
   });
 }
 
