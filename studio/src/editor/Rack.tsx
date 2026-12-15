@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HSlider, MenuButton, Power, Seg, type MenuItem } from '../components/Controls';
+import { MenuButton, Power, Seg, type MenuItem } from '../components/Controls';
 import { Modal } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { Knob } from '../components/Knob';
@@ -190,18 +190,27 @@ function s_keyName(s: TuneSettings) {
 }
 
 // ------------------------------------------------------------------ efeitos
-const FX: { title: string; keys: NumKey[] }[] = [
-  { title: 'Timbre', keys: ['hp', 'body', 'presence', 'air', 'lp', 'drive'] },
-  { title: 'Dobra de voz', keys: ['dblAmount', 'dblDetune', 'dblWidth'] },
-  { title: 'Delay', keys: ['delayFb', 'delayTone', 'delayMix'] },
-  { title: 'Reverb', keys: ['revSize', 'revDamp', 'revPredelay', 'revMix'] },
+const FX: { title: string; keys: NumKey[]; cols: number }[] = [
+  { title: 'Timbre', keys: ['hp', 'body', 'presence', 'air', 'lp', 'drive'], cols: 3 },
+  { title: 'Dobra de voz', keys: ['dblAmount', 'dblDetune', 'dblWidth'], cols: 3 },
+  { title: 'Delay', keys: ['delayFb', 'delayTone', 'delayMix'], cols: 3 },
+  { title: 'Reverb', keys: ['revSize', 'revDamp', 'revPredelay', 'revMix'], cols: 4 },
+];
+
+/** Ambiências prontas: aplicam os 4 controles do reverb de uma vez. */
+const REVERB_STYLES: { id: string; label: string; hint: string; v: Pick<TuneSettings, 'revSize' | 'revDamp' | 'revPredelay' | 'revMix'> }[] = [
+  { id: 'seco', label: 'Seco', hint: 'Sem reverb: a voz fica na cara, como nos acapellas de rap atuais.', v: { revSize: 1.0, revDamp: 50, revPredelay: 10, revMix: 0 } },
+  { id: 'sala', label: 'Sala', hint: 'Sala curta e discreta (1 s, 7%): dá corpo sem aparecer.', v: { revSize: 1.0, revDamp: 50, revPredelay: 12, revMix: 7 } },
+  { id: 'medio', label: 'Médio', hint: 'Reverb médio (1,8 s, 12%): ambiência perceptível, ainda limpo.', v: { revSize: 1.8, revDamp: 60, revPredelay: 25, revMix: 12 } },
+  { id: 'grande', label: 'Grande', hint: 'Reverb grande e escuro (3,5 s, 26%): o som espacial da primeira versão do preset Travis Scott.', v: { revSize: 3.5, revDamp: 70, revPredelay: 30, revMix: 26 } },
 ];
 
 export function FxRack(p: RackProps) {
-  const slider = (k: NumKey) => (
-    <HSlider key={k} id={'fx-' + k} def={CONTROLS[k]!} value={p.s[k] as number} defaultValue={p.defaults[k] as number}
-      onChange={(v, d) => p.set({ [k]: v } as Partial<TuneSettings>, d)} onInfo={p.setInfo} />
+  const knob = (k: NumKey) => (
+    <Knob key={k} id={'fx-' + k} def={CONTROLS[k]!} value={p.s[k] as number} defaultValue={p.defaults[k] as number}
+      onChange={(v, d) => p.set({ [k]: v } as Partial<TuneSettings>, d)} size={48} onInfo={p.setInfo} />
   );
+  const revStyle = REVERB_STYLES.find((st) => (Object.keys(st.v) as (keyof typeof st.v)[]).every((k) => Math.abs(p.s[k] - st.v[k]) < 1e-6))?.id;
   return (
     <div className="module">
       <div className="module-head">
@@ -227,7 +236,13 @@ export function FxRack(p: RackProps) {
                 </div>
               </div>
             )}
-            {sec.keys.map(slider)}
+            {sec.title === 'Reverb' && (
+              <div className="rev-styles" onMouseEnter={() => p.setInfo('Ambiência pronta: escolhe tamanho, escurecimento, pré-atraso e volume do reverb de uma vez. Grande é o reverb da primeira versão do preset Travis Scott. Depois dá para ajustar nos knobs.')} onMouseLeave={() => p.setInfo(null)}>
+                <Seg label="Ambiência pronta" value={revStyle || ''} onChange={(id) => { const st = REVERB_STYLES.find((x) => x.id === id); if (st) p.set({ ...st.v }, true); }}
+                  options={REVERB_STYLES.map((st) => ({ value: st.id, label: st.label, title: st.hint }))} />
+              </div>
+            )}
+            <div className="fx-knobs" style={{ gridTemplateColumns: `repeat(${sec.cols}, minmax(0, 1fr))` }}>{sec.keys.map(knob)}</div>
           </section>
         ))}
       </div>

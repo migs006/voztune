@@ -270,3 +270,22 @@
   white-space: nowrap; cursor: help;
 }
 .lat-tag.warn { color: var(--warn); border-color: var(--warn-line); }
+.fx-knobs { display: grid; gap: 10px 6px; margin-top: 10px; }
+.fx-knobs .knob-value { min-width: 0; width: 100%; font-size: 11px; padding: 2px 2px; }
+.fx-knobs .knob-label { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rev-styles { margin-top: 8px; }
+.rev-styles .seg { display: flex; width: 100%; }
+.rev-styles .seg button { flex: 1; justify-content: center; }
+
+/* modo claro: painel lateral com mais contraste (o escuro fica como está) */
+[data-theme='light'] .rack-scroll { background: var(--bg-1); }
+[data-theme='light'] .rack-tabs { background: var(--bg-3); }
+[data-theme='light'] .rack-tab { color: var(--text-3); }
+[data-theme='light'] .rack-tab.active { background: var(--bg-1); color: var(--text); }
+[data-theme='light'] .fx-sec { border-top-color: var(--line-2); }
+[data-theme='light'] .fx-sec h3 { font-weight: 650; }
+[data-theme='light'] .rack .knob-label { color: var(--text-2); }
+[data-theme='light'] .rack .knob-value { background: #ffffff; border-color: var(--line-2); color: var(--text); }
+[data-theme='light'] .rack .seg { background: var(--bg-4); border-color: var(--line-2); }
+[data-theme='light'] .rack .seg button { color: var(--text-2); }
+[data-theme='light'] .rack .seg button[aria-pressed='true'] { background: #ffffff; color: var(--accent-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }

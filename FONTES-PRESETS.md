@@ -18,7 +18,7 @@ do Auto-Tune (Antares). Abaixo, para cada preset, separo o que **tem fonte** do 
 | Lil Uzi Vert | Parte com fonte | Retune começava em **20**; a pedido dele passou para **5 a 12** (usei 8). Auto-Tune é sempre o 1º plugin; voz alta e na frente | Engenheira Kesha Lee, Sound On Sound ("Inside Track: Lil Uzi Vert") |
 | Future | Parte com fonte | Retune abaixo de **~15** "começa a soar robótico" (usei 10). Grava ouvindo Auto-Tune + **delay de 1/4** + reverb. Reverb: D-Verb padrão do Pro Tools, sala comum, **mix 12–15%**, pre-delay **12 ms** | Engenheiro Seth Firkins: Complex, Paste Magazine, Red Bull Music Academy, Sound On Sound ("Inside Track: Future 'Draco'") |
 | Kanye West (808s) | Parte com fonte | Medido no acapella oficial de "Heartless": afinação travada (69% do tempo a menos de 10 cents da nota), troca de nota em ~30 ms (= retune **20** no VozTune), **sem voz uma oitava abaixo** (−45 dB em f/2), quase sem reverb e **sem eco** (cai 40 dB em 0,5 s no fim da música), timbre escuro (−24 dB em 3–6 kHz em relação a 200–400 Hz), estéreo um pouco aberto (lado 11 dB abaixo do centro). Tom: Si bemol menor | Análise do áudio (acapella enviado pelo usuário); Wikipedia "Heartless" |
-| Travis Scott | Estimativa | Nenhum engenheiro publicou. Os guias concordam em: retune rápido (0–15) no tom da batida, delay de 1/4. Também sugerem reverb de 2,5–4 s, mas sem fonte | Blogs/guias (VocalPresets, Onloopin): não oficiais |
+| Travis Scott | Parcial | Nenhum engenheiro publicou. Medição do acapella de STARGAZING (abaixo) confirma retune 0. Delay de 1/4 vem dos guias. Reverb grande (3,5 s, 26%) mantido por preferência de quem usa o app | Medição própria + blogs/guias (VocalPresets, Onloopin): não oficiais |
 | Don Toliver | Estimativa | Nenhum engenheiro publicou. Relato de turnê: reverb do álbum + eco curto + eco longo. Guias: delay baixo de 1/8 pontuada (e reverb de 2–3 s, sem fonte) | Blogs/guias: não oficiais |
 | Young Thug | Estimativa | O engenheiro Alex Tumay fala de usar vários Auto-Tunes e regulagens diferentes por artista, sem números. Guias divergem (0 a 30), então usei 20 | Palestra de Alex Tumay na Red Bull Music Academy |
 
@@ -42,6 +42,28 @@ os valores vieram da medição do acapella oficial:
 
 Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
+## Travis Scott: medição do acapella de STARGAZING
+
+O acapella não foi incluído no repositório; serviu só para medir. Os refrões (cerca de 15–32 s e
+85–102 s) foram o foco.
+
+| Medida | Resultado | Ajuste no VozTune |
+|---|---|---|
+| Afinação nos refrões | 67% do tempo a menos de 10 cents da nota, 85% a menos de 20 | Retune 0, Humanize 0 |
+| Transição entre notas | Nos versos, salto instantâneo (mediana 0 ms) | Retune 0 (já era) |
+| Oscilação em notas longas | cerca de 6 cents (refrão) | Sem Flex-Tune |
+| Oitava abaixo | Nenhuma | Oitava −1 desligada |
+| Graves | Corte forte abaixo de ~120 Hz | Corta graves 120 Hz (já era) |
+| Notas | Primeira parte em Sol menor (refrão em Si bemol, Dó, Ré, Fá) | Tom escolhido no editor |
+
+A segunda parte da música (depois de ~2:13) é bem mais solta (28% a menos de 10 cents), mas o
+preset segue o refrão. As configurações de autotune que já existiam bateram com a medição, então
+não mudaram.
+
+**Reverb:** a pedido de quem usa o app, o Travis voltou ao reverb da primeira versão (3,5 s, 26%,
+escurecer 70%, pré-atraso 30 ms). Na aba Efeitos há agora a "Ambiência pronta" (Seco, Sala, Médio,
+Grande) para trocar o reverb de qualquer preset com um clique.
+
 ## Reverb: por que ficou mais baixo (dezembro de 2026)
 
 As versões anteriores tinham reverb alto (26 a 32% e caudas de 2,8 a 3,5 s em Travis, Future,
@@ -56,7 +78,7 @@ espaço vindo do delay. Além disso, o reverb é colocado na mixagem, depois da 
 | T-Pain | 14%, 1,4 s | 6%, 1,0 s |
 | Lil Uzi Vert | 14%, 1,8 s | 7%, 1,0 s |
 | Young Thug | 20%, 1,6 s | 8%, 1,0 s |
-| Travis Scott | 26%, 3,5 s | 10%, 1,8 s |
+| Travis Scott | 26%, 3,5 s | 10%, 1,8 s (depois voltou para 26%, 3,5 s: ver abaixo) |
 | Kanye (808s) | 28%, 3,2 s | 10%, 1,8 s (depois 4%, 1,0 s: ver acima) |
 | Don Toliver | 32%, 2,8 s | 12%, 1,8 s |
 | Future | 28%, 2,8 s | **13%, 1,2 s, pre-delay 12 ms** (com fonte) |

@@ -59,9 +59,9 @@ const FACTORY_PRESETS = [
     settings: { retune: 80, humanize: 45, revMix: 5, revSize: 1.0, revPredelay: 15 },
   },
   {
-    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas e eco no tempo da batida.',
-    basis: 'estimativa',
-    sourced: 'Nenhum engenheiro publicou as configurações dele. Usei o que os guias concordam: correção bem rápida (0–15), no tom da batida e delay de 1/4. O reverb longo que esses guias sugerem não tem fonte, então deixei baixo (o espaço vem do eco).',
+    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas, eco no tempo e reverb grande e escuro.',
+    basis: 'parcial',
+    sourced: 'Nenhum engenheiro publicou as configurações dele. Medi o acapella de STARGAZING: nos versos a nota pula para o alvo sem transição (retune 0), nos refrões 67% do tempo fica a menos de 10 cents da nota, sem oitava abaixo e com graves cortados. Isso bate com retune 0 e humanize 0. Os guias também indicam delay de 1/4. O reverb grande (3,5 s, 26%) é o da primeira versão do preset, mantido a pedido; nos efeitos dá para trocar por Sala ou Médio.',
     sources: [
       { label: 'VocalPresets: Travis Scott', url: 'https://vocalpresets.com/blog/travis-scott-vocal-chain' },
       { label: 'Onloopin: Travis Scott', url: 'https://onloopin.com/blog/how-to-sound-like-travis-scott' },
@@ -71,7 +71,7 @@ const FACTORY_PRESETS = [
       hp: 120, body: -1, presence: 3, air: 2, lp: 14000, drive: 28,
       dblAmount: 45, dblDetune: 12, dblWidth: 85,
       delayDiv: '1/4', delayFb: 30, delayTone: 3500, delayMix: 18,
-      revSize: 1.8, revDamp: 65, revPredelay: 30, revMix: 10,
+      revSize: 3.5, revDamp: 70, revPredelay: 30, revMix: 26,
     },
   },
   {

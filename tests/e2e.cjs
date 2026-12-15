@@ -106,7 +106,7 @@ function parseWav(buf) {
   await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
   s = await st();
   proj = s.data.projects[0];
-  check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 10 && proj.settings.retune === 0);
+  check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 26 && proj.settings.revSize === 3.5 && proj.settings.retune === 0);
   check('tom e escala não mudam com o preset', proj.settings.key === 9 && proj.settings.scale === 'minor');
   await page.getByRole('button', { name: 'De onde vêm esses valores?' }).click();
   check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());
@@ -149,9 +149,20 @@ function parseWav(buf) {
   const p3 = await page.evaluate(() => window.__voztune.engine.position());
   check('clicar na linha do tempo pula para o ponto', Math.abs(p3 - 6.16) < 0.4, p3.toFixed(2) + ' s');
   await page.getByRole('tab', { name: /Efeitos/ }).click();
-  await page.locator('#fx-revMix').fill('40');
+  check('aba Efeitos usa knobs', (await page.locator('.fx-knobs .knob-dial').count()) === 16);
+  await page.locator('#fx-revMix').focus();
+  const rm0 = (await st()).data.projects[0].settings.revMix;
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   s = await st();
-  check('slider de efeito atualiza o valor', s.data.projects[0].settings.revMix === 40);
+  check('knob de efeito atualiza o valor', s.data.projects[0].settings.revMix === rm0 + 2, rm0 + ' -> ' + s.data.projects[0].settings.revMix);
+  await page.getByRole('button', { name: 'Grande' }).click();
+  s = await st();
+  const ps = s.data.projects[0].settings;
+  check('ambiência Grande aplica o reverb antigo', ps.revSize === 3.5 && ps.revDamp === 70 && ps.revPredelay === 30 && ps.revMix === 26);
+  await page.getByRole('button', { name: 'Seco' }).click();
+  s = await st();
+  check('ambiência Seco zera o reverb', s.data.projects[0].settings.revMix === 0);
   await shot('05-efeitos');
   await page.getByRole('tab', { name: /Auto-Tune/ }).click();
 

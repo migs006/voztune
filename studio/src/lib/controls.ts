@@ -75,7 +75,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     help: 'Cria cópias da voz cantando junto, como se você tivesse gravado várias vezes. Deixa o vocal largo.',
   },
   dblDetune: {
-    label: 'Desafinação', min: 0, max: 30, step: 1, fmt: (v) => v + ' cents',
+    label: 'Desafinação', short: 'Desafinar', min: 0, max: 30, step: 1, fmt: (v) => v + ' cents',
     help: 'Quanto as cópias ficam levemente fora do tom. Mais = efeito de coro mais forte.',
   },
   dblWidth: {
@@ -91,7 +91,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     help: 'Valores baixos deixam o eco mais escuro e no fundo, sem brigar com a voz.',
   },
   delayMix: {
-    label: 'Volume do eco', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
+    label: 'Volume do eco', short: 'Volume', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
     help: 'Volume do delay. Em 0 não há eco.',
   },
   revSize: {
@@ -107,7 +107,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     help: 'Espera antes do ambiente começar. Mantém a voz clara na frente.',
   },
   revMix: {
-    label: 'Volume do reverb', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
+    label: 'Volume do reverb', short: 'Volume', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
     help: '0 deixa a voz seca, colada no ouvido. Mais deixa a voz distante, num salão.',
   },
   volume: {

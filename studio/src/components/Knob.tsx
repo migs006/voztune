@@ -113,11 +113,11 @@ export function Knob({ def, value, defaultValue, onChange, size = 64, large, lab
         title="Arraste para cima ou para baixo. Duplo clique volta ao padrão."
       >
         <svg width={s} height={s}>
-          <path d={arc(c, c, r, START, START + SWEEP)} stroke="var(--line-2)" strokeWidth={large ? 4 : 3} fill="none" strokeLinecap="round" />
+          <path d={arc(c, c, r, START, START + SWEEP)} stroke="var(--knob-track)" strokeWidth={large ? 4 : 3} fill="none" strokeLinecap="round" />
           {Math.abs(angle - zero) > 0.5 && (
             <path d={arc(c, c, r, Math.min(zero, angle), Math.max(zero, angle))} stroke="var(--accent)" strokeWidth={large ? 4 : 3} fill="none" strokeLinecap="round" />
           )}
-          <circle cx={c} cy={c} r={inner} fill="url(#kg)" stroke="var(--line-3)" />
+          <circle cx={c} cy={c} r={inner} fill="url(#kg)" stroke="var(--knob-edge)" style={{ filter: 'var(--knob-shadow)' }} />
           <defs>
             <radialGradient id="kg" cx="50%" cy="30%" r="75%">
               <stop offset="0" stopColor="var(--knob-top)" />
@@ -126,7 +126,7 @@ export function Knob({ def, value, defaultValue, onChange, size = 64, large, lab
           </defs>
           <line x1={c + Math.cos(rad) * inner * 0.35} y1={c + Math.sin(rad) * inner * 0.35}
             x2={c + Math.cos(rad) * (inner - 3)} y2={c + Math.sin(rad) * (inner - 3)}
-            stroke="var(--text)" strokeWidth={2} strokeLinecap="round" />
+            stroke="var(--knob-tick)" strokeWidth={2} strokeLinecap="round" />
         </svg>
       </div>
       <span className="knob-label">{name}</span>

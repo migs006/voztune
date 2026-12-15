@@ -142,7 +142,7 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 106 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
-npm run test:e2e     # 56 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm run test:e2e     # 59 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
