@@ -21,6 +21,7 @@ export interface Project {
   fxOn: boolean;
   beatId?: string | null;  // instrumental para cantar por cima (fica na Biblioteca)
   beatVol?: number;        // dB do beat no fone e na exportação
+  saved?: boolean;         // false = rascunho (só fica se você clicar em Salvar); ausente = salvo
 }
 
 export type AudioKind = 'import' | 'take' | 'demo' | 'beat';

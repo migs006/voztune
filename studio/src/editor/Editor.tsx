@@ -11,7 +11,7 @@ import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
 import { go, href } from '../lib/router';
 import type { TuneSettings } from '../lib/types';
 import { cx, fmtClock } from '../lib/util';
-import { actions, defaultTune, presetName, presetToSettings, useStore } from '../store/store';
+import { actions, defaultTune, getState, isSaved, presetName, presetToSettings, useStore } from '../store/store';
 import { Arrange } from './Arrange';
 import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
@@ -127,6 +127,29 @@ export function Editor({ id }: { id: string }) {
     actions.deleteUserPreset(u.id);
     if (project?.preset === u.id) actions.updateProject(project.id, { preset: '' });
   };
+
+  // ---------------------------------------------------------------- salvar
+  // Projeto novo é rascunho: só vai para Meus projetos quando você salva (botão ou Ctrl+S).
+  const saved = project ? isSaved(project) : true;
+  const saveNow = useCallback(async () => {
+    const p = id ? getState().data.projects.find((x) => x.id === id) : undefined;
+    if (!p) return;
+    if (isSaved(p)) { toast('Projeto salvo. Daqui em diante as mudanças dele são guardadas sozinhas.', 'info', 3500); return; }
+    const n = await promptDialog('Salvar projeto', 'Nome do projeto', p.name);
+    if (!n) return;
+    actions.saveProject(p.id, n.trim() || p.name);
+    toast(`"${n.trim() || p.name}" salvo em Meus projetos.`);
+  }, [id]);
+  // saiu do editor sem salvar: o rascunho (e a gravação que só ele usava) é apagado
+  useEffect(() => () => {
+    const still = location.hash.replace(/^#\/?/, '') === 'editor/' + encodeURIComponent(id);
+    if (still) return; // remontagem do React no modo de desenvolvimento, não saída
+    const p = getState().data.projects.find((x) => x.id === id);
+    if (p && !isSaved(p)) {
+      void actions.discardDraft(id);
+      toast('O teste não foi salvo, então foi descartado.', 'info', 3500);
+    }
+  }, [id]);
 
   // ---------------------------------------------------------------- áudio do projeto
   useEffect(() => {
@@ -274,6 +297,12 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      // Ctrl+S salva de qualquer lugar do editor (e nunca abre o "Salvar página" do navegador)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!document.querySelector('.scrim')) void saveNow();
+        return;
+      }
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (document.querySelector('.scrim')) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -292,7 +321,7 @@ export function Editor({ id }: { id: string }) {
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [doUndo, doRedo, mode]);
+  }, [doUndo, doRedo, mode, saveNow]);
 
   // largura útil da linha do tempo
   useEffect(() => {
@@ -339,7 +368,9 @@ export function Editor({ id }: { id: string }) {
           <span className="ed-meta">
             {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
             {beatItem && <> · beat: {beatItem.name}</>}
-            <span className="saved"><span className="dot" /> Salvo</span>
+            {saved
+              ? <span className="saved"><span className="dot" /> Salvo</span>
+              : <span className="unsaved" title="Rascunho: se você sair do editor sem salvar, ele é descartado.">Não salvo</span>}
           </span>
         </div>
 
@@ -355,6 +386,11 @@ export function Editor({ id }: { id: string }) {
         </button>
 
         <div className="ed-actions">
+          {!saved && (
+            <button type="button" className="btn btn-sm save-btn" onClick={() => void saveNow()} title="Salvar em Meus projetos (Ctrl+S)">
+              <Icon name="save" size={15} /> Salvar
+            </button>
+          )}
           <button type="button" className="icon-btn" disabled={!undo.current.past.length} onClick={doUndo} aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><Icon name="undo" size={18} /></button>
           <button type="button" className="icon-btn" disabled={!undo.current.future.length} onClick={doRedo} aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)"><Icon name="redo" size={18} /></button>
           <MenuButton className="icon-btn" label="Mais opções do projeto" items={[

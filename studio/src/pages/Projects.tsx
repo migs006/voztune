@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { setUI } from '../lib/ui';
-import { useStore } from '../store/store';
+import { isSaved, useStore } from '../store/store';
 import { ProjectTable } from './shared';
 
 type Sort = 'updated' | 'created' | 'name';
 
 export function Projects() {
-  const projects = useStore((s) => s.data.projects);
+  const all = useStore((s) => s.data.projects);
+  const projects = useMemo(() => all.filter(isSaved), [all]);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>('updated');
   const list = useMemo(() => {

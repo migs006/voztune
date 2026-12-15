@@ -4,7 +4,7 @@ import { CONTROLS } from '../lib/controls';
 import { go } from '../lib/router';
 import { setUI } from '../lib/ui';
 import { cx, fmtBytes, initials } from '../lib/util';
-import { actions, useStore } from '../store/store';
+import { actions, isSaved, useStore } from '../store/store';
 import { HSlider, Modal, Seg, Switch } from './Controls';
 import { confirmDialog } from './Dialogs';
 import { Icon, type IconName } from './Icon';
@@ -159,7 +159,7 @@ export function SettingsModal() {
           {tab === 'dados' && (
             <>
               <div className="stats">
-                <div><span className="stat-n mono">{data.projects.length}</span><span className="dim">projetos</span></div>
+                <div><span className="stat-n mono">{data.projects.filter(isSaved).length}</span><span className="dim">projetos</span></div>
                 <div><span className="stat-n mono">{data.audio.length}</span><span className="dim">áudios</span></div>
                 <div><span className="stat-n mono">{data.history.length}</span><span className="dim">exportações</span></div>
                 <div><span className="stat-n mono">{userPresets.length}</span><span className="dim">presets seus</span></div>

@@ -2,7 +2,7 @@ import { href, useRoute } from '../lib/router';
 import { setUI } from '../lib/ui';
 import { cx, initials } from '../lib/util';
 import { useTheme } from '../lib/theme';
-import { actions, useStore } from '../store/store';
+import { actions, isSaved, useStore } from '../store/store';
 import { Icon, Logo, type IconName } from './Icon';
 
 const NAV: { page: 'home' | 'projects' | 'library'; label: string; icon: IconName }[] = [
@@ -15,7 +15,7 @@ export function Sidebar() {
   const route = useRoute();
   const name = useStore((s) => s.prefs.userName);
   const theme = useTheme();
-  const count = useStore((s) => s.data.projects.length);
+  const count = useStore((s) => s.data.projects.filter(isSaved).length);
   const active = route.page === 'editor' ? 'projects' : route.page;
   return (
     <aside className="sidebar">

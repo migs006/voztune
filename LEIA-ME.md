@@ -25,7 +25,12 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
    clique no botão de gravar. A gravação vira um projeto e pode ser reprocessada depois.
 
 Atalhos no editor: Espaço (tocar/pausar), B (comparar A/B), Home (voltar ao início),
-Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer). Duplo clique num controle volta ao valor padrão.
+Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer), Ctrl+S (salvar o projeto). Duplo clique num controle volta ao valor padrão.
+
+**Salvar:** todo projeto novo começa como **rascunho** ("Não salvo" no topo do editor) e não aparece
+em Meus projetos. Para guardar, clique em **Salvar** ou aperte **Ctrl+S**. Se você sair do editor
+(ou fechar o site) sem salvar, o rascunho é descartado, junto com a gravação ou o arquivo que só ele
+usava; beats ficam na Biblioteca. Depois de salvo, as mudanças do projeto são guardadas sozinhas.
 
 Projetos, áudios e exportações ficam salvos **no próprio navegador** (IndexedDB). Limpar os dados
 do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço usado.
@@ -158,7 +163,7 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 124 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, distorção, nível, CPU)
-npm run test:e2e     # 74 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm run test:e2e     # 78 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

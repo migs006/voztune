@@ -77,6 +77,9 @@ function initialData(): Data {
   return data;
 }
 
+/** Projeto salvo pelo usuário (rascunhos não aparecem nas listas). */
+export const isSaved = (p: Project) => p.saved !== false;
+
 interface State { data: Data; prefs: Prefs }
 let state: State = { data: initialData(), prefs: { ...DEFAULT_PREFS, ...load<Partial<Prefs>>(KEY_PREFS, {}) } };
 const listeners = new Set<() => void>();
@@ -137,6 +140,7 @@ export const actions = {
     const p: Project = {
       id: 'p_' + uid(), name, createdAt: now, updatedAt: now, audioId,
       preset: presetId, settings: presetToSettings(presetId, defaultTune()), autotuneOn: true, fxOn: true,
+      saved: false,
     };
     setData((d) => ({ projects: [p, ...d.projects] }));
     return p;
@@ -149,12 +153,32 @@ export const actions = {
     const src = state.data.projects.find((p) => p.id === id);
     if (!src) return null;
     const now = Date.now();
-    const p: Project = { ...src, id: 'p_' + uid(), name: src.name + ' (cópia)', createdAt: now, updatedAt: now, settings: { ...src.settings } };
+    const p: Project = { ...src, id: 'p_' + uid(), name: src.name + ' (cópia)', createdAt: now, updatedAt: now, settings: { ...src.settings }, saved: true };
     setData((d) => ({ projects: [p, ...d.projects] }));
     return p;
   },
   deleteProject(id: string) {
     setData((d) => ({ projects: d.projects.filter((p) => p.id !== id) }));
+  },
+  saveProject(id: string, name?: string) {
+    actions.updateProject(id, name ? { saved: true, name } : { saved: true });
+  },
+  /**
+   * Apaga um rascunho e o áudio que só ele usava (gravação ou arquivo importado).
+   * Beats e a voz de exemplo ficam na Biblioteca.
+   */
+  async discardDraft(id: string) {
+    const p = state.data.projects.find((x) => x.id === id);
+    if (!p || isSaved(p)) return;
+    const rest = state.data.projects.filter((x) => x.id !== id);
+    const orphan = (aid: string | null | undefined) => {
+      if (!aid || rest.some((x) => x.audioId === aid || x.beatId === aid)) return null;
+      const a = state.data.audio.find((x) => x.id === aid);
+      return a && (a.kind === 'take' || a.kind === 'import') ? a.id : null;
+    };
+    const drop = orphan(p.audioId);
+    setData((d) => ({ projects: d.projects.filter((x) => x.id !== id), audio: drop ? d.audio.filter((a) => a.id !== drop) : d.audio }));
+    if (drop) await blobs.del(drop).catch(() => undefined);
   },
 
   async addHistory(blob: Blob, item: Omit<HistoryItem, 'id' | 'blobId' | 'size' | 'createdAt'>) {
@@ -195,4 +219,12 @@ export function presetName(id: string): string {
   if (f) return f.name;
   const u = state.data.userPresets.find((p) => p.id === id);
   return u ? u.name : 'Personalizado';
+}
+
+// Rascunhos de visitas anteriores (o site foi fechado sem salvar) são descartados.
+// O que está aberto agora no editor fica (a página pode ter sido só recarregada).
+{
+  const m = location.hash.match(/^#\/editor\/([^/?]+)/);
+  const open = m ? decodeURIComponent(m[1]) : '';
+  for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open) void actions.discardDraft(p.id);
 }

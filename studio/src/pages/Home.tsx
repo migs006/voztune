@@ -1,13 +1,15 @@
+import { useMemo } from 'react';
 import { Dropzone } from '../components/Dropzone';
 import { Icon } from '../components/Icon';
 import { href } from '../lib/router';
 import { greeting } from '../lib/util';
-import { useStore } from '../store/store';
+import { isSaved, useStore } from '../store/store';
 import { HistoryList, ProjectTable } from './shared';
 
 export function Home() {
   const name = useStore((s) => s.prefs.userName);
-  const projects = useStore((s) => s.data.projects);
+  const all = useStore((s) => s.data.projects);
+  const projects = useMemo(() => all.filter(isSaved), [all]);
   const history = useStore((s) => s.data.history);
   const recent = [...projects].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
   const week = history.filter((h) => Date.now() - h.createdAt < 7 * 864e5).length;

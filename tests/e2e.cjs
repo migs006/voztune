@@ -81,6 +81,13 @@ function parseWav(buf) {
   let proj = s.data.projects[0];
   check('projeto de exemplo criado com preset T-Pain', s.data.projects.length === 1 && proj.preset === 'tpain' && proj.settings.retune === 0);
   check('áudio de exemplo na biblioteca', s.data.audio.length === 1 && s.data.audio[0].kind === 'demo');
+  check('projeto novo é rascunho (não aparece em Meus projetos)', proj.saved === false && await page.locator('.ed-meta .unsaved').isVisible()
+    && (await page.locator('.sidebar').innerText()).match(/Meus projetos\s*\n?\s*(Biblioteca|$)/) !== null);
+  await page.keyboard.press('Control+s');
+  await page.locator('#prompt-input').fill('Exemplo: melodia em Lá menor');
+  await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
+  s = await st();
+  check('Ctrl+S salva o projeto', s.data.projects[0].saved === true && await page.locator('.ed-meta .saved').isVisible() && await page.locator('.save-btn').count() === 0);
   await shot('02-editor');
 
   console.log('\n== knobs, desfazer, refazer');
@@ -418,6 +425,20 @@ function parseWav(buf) {
     const t2 = s.data.audio.find((a) => a.id === p2.audioId);
     check('tomada gravada em cima do beat vira o áudio do projeto', !!t2 && t2.kind === 'take' && t2.duration > 1.8 && t2.duration < 3 && !(await page.evaluate(() => window.__voztune.engine.beatPlaying)),
       t2 ? t2.duration.toFixed(2) + ' s' : 'sem áudio');
+  }
+
+  console.log('\n== rascunho descartado');
+  {
+    const before = await st();
+    const draft = before.data.projects.find((p) => p.saved === false);
+    const draftAudio = draft && draft.audioId;
+    await page.goto(URL + '#/');
+    await page.waitForTimeout(500);
+    const after = await st();
+    check('sair do editor sem salvar descarta o rascunho e a gravação dele', !!draft && !after.data.projects.some((p) => p.id === draft.id)
+      && !after.data.audio.some((a) => a.id === draftAudio) && after.data.audio.some((a) => a.kind === 'beat'),
+      `${before.data.projects.length} -> ${after.data.projects.length} projetos`);
+    check('projeto salvo continua', after.data.projects.length >= 1 && after.data.projects.every((p) => p.saved !== false));
   }
 
   console.log('\n== telas menores');
