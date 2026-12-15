@@ -17,6 +17,7 @@ export function tunerMessage(s: TuneSettings, bypass: boolean) {
     type: 'params',
     retune: s.retune, humanize: s.humanize, mix: s.mix, flex: s.flex,
     transpose: s.transpose, formant: s.formant, octave: s.octave,
+    talk: s.talk, talkHarm: s.talkHarm,
     allowed: allowedNotes(s), bypass,
   };
 }

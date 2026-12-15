@@ -19,6 +19,8 @@ const DEFAULT_SETTINGS = {
   transpose: 0,      // semitons
   formant: 0,        // semitons
   octave: 0,         // % camada uma oitava abaixo
+  talk: 0,           // % talkbox (sintetizador falando pela sua boca)
+  talkHarm: 0,       // harmonia do talkbox: 0 nenhuma, 1 terça, 2 acorde
   // Timbre
   hp: 80,            // Hz (corta graves)
   body: 0,           // dB (200 Hz)
@@ -148,6 +150,39 @@ const FACTORY_PRESETS = [
       dblAmount: 30, dblDetune: 8, dblWidth: 80,
       delayDiv: '1/4', delayFb: 20, delayTone: 3000, delayMix: 0,
       revSize: 1.0, revDamp: 60, revPredelay: 10, revMix: 4,
+    },
+  },
+  {
+    id: 'runaway', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com um sintetizador falando junto.',
+    basis: 'estimativa',
+    sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder/talkbox. Por isso: distorção forte, talkbox a 50%, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
+    sources: [
+      { label: 'Wikipedia: Runaway', url: 'https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)' },
+      { label: 'Mixdown: análise do My Beautiful Dark Twisted Fantasy', url: 'https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/' },
+      { label: 'Splice: recriando o final de Runaway (VocalSynth 2)', url: 'https://splice.com/blog/?p=5035' },
+    ],
+    settings: {
+      retune: 25, humanize: 0, octave: 20, talk: 50, talkHarm: 0,
+      hp: 150, body: 3, presence: -2, air: -8, lp: 4500, drive: 85,
+      dblAmount: 40, dblDetune: 15, dblWidth: 90,
+      delayDiv: '1/4', delayFb: 30, delayTone: 2500, delayMix: 12,
+      revSize: 2.0, revDamp: 70, revPredelay: 20, revMix: 15,
+    },
+  },
+  {
+    id: 'talkbox', name: 'Talkbox (24K Magic)', desc: 'Sintetizador falando pela sua boca, com acorde, como a intro de 24K Magic.',
+    basis: 'estimativa',
+    sourced: 'A intro de 24K Magic é um talkbox de verdade, tocado por Byron "Mr. Talkbox" Chambers com o Bruno Mars (créditos da música). Um talkbox manda o som de um teclado por um tubo até a boca, que dá forma às palavras. O VozTune faz isso digitalmente: um sintetizador toca a nota afinada e o formato da sua boca filtra ele. Notas travadas (retune 0) imitam o teclado; o acorde imita as harmonias empilhadas. Timbre e ambiência são estimativa.',
+    sources: [
+      { label: 'Wikipedia: 24K Magic (créditos)', url: 'https://en.wikipedia.org/wiki/24K_Magic_(song)' },
+      { label: 'MusicRadar: como montar um talkbox com plugins', url: 'https://www.musicradar.com/tutorials/music-production-tutorials/i-was-like-what-in-the-world-is-that-it-deeply-moved-me-build-your-own-expressive-talkbox-with-plugins' },
+    ],
+    settings: {
+      retune: 0, humanize: 0, talk: 100, talkHarm: 2,
+      hp: 120, body: 1, presence: 3, air: -2, lp: 9000, drive: 10,
+      dblAmount: 20, dblDetune: 8, dblWidth: 70,
+      delayDiv: '1/8', delayFb: 20, delayTone: 4000, delayMix: 8,
+      revSize: 1.2, revDamp: 50, revPredelay: 15, revMix: 9,
     },
   },
   {

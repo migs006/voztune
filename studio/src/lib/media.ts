@@ -24,7 +24,7 @@ export function isAudioFile(f: File): boolean {
   return f.type.startsWith('audio/') || f.type === 'video/webm' || /\.(wav|mp3|m4a|aac|ogg|oga|flac|webm|opus)$/i.test(f.name);
 }
 
-export async function importFile(file: File): Promise<AudioItem> {
+export async function importFile(file: File, kind: 'import' | 'beat' = 'import'): Promise<AudioItem> {
   if (!isAudioFile(file)) throw new Error(`"${file.name}" não é um arquivo de áudio.`);
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" passa de 200 MB.`);
   let buf: AudioBuffer;
@@ -36,11 +36,12 @@ export async function importFile(file: File): Promise<AudioItem> {
   if (buf.duration < 0.3) throw new Error(`"${file.name}" é curto demais.`);
   const item = await actions.addAudio(file, {
     name: file.name.replace(/\.[a-z0-9]+$/i, ''),
-    kind: 'import',
+    kind,
     duration: buf.duration,
     sampleRate: buf.sampleRate,
     channels: buf.numberOfChannels,
     peaks: computePeaks(mixdown(buf), 120),
+    ...(kind === 'beat' ? { bpm: detectTempo(mixdown(buf), buf.sampleRate)?.bpm } : {}),
   });
   cache.set(item.id, buf);
   return item;

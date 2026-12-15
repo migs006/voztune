@@ -19,9 +19,11 @@ export interface Project {
   settings: TuneSettings;
   autotuneOn: boolean;
   fxOn: boolean;
+  beatId?: string | null;  // instrumental para cantar por cima (fica na Biblioteca)
+  beatVol?: number;        // dB do beat no fone e na exportação
 }
 
-export type AudioKind = 'import' | 'take' | 'demo';
+export type AudioKind = 'import' | 'take' | 'demo' | 'beat';
 
 export interface AudioItem {
   id: string;
@@ -34,6 +36,7 @@ export interface AudioItem {
   channels: number;
   createdAt: number;
   peaks: number[];         // ~120 valores 0..1 para miniaturas
+  bpm?: number;            // andamento detectado (só beats)
 }
 
 export interface HistoryItem {

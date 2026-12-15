@@ -289,3 +289,22 @@
 [data-theme='light'] .rack .seg { background: var(--bg-4); border-color: var(--line-2); }
 [data-theme='light'] .rack .seg button { color: var(--text-2); }
 [data-theme='light'] .rack .seg button[aria-pressed='true'] { background: #ffffff; color: var(--accent-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+
+/* talkbox */
+.talk-row { display: grid; grid-template-columns: 80px 1fr; gap: 12px; align-items: center; margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.talk-harm { display: grid; gap: 6px; }
+.talk-harm .seg { display: flex; width: 100%; }
+.talk-harm .seg button { flex: 1; justify-content: center; padding: 0 6px; }
+[data-theme='light'] .talk-row { border-top-color: var(--line-2); }
+
+/* beat */
+.beat-btn { flex: none; }
+.beat-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--bg-1); margin-bottom: 14px; }
+.beat-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.beat-info { display: grid; min-width: 0; }
+.beat-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.beat-actions { margin: 4px 0 14px; }
+.beat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 200px; overflow: auto; }
+.beat-pick { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-1); background: transparent; color: var(--text); }
+.beat-pick:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.beat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

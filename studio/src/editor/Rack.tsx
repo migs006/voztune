@@ -164,6 +164,18 @@ export function TuneRack(p: RackProps) {
           {knob('mix', 48)}
           {knob('octave', 48)}
         </div>
+        <div className="talk-row" onMouseEnter={() => p.setInfo(INFO.talkHarm)} onMouseLeave={() => p.setInfo(null)}>
+          {knob('talk', 48)}
+          <div className="talk-harm">
+            <span className="field-label">Harmonia do talkbox</span>
+            <Seg<string> label="Harmonia do talkbox" value={String(p.s.talkHarm || 0)} onChange={(v) => p.set({ talkHarm: Number(v) }, true)}
+              options={[
+                { value: '0', label: 'Melodia', title: 'Só a nota que você canta.' },
+                { value: '1', label: '+ Terça', title: 'Acrescenta uma voz uma terça acima, dentro da escala.' },
+                { value: '2', label: 'Acorde', title: 'Terça e quinta acima: o acorde inteiro sai da sua boca.' },
+              ]} />
+          </div>
+        </div>
       </div>
 
       {sources && factory && (

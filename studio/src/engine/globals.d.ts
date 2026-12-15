@@ -10,6 +10,7 @@ declare global {
   interface EngineSettings {
     retune: number; humanize: number; mix: number;
     transpose: number; formant: number; octave: number;
+    talk: number; talkHarm: number;
     hp: number; body: number; presence: number; air: number; lp: number; drive: number;
     dblAmount: number; dblDetune: number; dblWidth: number;
     delayDiv: DelayDivision; delayFb: number; delayTone: number; delayMix: number;
@@ -30,6 +31,7 @@ declare global {
   function scaleNotes(key: number, scaleId: string): boolean[];
   function midiToNoteName(midi: number): { name: string; pc: number; cents: number };
   function detectKey(hist: number[]): { key: number; mode: 'major' | 'minor'; score: number };
+  function detectTempo(x: Float32Array, sr: number): { bpm: number; confidence: number } | null;
 
   const DEFAULT_SETTINGS: EngineSettings;
   const FACTORY_PRESETS: FactoryPreset[];

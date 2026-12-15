@@ -53,7 +53,7 @@ function LatencyTag({ onInfo }: { onInfo: (t: string | null) => void }) {
   );
 }
 
-export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void; onInfo: (t: string | null) => void }) {
+export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer) => void; onInfo: (t: string | null) => void; hasBeat?: boolean }) {
   useEngine();
   const prefs = useStore((s) => s.prefs);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -113,7 +113,13 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
           aria-label={engine.recording ? 'Parar gravação' : 'Gravar'} title={engine.recording ? 'Parar gravação' : 'Gravar a voz'}>
           <Icon name={engine.recording ? 'stop' : 'record'} size={14} />
         </button>
-        <span className="rec-time mono">{engine.recording ? fmtClock((performance.now() - recT0) / 1000, 1) : engine.micOn ? 'Pronto para gravar' : ''}</span>
+        <span className="rec-time mono">{engine.recording ? fmtClock((performance.now() - recT0) / 1000, 1) : engine.micOn ? (hasBeat ? 'Grava junto com o beat' : 'Pronto para gravar') : ''}</span>
+        {hasBeat && !engine.recording && (
+          <button type="button" className={'btn btn-sm' + (engine.beatPlaying ? ' btn-on' : '')} onClick={() => engine.toggleBeat()}
+            onMouseEnter={() => onInfo('Tocar o beat para ensaiar. Ao gravar, o beat recomeça do início sozinho e a voz fica no tempo dele.')} onMouseLeave={() => onInfo(null)}>
+            <Icon name={engine.beatPlaying ? 'stop' : 'music'} size={14} /> {engine.beatPlaying ? 'Parar beat' : 'Tocar beat'}
+          </button>
+        )}
       </div>
 
       <div className="tp-group tp-push" onMouseEnter={() => onInfo(INFO.compare)} onMouseLeave={() => onInfo(null)}>

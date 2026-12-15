@@ -30,6 +30,19 @@ Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer). Duplo clique num controle volta ao val
 Projetos, áudios e exportações ficam salvos **no próprio navegador** (IndexedDB). Limpar os dados
 do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço usado.
 
+## Cantar em cima de um beat
+
+1. No editor, clique em **Adicionar beat** (no topo) e escolha o instrumental (WAV, MP3…).
+   O beat fica na **Biblioteca** (filtro Beats) e pode ser usado em outros projetos.
+2. O VozTune detecta o **BPM** do beat e já coloca o eco no tempo dele.
+3. No modo **Microfone**, use **fone de ouvido**. **Tocar beat** serve para ensaiar; ao clicar em
+   gravar, o beat recomeça do início junto com a gravação. A tomada é cortada pelo atraso de ida e
+   volta do som (saída até o fone + entrada do microfone), então a voz fica no tempo do beat.
+4. No modo **Arquivo**, o beat toca junto com a voz. O volume dele fica na janela **Beat**.
+5. Em **Exportar**, deixe **Com o beat** ligado para baixar a música pronta (voz + beat), ou
+   desligue para baixar só o vocal. A música pronta tem o comprimento do beat e é abaixada
+   automaticamente se passar de 0 dBFS.
+
 ## Usar a voz com efeito no Discord, Meet ou Zoom
 
 O navegador não consegue criar um microfone novo no computador. Por isso a voz processada vai
@@ -65,6 +78,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Formant | Muda o timbre (mais grosso ou mais fino) sem mudar a nota. |
 | Mix | Proporção entre voz afinada e voz original. |
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
+| Talkbox | Troca a voz por um sintetizador que "fala" com a sua boca (intro de 24K Magic). O sintetizador toca a nota já afinada; as consoantes continuam sendo a sua voz. **Harmonia**: Melodia, + Terça ou Acorde (dentro da escala). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
@@ -79,7 +93,8 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 
 ## Presets
 
-Natural, Travis Scott, T-Pain, Future, Lil Uzi Vert, Don Toliver, Kanye West (808s) e Young Thug.
+Natural, Travis Scott, T-Pain, Future, Lil Uzi Vert, Don Toliver, Kanye West (808s), Kanye West (final de
+Runaway), Talkbox (24K Magic) e Young Thug.
 
 São **pontos de partida** inspirados nesses artistas, e não as configurações oficiais deles. Cada preset mostra um selo
 (Com fonte / Parte com fonte / Estimativa) e um "De onde vêm esses valores?". A pesquisa completa,
@@ -141,8 +156,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 106 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
-npm run test:e2e     # 59 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 120 testes do DSP (precisão, escala, retune, flex-tune, formant, talkbox, nível, CPU)
+npm run test:e2e     # 73 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

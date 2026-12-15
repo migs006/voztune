@@ -282,6 +282,50 @@ for (const sr of [44100, 48000]) {
     }
   }
 
+  // 15) Talkbox: sintetizador na nota afinada, com o formato da boca da voz
+  {
+    const dft = (y, st, len, f) => {
+      let re = 0, im = 0;
+      for (let j = 0; j < len; j++) {
+        const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / len), a = 2 * Math.PI * f * j / sr;
+        re += y[st + j] * w * Math.cos(a); im -= y[st + j] * w * Math.sin(a);
+      }
+      return 20 * Math.log10(Math.hypot(re, im) + 1e-12);
+    };
+    const fin = 220 * Math.pow(2, 25 / 1200);
+    const x = synthVoice(sr, 1.6, () => fin, { noise: 0.001 });
+    const st = Math.round(0.5 * sr), len = Math.round(0.8 * sr);
+    const y0 = run(createAutotune(sr, { retune: 0, humanize: 0, allowed: C_MAJOR }).proc, x);
+    const y1 = run(createAutotune(sr, { retune: 0, humanize: 0, allowed: C_MAJOR, talk: 100 }).proc, x);
+    const r = pitchSpread(y1, sr, 220, 0.4, 1.4);
+    check('talkbox toca a nota afinada', Math.abs(r.lo) < 6 && Math.abs(r.hi) < 6, `${r.lo.toFixed(1)}..${r.hi.toFixed(1)} cents de A3`);
+    const g = 20 * Math.log10(rms(y1, st, len) / rms(y0, st, len));
+    check('talkbox com o mesmo volume da voz', Math.abs(g) < 2, `${g.toFixed(1)} dB`);
+    // formato da boca: os harmônicos perto dos formantes (700/1220 Hz) ficam acima dos de longe
+    const e = (y, h) => dft(y, st, 8192, 220 * h);
+    const shape1 = e(y1, 3) - e(y1, 12), shape0 = e(y0, 3) - e(y0, 12);
+    let diff = 0;
+    for (let i = 0; i < y1.length; i++) diff += Math.abs(y1[i] - y0[i]);
+    check('talkbox segue os formantes da voz e muda o som', shape1 > 15 && Math.abs(shape1 - shape0) < 10 && diff / y1.length > 0.005,
+      `formante/longe ${shape1.toFixed(1)} dB (voz ${shape0.toFixed(1)} dB)`);
+    const y2 = run(createAutotune(sr, { retune: 0, humanize: 0, allowed: C_MAJOR, talk: 100, talkHarm: 2 }).proc, x);
+    const c4 = dft(y2, st, 16384, midiToHz(60)), e4 = dft(y2, st, 16384, midiToHz(64)), cs4 = dft(y2, st, 16384, midiToHz(61));
+    const c4off = dft(y1, st, 16384, midiToHz(60));
+    check('acorde do talkbox: terça (Dó) e quinta (Mi) na escala de Dó maior', c4 - c4off > 25 && e4 - cs4 > 25,
+      `Dó +${(c4 - c4off).toFixed(0)} dB, Mi ${(e4 - cs4).toFixed(0)} dB acima de Dó#`);
+    // silêncio e consoantes
+    const sil = run(createAutotune(sr, { retune: 0, allowed: ALL, talk: 100 }).proc, new Float32Array(sr));
+    check('talkbox em silêncio fica em silêncio', sil.every((v) => v === 0 || Math.abs(v) < 1e-6));
+    const nz = synthVoice(sr, 1, () => 200, { noise: 0 }).map((_, i) => ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.05);
+    const yn = run(createAutotune(sr, { retune: 0, allowed: ALL, talk: 100 }).proc, nz);
+    const gn = 20 * Math.log10(rms(yn, Math.round(0.3 * sr), Math.round(0.5 * sr)) / rms(nz, Math.round(0.3 * sr), Math.round(0.5 * sr)));
+    check('consoantes (ruído) passam pelo talkbox', Math.abs(gn) < 3 && yn.every(Number.isFinite), `${gn.toFixed(1)} dB`);
+    const t0 = process.hrtime.bigint();
+    run(createAutotune(sr, { retune: 0, allowed: C_MAJOR, talk: 100, talkHarm: 2 }).proc, synthVoice(sr, 5, (t) => 150 + 60 * Math.sin(t)));
+    const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+    check('talkbox roda em tempo real', secs / 5 < 0.25, `${(100 * secs / 5).toFixed(1)}% de um núcleo`);
+  }
+
   // 10) Desempenho: segundos de CPU por segundo de áudio
   {
     const x = synthVoice(sr, 10, (t) => 150 + 60 * Math.sin(t));

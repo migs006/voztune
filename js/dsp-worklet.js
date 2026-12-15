@@ -88,6 +88,43 @@ function autotuneWorkletSource() {
       this.octMakeup = 1;
       this.n = 0; // total de amostras recebidas
 
+      // Talkbox: um sintetizador (onda dente-de-serra) toca a nota já afinada e a
+      // boca (o envelope de formantes da voz, medido por LPC) dá forma a ele, como
+      // o tubo de um talkbox de verdade. pBuf guarda, por amostra de saída, o
+      // período da nota (0 = sem nota); h1/h2 são as razões das vozes de harmonia.
+      this.pBuf = new Float32Array(size);
+      this.h1Buf = new Float32Array(size);
+      this.h2Buf = new Float32Array(size);
+      this.tbP = Math.max(16, Math.min(40, Math.round(sr / 1500)));  // ordem do LPC
+      // janela de análise ~25 ms, centrada no instante que está saindo (a entrada
+      // seca já chegou até `latency` amostras à frente)
+      this.tbN = 2 * Math.min(Math.round(0.0125 * sr), this.latency - 130);
+      this.tbWin = new Float64Array(this.tbN);
+      let w2 = 0;
+      for (let i = 0; i < this.tbN; i++) { this.tbWin[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / this.tbN); w2 += this.tbWin[i] * this.tbWin[i]; }
+      this.tbW2 = w2;
+      this.tbEp = 0;      // potência do resíduo da predição (por amostra) do bloco atual
+      this.tbEpPrev = 0;
+      this.tbSw = 0;      // potências médias (voz e talkbox) para igualar o nível devagar
+      this.tbSt = 0;
+      this.tbFrame = new Float64Array(this.tbN);
+      this.tbR = new Float64Array(this.tbP + 1);
+      this.tbA = new Float64Array(this.tbP + 1);
+      this.tbTmp = new Float64Array(this.tbP + 1);
+      this.tbK = new Float64Array(this.tbP + 1);     // reflexões do bloco atual
+      this.tbKPrev = new Float64Array(this.tbP + 1); // do bloco anterior (interpolação)
+      this.tbB = new Float64Array(this.tbP + 1);     // estado do filtro em treliça
+      this.tbLag = new Float64Array(this.tbP + 1);   // janela de atraso (alarga os formantes)
+      for (let i = 0; i <= this.tbP; i++) { const w = 2 * Math.PI * 60 * i / sr; this.tbLag[i] = Math.exp(-0.5 * w * w); }
+      this.tbPh = [0, 0, 0];
+      this.tbVg = 0;          // portão "tem nota" suavizado
+      this.tbVgA = 1 - Math.exp(-1 / (0.006 * sr));
+      this.tbLastP = sr / 220;
+      this.tbG = 0;           // ganho que iguala o nível do talkbox ao da voz
+      this.tbWet = new Float32Array(256);
+      this.tbY = new Float32Array(256);
+      this.tbGate = new Float32Array(256);
+
       // Envelope (nível de entrada) ~20 ms
       this.env = 0;
       this.envA = 1 - Math.exp(-1 / (0.02 * sr));
@@ -166,6 +203,8 @@ function autotuneWorkletSource() {
         bypass: false,
         octave: 0,        // 0..1 nível da camada uma oitava abaixo
         flex: 0,          // 0..1 Flex-Tune (0 = corrige sempre)
+        talk: 0,          // 0..1 quanto da voz vira talkbox
+        talkHarm: 0,      // 0 = só a melodia, 1 = + terça, 2 = + terça e quinta
       };
       this.allowed = new Array(12).fill(true);
 
@@ -189,6 +228,8 @@ function autotuneWorkletSource() {
       if (num(d.formant)) p.formant = clamp(d.formant, -5, 5);
       if (num(d.octave)) p.octave = clamp(d.octave, 0, 100) / 100;
       if (num(d.flex)) p.flex = clamp(d.flex, 0, 100) / 100;
+      if (num(d.talk)) p.talk = clamp(d.talk, 0, 100) / 100;
+      if (num(d.talkHarm)) p.talkHarm = clamp(Math.round(d.talkHarm), 0, 2);
       if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
         this.allowed = d.allowed.map(Boolean);
@@ -428,9 +469,72 @@ function autotuneWorkletSource() {
           this.imNext = this.om + this.Tuv;
         }
         this.addGrain(im, this.om, H, phi, gain, this.outBuf);
+        this.markPeriod(this.om, T1, this.voiced ? T1 : 0);
         this.om += T1;
       }
       this.synthesizeOctave(phi);
+    }
+
+    /** Anota o período da nota de saída em [from, from + len) para o talkbox. */
+    markPeriod(from, len, T1) {
+      const M = this.MASK, pb = this.pBuf;
+      let r1 = 1, r2 = 1;
+      if (T1 > 0) {
+        const n = Math.round(69 + 12 * Math.log2(this.sr / T1 / 440));
+        r1 = Math.pow(2, this.harmStep(n, 2) / 12);
+        r2 = Math.pow(2, this.harmStep(n, 4) / 12);
+      }
+      const a = Math.ceil(from), b = Math.ceil(from + len);
+      for (let k = a; k < b; k++) { pb[k & M] = T1; this.h1Buf[k & M] = r1; this.h2Buf[k & M] = r2; }
+    }
+
+    /** Semitons até `steps` graus acima na escala (terça = 2, quinta = 4). */
+    harmStep(n, steps) {
+      const al = this.allowed;
+      let count = 0;
+      for (let i = 0; i < 12; i++) if (al[i]) count++;
+      // escala cromática ou quase: usa os intervalos da tríade maior
+      if (count > 8 || count < 3) return steps === 2 ? 4 : 7;
+      let st = 0, d = 0;
+      while (d < steps && st < 12) { st++; if (al[(((n + st) % 12) + 12) % 12]) d++; }
+      return st;
+    }
+
+    /** Reflexões (LPC por Levinson-Durbin) da voz seca centrada em `center`. */
+    talkAnalyze(center) {
+      const N = this.tbN, P = this.tbP, ib = this.inBuf, M = this.MASK;
+      const fr = this.tbFrame, w = this.tbWin, r = this.tbR, a = this.tbA, t = this.tbTmp, k = this.tbK;
+      const start = Math.round(center - N / 2);
+      let prev = ib[(start - 1) & M];
+      for (let i = 0; i < N; i++) {
+        const x = ib[(start + i) & M];
+        fr[i] = (x - 0.94 * prev) * w[i]; // pré-ênfase: os formantes agudos também contam
+        prev = x;
+      }
+      for (let lag = 0; lag <= P; lag++) {
+        let acc = 0;
+        for (let i = lag; i < N; i++) acc += fr[i] * fr[i - lag];
+        r[lag] = acc * this.tbLag[lag];
+      }
+      for (let i = 0; i <= P; i++) k[i] = 0;
+      this.tbEp = 0;
+      if (r[0] < 1e-9) return;
+      r[0] *= 1.0001;
+      let E = r[0];
+      a[0] = 1;
+      for (let i = 1; i <= P; i++) a[i] = 0;
+      for (let m = 1; m <= P; m++) {
+        let acc = r[m];
+        for (let i = 1; i < m; i++) acc += a[i] * r[m - i];
+        const km = clamp(-acc / E, -0.995, 0.995);
+        k[m] = km;
+        for (let i = 1; i < m; i++) t[i] = a[i] + km * a[m - i];
+        for (let i = 1; i < m; i++) a[i] = t[i];
+        a[m] = km;
+        E *= 1 - km * km;
+        if (E <= 0) break;
+      }
+      this.tbEp = Math.max(0, E) / this.tbW2;
     }
 
     /** Pico de energia de curto prazo (janela ~T0/4) a até meio período de `c`. */
@@ -482,6 +586,82 @@ function autotuneWorkletSource() {
           this.om2 += this.Tuv;
         }
       }
+    }
+
+    /** Troca a voz pelo talkbox nos trechos com nota (consoantes passam). */
+    talkbox(wet, base, len, talk) {
+      const M = this.MASK, sr = this.sr, P = this.tbP;
+      const kp = this.tbKPrev, kc = this.tbK, bs = this.tbB;
+      kp.set(kc);
+      this.tbEpPrev = this.tbEp;
+      this.talkAnalyze(base + len / 2);
+      // A excitação leva a potência do resíduo da predição: assim a saída do filtro
+      // já acompanha o volume da voz amostra a amostra, sem saltos entre blocos.
+      const ea0 = Math.sqrt(this.tbEpPrev), ea1 = Math.sqrt(this.tbEp);
+      if (this.tbY.length < len) { this.tbY = new Float32Array(len); this.tbGate = new Float32Array(len); }
+      const y = this.tbY, gate = this.tbGate;
+      const harm = this.p.talkHarm;
+      const hl = harm > 0 ? 0.6 : 0;
+      const cNorm = Math.sqrt(3 / (1 + harm * hl * hl)); // dente-de-serra tem RMS 1/√3
+      const ph = this.tbPh;
+      let vg = this.tbVg;
+      const vgA = this.tbVgA;
+      let pw = 0, pt = 0;
+      for (let i = 0; i < len; i++) {
+        const idx = (base + i) & M;
+        const T = this.pBuf[idx];
+        this.pBuf[idx] = 0;
+        vg += vgA * ((T > 0 ? 1 : 0) - vg);
+        gate[i] = vg;
+        if (T > 0) this.tbLastP = T;
+        const f0 = sr / this.tbLastP;
+        // dente-de-serra com PolyBLEP (sem serrilhado audível)
+        let c = 0;
+        for (let v = 0; v < 3; v++) {
+          if (v === 1 && harm < 1) break;
+          if (v === 2 && harm < 2) break;
+          const f = v === 0 ? f0 : f0 * (v === 1 ? this.h1Buf[idx] : this.h2Buf[idx]);
+          const dt = Math.min(0.45, f / sr);
+          let p = ph[v] + dt;
+          if (p >= 1) p -= 1;
+          ph[v] = p;
+          let sv = 2 * p - 1;
+          if (p < dt) { const x = p / dt; sv -= x + x - x * x - 1; }
+          else if (p > 1 - dt) { const x = (p - 1) / dt; sv -= x * x + x + x + 1; }
+          c += v === 0 ? sv : hl * sv;
+        }
+        // filtro só-polos em treliça com reflexões interpoladas (sempre estável)
+        const fr = (i + 1) / len;
+        let fw = c * vg * cNorm * (ea0 + (ea1 - ea0) * fr);
+        for (let m = P; m >= 1; m--) {
+          const km = kp[m] + (kc[m] - kp[m]) * fr;
+          fw -= km * bs[m - 1];
+          bs[m] = bs[m - 1] + km * fw;
+        }
+        bs[0] = fw;
+        y[i] = fw;
+        pw += wet[i] * wet[i] * vg;
+        pt += fw * fw;
+      }
+      for (let m = 0; m <= P; m++) if (!(Math.abs(bs[m]) < 1e6)) bs.fill(0);
+      // Ajuste fino e lento (~0,3 s) para o talkbox sair com o mesmo nível da voz
+      // que ele substitui (a análise usa a voz seca com pré-ênfase).
+      if (pt > 1e-9 && pw > 1e-9) {
+        const a = 1 - Math.exp(-(len / sr) / 0.3);
+        if (this.tbSt === 0) { this.tbSw = pw; this.tbSt = pt; }
+        this.tbSw += a * (pw - this.tbSw);
+        this.tbSt += a * (pt - this.tbSt);
+      }
+      const gT = this.tbSt > 0 ? clamp(Math.sqrt(this.tbSw / this.tbSt), 0.05, 20) : 1;
+      if (this.tbG === 0) this.tbG = gT;
+      let g = this.tbG;
+      const gStep = (gT - g) / len;
+      for (let i = 0; i < len; i++) {
+        g += gStep;
+        wet[i] = wet[i] * (1 - talk * gate[i]) + talk * g * y[i];
+      }
+      this.tbG = gT;
+      this.tbVg = vg < 1e-5 ? 0 : vg;
     }
 
     process(inputs, outputs) {
@@ -541,16 +721,22 @@ function autotuneWorkletSource() {
       let mix = this.mix, agc = this.agc, oz = this.octZ;
       const oa = this.octA, og = this.octMakeup;
       const step = (mixT - mix) / len, gStep = (agcT - agc) / len;
+      const talk = this.p.bypass ? 0 : this.p.talk;
+      const wetA = this.tbWet.length >= len ? this.tbWet : (this.tbWet = new Float32Array(len));
       for (let i = 0; i < len; i++) {
         const idx = (base + i) & M;
-        mix += step;
         agc += gStep;
         oz = (1 - oa) * ob2[idx] + oa * oz;
-        const wet = (ob[idx] + oct * og * oz) * agc;
+        wetA[i] = (ob[idx] + oct * og * oz) * agc;
         ob[idx] = 0;
         ob2[idx] = 0;
-        const dry = ib[idx];
-        out[i] = dry + mix * (wet - dry);
+      }
+      if (talk > 0) this.talkbox(wetA, base, len, talk);
+      else { this.tbVg = 0; this.tbG = 0; this.tbSw = 0; this.tbSt = 0; }
+      for (let i = 0; i < len; i++) {
+        mix += step;
+        const dry = ib[(base + i) & M];
+        out[i] = dry + mix * (wetA[i] - dry);
       }
       this.mix = mixT;
       this.octZ = Math.abs(oz) < 1e-20 ? 0 : oz;
@@ -585,6 +771,9 @@ function autotuneWorkletSource() {
         if (d.type === 'start') {
           this.resetChunk();
           this.recording = true;
+          // `at`: quadro exato do contexto em que a gravação começa (para alinhar com o beat)
+          this.startAt = typeof d.at === 'number' && isFinite(d.at) ? Math.max(0, Math.round(d.at)) : -1;
+          this.port.postMessage({ type: 'started' });
         } else if (d.type === 'stop') {
           this.recording = false;
           this.flush();
@@ -612,7 +801,14 @@ function autotuneWorkletSource() {
         const input = inputs[0];
         if (input && input.length > 0) {
           const l = input[0], r = input[1] || input[0];
-          for (let i = 0; i < l.length; i++) {
+          let i0 = 0;
+          if (this.startAt >= 0) {
+            const frame = typeof currentFrame === 'number' ? currentFrame : 0;
+            if (frame + l.length <= this.startAt) return true;
+            i0 = Math.max(0, this.startAt - frame);
+            this.startAt = -1;
+          }
+          for (let i = i0; i < l.length; i++) {
             this.L[this.pos] = l[i];
             this.R[this.pos] = r[i];
             if (++this.pos >= this.CHUNK) this.flush();

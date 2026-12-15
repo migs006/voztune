@@ -2,6 +2,7 @@
  * Motor de reprodução do editor: um AudioContext com
  *   fonte (arquivo ou microfone) -> ganho -> autotune (worklet) -> cadeia de efeitos -> volume -> saída
  * Reprodução de arquivo, microfone ao vivo e gravação passam todos por aqui.
+ * O beat (instrumental) toca por fora da cadeia: beat -> atraso -> volume do beat -> saída.
  */
 import type { TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
@@ -43,6 +44,16 @@ class Engine {
   recording = false;
   private recChunks: Float32Array[] = [];
   private recDone: (() => void) | null = null;
+  private recTrim = 0;         // amostras a descartar do começo (ida e volta do som com beat)
+
+  // beat: no modo arquivo fica atrasado igual ao autotune, para ficar no tempo da voz
+  beat: AudioBuffer | null = null;
+  private beatSrc: AudioBufferSourceNode | null = null;
+  private beatDelay: DelayNode | null = null;
+  private beatOut: GainNode | null = null;
+  private beatVolDb = -6;
+  beatPlaying = false;         // só no modo microfone (ensaiar/gravar)
+  private beatStartedAt = 0;
 
   // saída para chamadas: o som processado vai para um dispositivo de saída escolhido
   // (um cabo de áudio virtual), que o Discord/Meet usa como microfone
@@ -102,6 +113,10 @@ class Engine {
 
       this.tuner.port.onmessage = (e) => this.onTuner(e.data);
       this.recorder.port.onmessage = (e) => this.onRecorder(e.data);
+      this.beatDelay = ctx.createDelay(1);
+      this.beatOut = ctx.createGain();
+      this.beatDelay.connect(this.beatOut);
+      this.beatOut.connect(ctx.destination);
       this.pushAll();
     })();
     this.initP.catch(() => { this.initP = null; });
@@ -157,7 +172,60 @@ class Engine {
     const audible = this.mode === 'file' || this.monitorMic;
     const g = audible && this.volumeDb > -40 ? Math.pow(10, this.volumeDb / 20) : 0;
     this.monitor.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
+    if (this.beatOut) {
+      const b = this.volumeDb > -40 && this.beatVolDb > -40 ? Math.pow(10, (this.volumeDb + this.beatVolDb) / 20) : 0;
+      this.beatOut.gain.setTargetAtTime(b, this.ctx.currentTime, 0.015);
+    }
+    // no arquivo o beat espera o mesmo tempo que o autotune leva; ao vivo toca na hora
+    if (this.beatDelay) this.beatDelay.delayTime.value = this.mode === 'file' ? Math.min(0.9, this.latency) : 0;
   }
+
+  // ---------------------------------------------------------------- beat
+  setBeat(buf: AudioBuffer | null) {
+    this.stopBeat();
+    this.beat = buf;
+    if (this.playing && this.mode === 'file') this.play(this.position());
+    this.emit();
+  }
+  setBeatVolume(db: number) { this.beatVolDb = db; this.applyMonitor(); }
+
+  /** Toca o beat a partir de `offset` s, começando no instante `when` do contexto. */
+  private startBeat(offset: number, when = 0) {
+    this.stopBeat();
+    if (!this.beat || !this.ctx || !this.beatDelay || offset >= this.beat.duration) return;
+    const b = this.ctx.createBufferSource();
+    b.buffer = this.beat;
+    b.connect(this.beatDelay);
+    b.onended = () => {
+      if (this.beatSrc !== b) return;
+      this.beatSrc = null;
+      if (this.beatPlaying) { this.beatPlaying = false; this.emit(); }
+    };
+    b.start(when, Math.max(0, offset));
+    this.beatSrc = b;
+  }
+  private stopBeat() {
+    if (this.beatSrc) {
+      const b = this.beatSrc;
+      this.beatSrc = null;
+      try { b.stop(); } catch { /* já parou */ }
+      b.disconnect();
+    }
+  }
+
+  /** Modo microfone: tocar/parar o beat para ensaiar. */
+  async toggleBeat() {
+    if (!this.beat) return;
+    await this.init();
+    if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; this.emit(); return; }
+    await this.ctx!.resume();
+    this.startBeat(0);
+    this.beatStartedAt = this.ctx!.currentTime;
+    this.beatPlaying = true;
+    this.emit();
+  }
+  /** Segundos desde que o beat começou (modo microfone). */
+  beatPosition() { return this.beatPlaying && this.ctx ? this.ctx.currentTime - this.beatStartedAt : 0; }
 
   /** Troca o nó do autotune (a faixa da voz muda o tamanho dos buffers e o atraso). */
   private rebuildTuner(fmin: number) {
@@ -226,12 +294,18 @@ class Engine {
     src.onended = () => {
       if (this.src !== src) return;
       this.src = null;
+      this.stopBeat();
       this.playing = false;
       this.offset = this.buffer ? this.buffer.duration : 0;
       this.emit();
     };
     src.start(0, at);
     this.src = src;
+    this.startBeat(at);
+    if (this.beatSrc && this.loop && this.beat && this.beat.duration >= this.buffer.duration) {
+      this.beatSrc.loop = true;
+      this.beatSrc.loopEnd = this.buffer.duration;
+    }
     this.startedAt = ctx.currentTime;
     this.offset = at;
     this.playing = true;
@@ -260,11 +334,14 @@ class Engine {
     if (this.src) {
       if (on) { this.offset = this.position(); this.startedAt = this.ctx!.currentTime; }
       this.src.loop = on;
+      // o beat precisa voltar junto com a voz: recomeça os dois do ponto atual
+      if (this.beat && this.playing) this.play(this.position());
     }
     this.emit();
   }
 
   private stopSource() {
+    this.stopBeat();
     if (this.src) {
       const s = this.src;
       this.src = null;
@@ -278,6 +355,8 @@ class Engine {
     if (mode === this.mode) return;
     if (mode === 'mic') this.pause();
     else await this.stopMic();
+    this.stopBeat();
+    this.beatPlaying = false;
     this.mode = mode;
     this.applyMonitor();
     this.emit();
@@ -322,16 +401,34 @@ class Engine {
 
   async stopMic() {
     if (this.recording) await this.stopRecording();
+    if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.releaseStream();
     this.micOn = false;
     this.emit();
   }
 
+  /**
+   * Grava a voz crua. Com beat, o beat recomeça do início junto com a gravação, no
+   * mesmo quadro de áudio, e o começo da tomada é cortado pelo atraso de ida e volta
+   * (saída até o fone + entrada do microfone): a voz fica no tempo do beat.
+   */
   startRecording() {
-    if (!this.micOn || this.recording || !this.recorder) return;
+    if (!this.micOn || this.recording || !this.recorder || !this.ctx) return;
     this.recChunks = [];
     this.recording = true;
-    this.recorder.port.postMessage({ type: 'start' });
+    this.recTrim = 0;
+    if (this.beat) {
+      const when = this.ctx.currentTime + 0.12;
+      const at = Math.round(when * this.ctx.sampleRate);
+      this.startBeat(0, when);
+      this.beatStartedAt = when;
+      this.beatPlaying = true;
+      const p = this.latencyParts();
+      this.recTrim = Math.max(0, Math.round((p.input + p.base + p.output) * this.ctx.sampleRate));
+      this.recorder.port.postMessage({ type: 'start', at });
+    } else {
+      this.recorder.port.postMessage({ type: 'start' });
+    }
     this.emit();
   }
 
@@ -345,13 +442,19 @@ class Engine {
     });
     this.recDone = null;
     this.recording = false;
+    if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.emit();
-    const total = this.recChunks.reduce((n, c) => n + c.length, 0);
-    if (total < this.ctx.sampleRate * 0.3) return null;
+    const all = this.recChunks.reduce((n, c) => n + c.length, 0);
+    const trim = Math.min(this.recTrim, all);
+    const total = all - trim;
+    if (total < this.ctx.sampleRate * 0.3) { this.recChunks = []; return null; }
     const buf = this.ctx.createBuffer(1, total, this.ctx.sampleRate);
     const ch = buf.getChannelData(0);
-    let o = 0;
-    for (const c of this.recChunks) { ch.set(c, o); o += c.length; }
+    let o = -trim;
+    for (const c of this.recChunks) {
+      if (o + c.length > 0) ch.set(o >= 0 ? c : c.subarray(-o), Math.max(0, o));
+      o += c.length;
+    }
     this.recChunks = [];
     return buf;
   }
@@ -410,7 +513,7 @@ class Engine {
   // ---------------------------------------------------------------- mensagens
   private onTuner(m: { type: string; [k: string]: unknown }) {
     if (!m) return;
-    if (m.type === 'ready') { this.latency = (m.latency as number) / (m.sampleRate as number); return; }
+    if (m.type === 'ready') { this.latency = (m.latency as number) / (m.sampleRate as number); this.applyMonitor(); return; }
     if (m.type !== 'pitch') return;
     const t = this.mode === 'file' ? Math.max(0, this.position() - this.latency) : (this.ctx ? this.ctx.currentTime : 0);
     const f: PitchFrame = {

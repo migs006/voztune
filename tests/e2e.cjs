@@ -111,6 +111,21 @@ function parseWav(buf) {
   await page.getByRole('button', { name: 'De onde vêm esses valores?' }).click();
   check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());
   await page.keyboard.press('Escape');
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Talkbox/ }).click();
+  s = await st();
+  check('preset Talkbox liga o talkbox com acorde', s.data.projects[0].settings.talk === 100 && s.data.projects[0].settings.talkHarm === 2);
+  check('harmonia do talkbox marcada', await page.getByRole('group', { name: 'Harmonia do talkbox' }).getByRole('button', { name: 'Acorde' }).getAttribute('aria-pressed') === 'true');
+  await page.locator('#k-talk').focus();
+  await page.keyboard.press('Home');
+  s = await st();
+  check('knob Talkbox desliga', s.data.projects[0].settings.talk === 0);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Runaway/ }).click();
+  s = await st();
+  check('preset Runaway: distorção pesada + talkbox', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.drive === 85 && s.data.projects[0].settings.talk === 50);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
 
   console.log('\n== tom e escala');
   await page.locator('.pk', { hasText: /^C$/ }).first().click();
@@ -319,6 +334,86 @@ function parseWav(buf) {
   await waitAnalysis();
   s = await st();
   check('dados continuam depois de recarregar', s.data.projects.length === 2 && s.data.audio.length === 2 && s.data.history.length === 2);
+
+  console.log('\n== beat');
+  const beatWav = path.join(require('os').tmpdir(), 'voztune-beat-120.wav');
+  {
+    // 8 s de beat a 120 BPM: bumbo nos tempos 1 e 3, caixa no 2 e 4, chimbal em colcheias
+    const bsr = 44100, n = bsr * 8, L = new Float32Array(n);
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 * 2 - 1; };
+    for (let k = 0; k < 32; k++) {
+      const i0 = Math.round(k * 0.25 * bsr);
+      for (let j = 0; j < bsr * 0.2 && i0 + j < n; j++) {
+        const t = j / bsr;
+        if (k % 4 === 0) L[i0 + j] += 0.7 * Math.sin(2 * Math.PI * (50 + 90 * Math.exp(-t * 30)) * t) * Math.exp(-t * 9);
+        if (k % 4 === 2) L[i0 + j] += 0.35 * rnd() * Math.exp(-t * 22);
+        L[i0 + j] += 0.08 * rnd() * Math.exp(-t * 90);
+      }
+    }
+    const b = Buffer.alloc(44 + n * 4);
+    b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8);
+    b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(bsr, 24);
+    b.writeUInt32LE(bsr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40);
+    for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, L[i])) * 32767 | 0; b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); }
+    fs.writeFileSync(beatWav, b);
+  }
+  await page.getByRole('button', { name: 'Adicionar beat' }).click();
+  const beatDlg = page.getByRole('dialog', { name: 'Beat' });
+  await beatDlg.locator('input[type=file]').setInputFiles(beatWav);
+  await page.waitForFunction(() => window.__voztune.getState().data.projects.some((p) => p.beatId), null, { timeout: 15000 });
+  s = await st();
+  const bp = s.data.projects.find((p) => p.beatId);
+  const beatItem = s.data.audio.find((a) => a.id === bp.beatId);
+  check('beat importado no projeto', !!beatItem && beatItem.kind === 'beat' && Math.abs(beatItem.duration - 8) < 0.05);
+  check('andamento do beat detectado e usado no eco', beatItem && Math.abs(beatItem.bpm - 120) <= 1 && bp.settings.bpm === beatItem.bpm, beatItem && beatItem.bpm + ' BPM');
+  await shot('14a-beat');
+  await beatDlg.getByRole('button', { name: 'Pronto' }).click();
+  await page.waitForTimeout(300);
+  check('beat carregado no motor', await page.evaluate(() => { const b = window.__voztune.engine.beat; return !!b && Math.abs(b.duration - 8) < 0.05; }));
+  check('nome do beat no cabeçalho', (await page.locator('.ed-meta').innerText()).includes('voztune-beat-120'));
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  check('exportação oferece "Com o beat"', await page.getByRole('switch', { name: /Com o beat/ }).getAttribute('aria-checked') === 'true');
+  await page.getByRole('button', { name: 'WAV · 16 bits' }).click();
+  [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar WAV' }).click()]);
+  {
+    const { x: bx, sr: bsr } = parseWav(fs.readFileSync(await dl.path()));
+    let e = 0, pk = 0;
+    const a0 = Math.round(5 * bsr), a1 = Math.round(7 * bsr);
+    for (let i = a0; i < a1; i++) e += bx[i] * bx[i];
+    for (const v of bx) pk = Math.max(pk, Math.abs(v));
+    const db = 10 * Math.log10(e / (a1 - a0) + 1e-12);
+    check('música exportada tem o beat inteiro (depois da voz acabar)', bx.length / bsr >= 7.99 && db > -40 && pk <= 0.98, `${(bx.length / bsr).toFixed(2)} s, beat ${db.toFixed(0)} dB, pico ${pk.toFixed(2)}`);
+  }
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await page.getByRole('switch', { name: /Com o beat/ }).click();
+  [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar WAV' }).click()]);
+  {
+    const { x: vx, sr: vsr } = parseWav(fs.readFileSync(await dl.path()));
+    check('sem o beat sai só o vocal', vx.length / vsr < 5, (vx.length / vsr).toFixed(2) + ' s');
+  }
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  await page.getByRole('group', { name: 'Fonte do áudio' }).getByRole('button', { name: /Microfone/ }).click();
+  await page.getByRole('button', { name: 'Ligar microfone' }).click();
+  await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: 'Tocar beat' }).click();
+  check('beat toca para ensaiar', await page.evaluate(() => window.__voztune.engine.beatPlaying));
+  await page.getByRole('button', { name: 'Parar beat' }).click();
+  await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+  await page.waitForTimeout(300);
+  check('gravar com beat: o beat começa junto', await page.evaluate(() => window.__voztune.engine.beatPlaying && window.__voztune.engine.recording));
+  await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: 'Parar gravação' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Usar gravação nova' }).click();
+  await page.waitForTimeout(800);
+  s = await st();
+  {
+    const p2 = s.data.projects.find((p) => p.beatId);
+    const t2 = s.data.audio.find((a) => a.id === p2.audioId);
+    check('tomada gravada em cima do beat vira o áudio do projeto', !!t2 && t2.kind === 'take' && t2.duration > 1.8 && t2.duration < 3 && !(await page.evaluate(() => window.__voztune.engine.beatPlaying)),
+      t2 ? t2.duration.toFixed(2) + ' s' : 'sem áudio');
+  }
 
   console.log('\n== telas menores');
   for (const [w, h, name] of [[1024, 768, 'tablet'], [390, 844, 'celular']]) {

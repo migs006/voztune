@@ -91,14 +91,16 @@ export interface RenderOptions {
   autotune: boolean;
   fx: boolean;
   tail: number;           // s extras para a cauda do eco/reverb
+  beat?: { buffer: AudioBuffer; db: number } | null; // instrumental junto (mixagem pronta)
   onProgress?: (f: number) => void;
 }
 
 export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
   const sr = buffer.sampleRate;
   const lat = tunerLatency(sr, fminOf(s));
-  const body = buffer.length;
   const tail = Math.round(o.tail * sr);
+  // com beat, o arquivo vai até o fim do beat (ou da voz, se ela for mais longa)
+  const body = o.beat ? Math.max(buffer.length, Math.round(o.beat.buffer.duration * sr) - tail) : buffer.length;
   const frames = body + tail + lat;
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
@@ -112,6 +114,16 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   tuner.connect(chain.input);
   chain.out.connect(ctx.destination);
   src.start(0);
+  if (o.beat) {
+    // o beat entra atrasado igual à voz (o atraso do autotune é cortado no fim)
+    const b = ctx.createBufferSource();
+    b.buffer = o.beat.buffer;
+    const g = ctx.createGain();
+    g.gain.value = Math.pow(10, o.beat.db / 20);
+    b.connect(g);
+    g.connect(ctx.destination);
+    b.start(lat / sr);
+  }
 
   if (o.onProgress) {
     const dur = frames / sr;
@@ -126,5 +138,12 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   // remove o atraso fixo do autotune do começo
   const L = out.getChannelData(0).slice(lat, lat + body + tail);
   const R = out.getChannelData(1).slice(lat, lat + body + tail);
+  if (o.beat) {
+    // voz + beat pode passar de 0 dBFS: abaixa tudo junto até caber (pico em −0,3 dB)
+    let pk = 0;
+    for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > pk) pk = a; if (b > pk) pk = b; }
+    const lim = Math.pow(10, -0.3 / 20);
+    if (pk > lim) { const g = lim / pk; for (let i = 0; i < L.length; i++) { L[i] *= g; R[i] *= g; } }
+  }
   return { L, R, sampleRate: sr };
 }

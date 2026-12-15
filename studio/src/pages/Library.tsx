@@ -10,7 +10,7 @@ import { downloadBlob, fmtAgo, fmtBytes, fmtClock, safeFileName } from '../lib/u
 import { actions, useStore } from '../store/store';
 import { HistoryList, PreviewButton } from './shared';
 
-const KIND: Record<AudioKind, string> = { import: 'Importado', take: 'Gravação', demo: 'Exemplo' };
+const KIND: Record<AudioKind, string> = { import: 'Importado', take: 'Gravação', demo: 'Exemplo', beat: 'Beat' };
 type Filter = 'all' | AudioKind;
 
 export function Library() {
@@ -42,9 +42,9 @@ export function Library() {
   };
 
   const remove = async (a: AudioItem) => {
-    const used = projects.filter((p) => p.audioId === a.id).length;
+    const used = projects.filter((p) => p.audioId === a.id || p.beatId === a.id).length;
     const msg = used
-      ? `"${a.name}" é usado em ${used} ${used === 1 ? 'projeto' : 'projetos'}. ${used === 1 ? 'Ele vai' : 'Eles vão'} ficar sem áudio.`
+      ? `"${a.name}" é usado em ${used} ${used === 1 ? 'projeto' : 'projetos'}. ${used === 1 ? 'Ele vai' : 'Eles vão'} ficar sem ${a.kind === 'beat' ? 'o beat' : 'áudio'}.`
       : `"${a.name}" será apagado deste navegador.`;
     if (await confirmDialog('Excluir áudio?', msg, 'Excluir', true)) {
       await actions.deleteAudio(a.id);
@@ -86,7 +86,7 @@ export function Library() {
         <section className="section">
           <div className="toolbar">
             <Seg<Filter> label="Filtrar por tipo" value={filter} onChange={setFilter} options={[
-              { value: 'all', label: 'Todos' }, { value: 'import', label: 'Importados' }, { value: 'take', label: 'Gravações' }, { value: 'demo', label: 'Exemplo' },
+              { value: 'all', label: 'Todos' }, { value: 'import', label: 'Importados' }, { value: 'take', label: 'Gravações' }, { value: 'beat', label: 'Beats' }, { value: 'demo', label: 'Exemplo' },
             ]} />
             <span className="dim mono" style={{ marginLeft: 'auto', fontSize: 12 }}>{fmtBytes(total)}</span>
           </div>
@@ -96,7 +96,7 @@ export function Library() {
                 <thead><tr><th>Áudio</th><th className="hide-sm">Tipo</th><th className="num">Duração</th><th className="num hide-sm">Tamanho</th><th className="num hide-md">Adicionado</th><th className="act"><span className="sr-only">Ações</span></th></tr></thead>
                 <tbody>
                   {list.map((a) => {
-                    const used = projects.filter((p) => p.audioId === a.id).length;
+                    const used = projects.filter((p) => p.audioId === a.id || p.beatId === a.id).length;
                     return (
                       <tr key={a.id}>
                         <td>

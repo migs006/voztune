@@ -122,7 +122,7 @@ export const actions = {
     await blobs.del(id).catch(() => undefined);
     setData((d) => ({
       audio: d.audio.filter((a) => a.id !== id),
-      projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null } : p)),
+      projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null } : p.beatId === id ? { ...p, beatId: null } : p)),
     }));
   },
 

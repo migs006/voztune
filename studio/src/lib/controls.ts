@@ -45,6 +45,10 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     label: 'Oitava abaixo', short: 'Oitava −1', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligada' : v + '%'),
     help: 'Acrescenta uma segunda voz sua cantando uma oitava abaixo. Deixa o vocal grave e encorpado, como no 808s & Heartbreak.',
   },
+  talk: {
+    label: 'Talkbox', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : v + '%'),
+    help: 'Troca a sua voz por um sintetizador que "fala" com a sua boca, como o talkbox da intro de 24K Magic. O sintetizador toca a nota já afinada; as consoantes continuam sendo a sua voz. Funciona melhor com Retune rápido e o tom certo.',
+  },
   hp: {
     label: 'Corta graves', min: 20, max: 400, step: 1, fmt: (v) => v + ' Hz',
     help: 'Remove o grave abafado e ruídos baixos (sopro, vibração da mesa). Entre 80 e 120 Hz costuma ficar bom.',
@@ -121,6 +125,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
 };
 
 export const INFO = {
+  talkHarm: 'Talkbox: um sintetizador toca a nota que você canta (já afinada) e a sua boca dá forma a ele, como no talkbox de 24K Magic. Em Harmonia, "+ Terça" e "Acorde" acrescentam vozes dentro da escala escolhida.',
   key: 'Tom da música. As notas da escala ficam destacadas no gráfico: a voz só é puxada para elas. Use "Detectar" para descobrir o tom pelo próprio áudio.',
   voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
   scale: 'Escala: quais notas são permitidas. Na dúvida, Cromática corrige para qualquer semitom; Maior e Menor soam mais musicais quando o tom está certo.',
@@ -132,4 +137,4 @@ export const INFO = {
   idle: 'Passe o mouse sobre um controle para ver o que ele faz.',
 };
 
-export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave'];
+export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave', 'talk'];

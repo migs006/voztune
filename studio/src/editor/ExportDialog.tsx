@@ -9,11 +9,12 @@ import { actions, presetName, useStore } from '../store/store';
 
 type Stage = { kind: 'idle' } | { kind: 'work'; label: string; p: number } | { kind: 'done'; blob: Blob; name: string } | { kind: 'error'; msg: string };
 
-export function ExportDialog({ project, buffer, onClose }: { project: Project; buffer: AudioBuffer; onClose: () => void }) {
+export function ExportDialog({ project, buffer, beat, onClose }: { project: Project; buffer: AudioBuffer; beat: AudioBuffer | null; onClose: () => void }) {
   const prefs = useStore((s) => s.prefs);
   const [format, setFormat] = useState(prefs.exportFormat);
   const [fx, setFx] = useState(project.fxOn);
   const [tail, setTail] = useState(prefs.reverbTail);
+  const [withBeat, setWithBeat] = useState(!!beat);
   const preset = presetName(project.preset);
   const [name, setName] = useState(`${project.name} (${preset})`);
   const [stage, setStage] = useState<Stage>({ kind: 'idle' });
@@ -26,6 +27,7 @@ export function ExportDialog({ project, buffer, onClose }: { project: Project; b
       setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: 0 });
       const mix = await renderMix(buffer, project.settings, {
         autotune: project.autotuneOn, fx, tail: tailS,
+        beat: withBeat && beat ? { buffer: beat, db: project.beatVol ?? -6 } : null,
         onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
       });
       let blob: Blob;
@@ -51,7 +53,7 @@ export function ExportDialog({ project, buffer, onClose }: { project: Project; b
 
   const pct = stage.kind === 'work' ? Math.round(stage.p * 100) : 0;
   return (
-    <Modal title="Exportar vocal" onClose={() => { if (!working) onClose(); }}
+    <Modal title={withBeat && beat ? 'Exportar música' : 'Exportar vocal'} onClose={() => { if (!working) onClose(); }}
       footer={stage.kind === 'done' ? (
         <>
           <button type="button" className="btn btn-ghost" onClick={() => downloadBlob(stage.blob, stage.name)}><Icon name="download" size={16} /> Baixar de novo</button>
@@ -88,10 +90,11 @@ export function ExportDialog({ project, buffer, onClose }: { project: Project; b
             <div className="ex-opts">
               <Switch checked={fx} onChange={(v) => !working && setFx(v)} label="Com efeitos (timbre, dobra, eco, reverb)" />
               <Switch checked={tail && fx} onChange={(v) => !working && setTail(v)} label="Deixar o eco e o reverb terminarem" />
+              {beat && <Switch checked={withBeat} onChange={(v) => !working && setWithBeat(v)} label="Com o beat (música pronta)" />}
             </div>
           </div>
           <dl className="ex-summary">
-            <div><dt>Duração</dt><dd className="mono">{fmtClock(buffer.duration + (fx ? tailS : 0), 1)}</dd></div>
+            <div><dt>Duração</dt><dd className="mono">{fmtClock(Math.max(buffer.duration + (fx ? tailS : 0), withBeat && beat ? beat.duration : 0), 1)}</dd></div>
             <div><dt>Qualidade</dt><dd>{(buffer.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz, estéreo</dd></div>
             <div><dt>Auto-Tune</dt><dd>{project.autotuneOn ? preset : 'Desligado'}</dd></div>
           </dl>

@@ -13,6 +13,7 @@ import type { TuneSettings } from '../lib/types';
 import { cx, fmtClock } from '../lib/util';
 import { actions, defaultTune, presetName, presetToSettings, useStore } from '../store/store';
 import { Arrange } from './Arrange';
+import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
 import { MicBar } from './MicBar';
 import { FxRack, TuneRack, type RackProps } from './Rack';
@@ -35,6 +36,7 @@ function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[ke
 export function Editor({ id }: { id: string }) {
   const project = useStore((s) => s.data.projects.find((p) => p.id === id));
   const audioItem = useStore((s) => (project?.audioId ? s.data.audio.find((a) => a.id === project.audioId) : undefined));
+  const beatItem = useStore((s) => (project?.beatId ? s.data.audio.find((a) => a.id === project.beatId) : undefined));
   const userPresets = useStore((s) => s.data.userPresets);
   const prefs = useStore((s) => s.prefs);
   useEngine();
@@ -49,6 +51,8 @@ export function Editor({ id }: { id: string }) {
   const [tab, setTab] = useState<'tune' | 'fx'>('tune');
   const [info, setInfoState] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [beatOpen, setBeatOpen] = useState(false);
+  const [beatBuf, setBeatBuf] = useState<AudioBuffer | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const replaceInput = useRef<HTMLInputElement>(null);
@@ -135,6 +139,7 @@ export function Editor({ id }: { id: string }) {
       engine.stopMic();
       engine.stopCall();
       engine.setBuffer(null);
+      engine.setBeat(null);
       if (engine.comparing) engine.setCompare(false);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -149,6 +154,18 @@ export function Editor({ id }: { id: string }) {
       .catch((e) => { if (!alive) return; setLoadState('error'); toast((e as Error).message, 'error', 7000); });
     return () => { alive = false; };
   }, [audioId]);
+
+  // beat do projeto
+  const beatId = beatItem ? beatItem.id : null;
+  useEffect(() => {
+    let alive = true;
+    if (!beatId) { setBeatBuf(null); engine.setBeat(null); return; }
+    loadBuffer(beatId)
+      .then((b) => { if (!alive) return; setBeatBuf(b); engine.setBeat(b); })
+      .catch((e) => { if (!alive) return; setBeatBuf(null); engine.setBeat(null); toast((e as Error).message, 'error', 7000); });
+    return () => { alive = false; };
+  }, [beatId]);
+  useEffect(() => { engine.setBeatVolume(project?.beatVol ?? -6); }, [project?.beatVol]);
 
   // parâmetros -> motor
   useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
@@ -321,6 +338,7 @@ export function Editor({ id }: { id: string }) {
           )}
           <span className="ed-meta">
             {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
+            {beatItem && <> · beat: {beatItem.name}</>}
             <span className="saved"><span className="dot" /> Salvo</span>
           </span>
         </div>
@@ -329,6 +347,12 @@ export function Editor({ id }: { id: string }) {
           { value: 'file', label: <><Icon name="wave" size={15} /> <span className="seg-text">Arquivo</span></>, title: 'Editar o áudio do projeto' },
           { value: 'mic', label: <><Icon name="mic" size={15} /> <span className="seg-text">Microfone</span></>, title: 'Cantar ao vivo e gravar' },
         ]} />
+
+        <button type="button" className={cx('btn btn-sm beat-btn', beatItem && 'btn-on')} onClick={() => setBeatOpen(true)}
+          title={beatItem ? `Beat: ${beatItem.name}` : 'Importar um beat para cantar por cima'}
+          onMouseEnter={() => setInfo('Beat: importe o instrumental para cantar por cima. Ele toca junto com a voz, começa junto com a gravação e pode entrar na exportação.')} onMouseLeave={() => setInfo(null)}>
+          <Icon name="music" size={15} /> <span className="hide-xs">{beatItem ? 'Beat' : 'Adicionar beat'}</span>
+        </button>
 
         <div className="ed-actions">
           <button type="button" className="icon-btn" disabled={!undo.current.past.length} onClick={doUndo} aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><Icon name="undo" size={18} /></button>
@@ -373,7 +397,7 @@ export function Editor({ id }: { id: string }) {
         </div>
         {mode === 'file'
           ? <Transport view={view} plotW={plotW} onInfo={setInfo} />
-          : <MicBar onTake={onTake} onInfo={setInfo} />}
+          : <MicBar onTake={onTake} onInfo={setInfo} hasBeat={!!beatBuf} />}
       </div>
 
       <aside className="rack" aria-label="Controles">
@@ -396,7 +420,8 @@ export function Editor({ id }: { id: string }) {
         )}
       </aside>
 
-      {exporting && buffer && <ExportDialog project={project} buffer={buffer} onClose={() => setExporting(false)} />}
+      {exporting && buffer && <ExportDialog project={project} buffer={buffer} beat={beatBuf} onClose={() => setExporting(false)} />}
+      {beatOpen && <BeatDialog project={project} bpm={s.bpm} setBpm={(bpm) => set({ bpm }, true)} onClose={() => setBeatOpen(false)} />}
     </div>
   );
 }

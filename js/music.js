@@ -70,6 +70,58 @@ function detectKey(hist) {
   return best;
 }
 
+/**
+ * Andamento (BPM) de um beat: força dos ataques a cada 10 ms (subidas de energia no
+ * grave e no total) e autocorrelação dela entre 60 e 200 BPM. Uma preferência suave
+ * por ~120 BPM resolve o "70 ou 140?" como os detectores comuns fazem.
+ * Devolve { bpm, confidence } (confidence 0..1) ou null se não houver ritmo claro.
+ */
+function detectTempo(x, sr) {
+  const hop = Math.max(1, Math.round(sr * 0.01));
+  const nF = Math.floor(x.length / hop);
+  if (nF < 400) return null; // menos de 4 s
+  const aLow = Math.exp(-2 * Math.PI * 150 / sr);
+  let low = 0;
+  const eAll = new Float64Array(nF), eLow = new Float64Array(nF);
+  for (let f = 0; f < nF; f++) {
+    let sa = 0, sl = 0;
+    for (let i = f * hop, e = i + hop; i < e; i++) {
+      const v = x[i];
+      low = (1 - aLow) * v + aLow * low;
+      sa += v * v; sl += low * low;
+    }
+    eAll[f] = Math.log10(1e-10 + sa / hop);
+    eLow[f] = Math.log10(1e-10 + sl / hop);
+  }
+  const on = new Float64Array(nF);
+  let mean = 0;
+  for (let f = 1; f < nF; f++) {
+    on[f] = Math.max(0, eAll[f] - eAll[f - 1]) + Math.max(0, eLow[f] - eLow[f - 1]);
+    mean += on[f];
+  }
+  mean /= nF;
+  for (let f = 0; f < nF; f++) on[f] -= mean;
+  let r0 = 0;
+  for (let f = 0; f < nF; f++) r0 += on[f] * on[f];
+  if (r0 <= 1e-12) return null;
+  const ac = (lag) => { let s = 0; for (let f = lag; f < nF; f++) s += on[f] * on[f - lag]; return s / r0; };
+  const minLag = Math.floor(60 / 200 / 0.01), maxLag = Math.ceil(60 / 60 / 0.01);
+  const acv = new Float64Array(2 * maxLag + 2);
+  for (let l = 1; l < acv.length && l < nF; l++) acv[l] = ac(l);
+  let best = -1, bestS = -Infinity;
+  for (let l = minLag; l <= maxLag; l++) {
+    const bpm = 6000 / l;
+    const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.9, 2));
+    const s = (acv[l] + 0.5 * (acv[2 * l] || 0)) * prior;
+    if (s > bestS) { bestS = s; best = l; }
+  }
+  if (best < 0 || acv[best] <= 0.05) return null;
+  const a = acv[best - 1], b = acv[best], c = acv[best + 1];
+  const den = a - 2 * b + c;
+  const lag = best + (den < 0 ? 0.5 * (a - c) / den : 0);
+  return { bpm: Math.round(6000 / lag), confidence: Math.min(1, b) };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { NOTE_NAMES, NOTE_NAMES_PT, SCALES, scaleNotes, midiToNoteName, detectKey };
+  module.exports = { NOTE_NAMES, NOTE_NAMES_PT, SCALES, scaleNotes, midiToNoteName, detectKey, detectTempo };
 }
