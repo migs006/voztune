@@ -1,0 +1,569 @@
+/*
+ * Código DSP que roda dentro do AudioWorklet (thread de áudio).
+ *
+ * Tudo fica dentro de uma única função para que o app.js consiga transformar
+ * o código em texto (fn.toString()) e carregá-lo como Blob. Assim o app funciona
+ * até abrindo o index.html direto do disco (file://), sem servidor.
+ *
+ * Processadores registrados:
+ *   - 'autotune-processor': detecção de pitch (YIN) + correção/pitch shift (PSOLA)
+ *   - 'recorder-processor': captura a saída final para exportar WAV
+ */
+function autotuneWorkletSource() {
+  'use strict';
+
+  const YIN_THRESHOLD = 0.3;   // limiar do YIN (0.3: aceita voz rouca/soprosa de verdade)
+  const NOTE_HYSTERESIS = 0.1; // semitons: evita a nota-alvo ficar pulando na fronteira
+  const GATE_DB = -55;         // abaixo disso consideramos silêncio
+  const HANG_BLOCKS = 5;       // blocos que seguramos o "vozeado" após perder o pitch
+  const ONSET_GAP = 0.04;      // s de silêncio/consoante para considerar uma nova frase
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function makeBiquad(type, fs, fc, Q) {
+    const w0 = 2 * Math.PI * fc / fs;
+    const cs = Math.cos(w0);
+    const alpha = Math.sin(w0) / (2 * Q);
+    let b0, b1, b2;
+    if (type === 'lowpass') { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; }
+    else { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; }
+    const a0 = 1 + alpha;
+    return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: (-2 * cs) / a0, a2: (1 - alpha) / a0, z1: 0, z2: 0 };
+  }
+
+  function runBiquad(f, x) {
+    const y = f.b0 * x + f.z1;
+    f.z1 = f.b1 * x - f.a1 * y + f.z2;
+    f.z2 = f.b2 * x - f.a2 * y;
+    return y;
+  }
+
+  function median(arr) {
+    const n = arr.length;
+    if (n === 0) return 0;
+    if (n < 3) return arr[n - 1];
+    const a = arr[n - 3], b = arr[n - 2], c = arr[n - 1];
+    return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+  }
+
+  class AutotuneProcessor extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      const sr = sampleRate;
+      this.sr = sr;
+
+      // Faixa de voz detectável
+      this.fmin = 70;
+      this.fmax = 1100;
+      this.Tmax = Math.ceil(sr / this.fmin);   // maior período (amostras)
+      this.Tmin = Math.floor(sr / this.fmax);  // menor período
+
+      // Formant: ±5 semitons
+      this.phiMin = Math.pow(2, -5 / 12);
+
+      // Um grão só é sintetizado quando todo o trecho de entrada que ele usa já
+      // chegou (lead) e a saída tem atraso fixo grande o bastante para que nenhum
+      // grão escreva numa amostra que já foi enviada ao alto-falante.
+      this.lead = 1.5 * this.Tmax + 4;
+      this.latency = Math.ceil(this.lead + this.Tmax / this.phiMin) + 2;
+
+      // Período usado em trechos sem pitch (consoantes, respiração): 6 ms
+      this.Tuv = Math.max(32, Math.round(sr * 0.006));
+
+      let size = 1;
+      while (size < 8 * (this.latency + 2 * this.Tmax)) size <<= 1;
+      this.SIZE = size;
+      this.MASK = size - 1;
+      this.inBuf = new Float32Array(size);
+      this.outBuf = new Float32Array(size);
+      this.outBuf2 = new Float32Array(size); // camada uma oitava abaixo
+      this.n = 0; // total de amostras recebidas
+
+      // Envelope (nível de entrada) ~20 ms
+      this.env = 0;
+      this.envA = 1 - Math.exp(-1 / (0.02 * sr));
+
+      // Cadeia de análise: passa-altas 60 Hz + passa-baixas Butterworth de 4ª ordem
+      // e decimação para ~11-12 kHz (deixa o YIN barato).
+      this.D = Math.max(1, Math.round(sr / 11025));
+      this.fsd = sr / this.D;
+      const fc = Math.min(1800, 0.4 * this.fsd);
+      this.hpf = makeBiquad('highpass', sr, 60, Math.SQRT1_2);
+      this.lpf1 = makeBiquad('lowpass', sr, fc, 0.5412);
+      this.lpf2 = makeBiquad('lowpass', sr, fc, 1.3066);
+      this.decPhase = 0;
+
+      this.tauMax = Math.ceil(this.fsd / this.fmin) + 1;
+      this.tauMin = Math.max(2, Math.floor(this.fsd / this.fmax));
+      this.W = Math.round(this.fsd * 0.016); // janela do YIN (16 ms): acompanha voz que muda rápido
+      let ds = 1;
+      while (ds < 4 * (this.W + this.tauMax + 2)) ds <<= 1;
+      this.dBuf = new Float32Array(ds);
+      this.dMask = ds - 1;
+      this.nd = 0;
+      this.frame = new Float64Array(this.W + this.tauMax + 4);
+      this.diff = new Float64Array(this.tauMax + 2);
+      this.cmnd = new Float64Array(this.tauMax + 2);
+      const kHiMax = (this.tauMax + 1) * this.D + this.D + 1;
+      this.frameF = new Float64Array(this.W * this.D + kHiMax + 8);
+      this.diffF = new Float64Array(2 * this.D + 8);
+      // atraso de grupo do passa-baixas de análise (Butterworth 4ª ordem)
+      this.gdFull = Math.round(2.6131 / (2 * Math.PI * fc) * sr);
+      // O instante analisado em cada bloco fica 1 bloco À FRENTE dos grãos que serão
+      // sintetizados; com a mediana de 3, a estimativa usada fica centrada nos grãos.
+      // Limitado para que a janela inteira já tenha chegado.
+      const needDec = ((this.W - (this.W >> 1)) + (this.tauMax - (this.tauMax >> 1)) + 2) * this.D + this.gdFull + this.D;
+      const needFull = (this.W * this.D - ((this.W * this.D) >> 1)) + (kHiMax - (kHiMax >> 1)) + 3;
+      this.analysisAhead = Math.max(needDec, needFull);
+
+      // Estado do pitch
+      this.voiced = false;
+      this.hang = 0;
+      this.unvoicedTime = 1;
+      this.hist = [];
+      this.midiIn = 0;
+      this.midiOut = 0;
+      this.T0 = this.Tuv;
+      this.target = -1;
+      this.hold = 0;
+      this.cS = 0;      // correção suavizada (semitons)
+      this.shift = 0;   // deslocamento total aplicado (semitons)
+      this.conf = 1;
+
+      // Estado da síntese (PSOLA)
+      this.om = 0;          // próxima marca de saída
+      this.om2 = 0;         // marcas da camada de oitava
+      this.im2Prev = 0;
+      this.im2Next = this.Tuv;
+      this.imPrev = 0;      // marcas de análise na entrada
+      this.imNext = this.Tuv;
+
+      this.mix = 1;
+      this.reportCounter = 0;
+
+      // Compensação de nível: mantém o sinal processado com a mesma potência
+      // média do sinal seco (formant/oitava mudam um pouco o volume do PSOLA).
+      this.pDry = 0;
+      this.pWet = 0;
+      this.agc = 1;
+
+      // Parâmetros
+      this.p = {
+        retune: 40,       // ms
+        humanize: 0,      // 0..1
+        mix: 1,           // 0..1
+        transpose: 0,     // semitons
+        formant: 0,       // semitons
+        bypass: false,
+        octave: 0,        // 0..1 nível da camada uma oitava abaixo
+      };
+      this.allowed = new Array(12).fill(true);
+
+      this.port.onmessage = (e) => this.onMessage(e.data);
+      this.port.postMessage({ type: 'ready', latency: this.latency, sampleRate: sr });
+    }
+
+    onMessage(d) {
+      if (!d || d.type !== 'params') return;
+      const p = this.p;
+      const num = (v) => typeof v === 'number' && isFinite(v);
+      if (num(d.retune)) p.retune = clamp(d.retune, 0, 1000);
+      if (num(d.humanize)) p.humanize = clamp(d.humanize, 0, 100) / 100;
+      if (num(d.mix)) p.mix = clamp(d.mix, 0, 100) / 100;
+      if (num(d.transpose)) p.transpose = clamp(d.transpose, -12, 12);
+      if (num(d.formant)) p.formant = clamp(d.formant, -5, 5);
+      if (num(d.octave)) p.octave = clamp(d.octave, 0, 100) / 100;
+      if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
+      if (Array.isArray(d.allowed) && d.allowed.length === 12) {
+        this.allowed = d.allowed.map(Boolean);
+        this.target = -1;
+      }
+    }
+
+    // ---------------------------------------------------------------- análise
+    // O pitch é medido CENTRADO num instante (centerFull, em amostras de taxa
+    // cheia). Usamos uma diferença simétrica: d(tau) = soma (x[c+j-tau/2] - x[c+j+tau/2])^2,
+    // assim a estimativa vale exatamente para o instante c, qualquer que seja tau.
+    // Isso importa para voz falada/rap, cujo pitch muda dezenas de semitons por segundo.
+    detect(centerFull) {
+      const D = this.D, W = this.W, tmax = this.tauMax;
+      // a amostra decimada k foi gravada no instante k*D+(D-1) e, por causa do filtro,
+      // representa a entrada de gdFull amostras antes
+      const cd = Math.round((centerFull + this.gdFull - (D - 1)) / D);
+      const halfW = W >> 1;
+      const lo = cd - halfW - (tmax >> 1) - 1;
+      const hi = cd + (W - halfW) + (tmax - (tmax >> 1)) + 1;
+      if (lo < 0 || hi > this.nd || lo <= this.nd - this.dBuf.length) return 0;
+      const fr = this.frame, db = this.dBuf, dm = this.dMask;
+      const len = hi - lo;
+      for (let i = 0; i < len; i++) fr[i] = db[(lo + i) & dm];
+      const c0 = cd - lo;
+      let e = 0;
+      for (let j = -halfW; j < W - halfW; j++) e += fr[c0 + j] * fr[c0 + j];
+      if (e < 1e-10) return 0;
+
+      const diff = this.diff, cm = this.cmnd;
+      let run = 0;
+      cm[0] = 1;
+      diff[0] = 0;
+      for (let tau = 1; tau <= tmax; tau++) {
+        const a0 = c0 - (tau >> 1) - halfW;
+        const b0 = a0 + tau;
+        let acc = 0;
+        for (let j = 0; j < W; j++) {
+          const d = fr[a0 + j] - fr[b0 + j];
+          acc += d * d;
+        }
+        diff[tau] = acc;
+        run += acc;
+        cm[tau] = run > 0 ? acc * tau / run : 1;
+      }
+
+      let tau = -1;
+      for (let t = this.tauMin; t < tmax; t++) {
+        if (cm[t] < YIN_THRESHOLD) {
+          while (t + 1 < tmax && cm[t + 1] < cm[t]) t++;
+          tau = t;
+          break;
+        }
+      }
+      if (tau < 0) return 0;
+      this.conf = cm[tau];
+
+      let tauD = tau;
+      const a = diff[tau - 1], b = diff[tau], c = diff[tau + 1];
+      const den = a - 2 * b + c;
+      if (den > 0) {
+        const off = 0.5 * (a - c) / den;
+        if (Math.abs(off) < 1) tauD = tau + off;
+      }
+
+      const period = this.refine(centerFull, tauD);
+      const f0 = this.sr / period;
+      if (!(f0 >= this.fmin * 0.95 && f0 <= this.fmax * 1.05)) return 0;
+      return f0;
+    }
+
+    // Refina o período na taxa cheia (precisão de poucos cents), centrado no mesmo instante.
+    refine(center, tauD) {
+      const D = this.D;
+      const tauF = tauD * D;
+      if (D === 1) return tauF;
+      const kLo = Math.max(this.Tmin - 1, Math.floor(tauF) - D);
+      const kHi = Math.ceil(tauF) + D;
+      const Wf = this.W * D;
+      const halfW = Wf >> 1;
+      const lo = center - halfW - (kHi >> 1) - 2;
+      const hi = center + (Wf - halfW) + (kHi - (kHi >> 1)) + 2;
+      const len = hi - lo;
+      if (lo < 0 || hi > this.n || len > this.frameF.length) return tauF;
+      const ib = this.inBuf, M = this.MASK, fr = this.frameF, dF = this.diffF;
+      for (let i = 0; i < len; i++) fr[i] = ib[(lo + i) & M];
+      const c0 = center - lo;
+      let best = -1, bv = Infinity;
+      for (let k = kLo; k <= kHi; k++) {
+        const a0 = c0 - (k >> 1) - halfW;
+        const b0 = a0 + k;
+        let acc = 0;
+        for (let j = 0; j < Wf; j++) {
+          const d = fr[a0 + j] - fr[b0 + j];
+          acc += d * d;
+        }
+        dF[k - kLo] = acc;
+        if (acc < bv) { bv = acc; best = k; }
+      }
+      if (best <= kLo || best >= kHi) return tauF;
+      const a = dF[best - 1 - kLo], b = dF[best - kLo], c = dF[best + 1 - kLo];
+      const den = a - 2 * b + c;
+      let off = 0;
+      if (den > 0) off = 0.5 * (a - c) / den;
+      if (Math.abs(off) > 1) off = 0;
+      return best + off;
+    }
+
+    nearestNote(m) {
+      const allowed = this.allowed;
+      const r = Math.round(m);
+      let best = -1, bd = Infinity;
+      for (let k = -7; k <= 7; k++) {
+        const c = r + k;
+        if (!allowed[((c % 12) + 12) % 12]) continue;
+        const d = Math.abs(c - m);
+        if (d < bd) { bd = d; best = c; }
+      }
+      if (best < 0) return -1;
+      const t = this.target;
+      if (t >= 0 && t !== best && allowed[((t % 12) + 12) % 12] && Math.abs(t - m) < bd + NOTE_HYSTERESIS) {
+        return t;
+      }
+      return best;
+    }
+
+    analyze(dt) {
+      const levelDb = 10 * Math.log10(this.env + 1e-12);
+      this.levelDb = levelDb;
+      const center = Math.min(this.n - this.lead + 64, this.n - this.analysisAhead);
+      const f0 = levelDb > GATE_DB ? this.detect(center) : 0;
+
+      if (f0 > 0) {
+        const midi = 69 + 12 * Math.log2(f0 / 440);
+        if (!this.voiced && this.unvoicedTime > ONSET_GAP) {
+          // nova frase: a correção começa do zero (como um plugin de autotune)
+          this.hist.length = 0;
+          this.cS = 0;
+          this.target = -1;
+          this.hold = 0;
+        }
+        this.hist.push(midi);
+        if (this.hist.length > 3) this.hist.shift();
+        this.voiced = true;
+        this.hang = HANG_BLOCKS;
+        this.unvoicedTime = 0;
+      } else if (this.voiced && this.hang > 0) {
+        this.hang--;
+      } else {
+        this.voiced = false;
+        this.unvoicedTime += dt;
+      }
+
+      if (!this.voiced) { this.shift = 0; return; }
+
+      const p = this.p;
+      const m = median(this.hist);
+      this.midiIn = m;
+      this.T0 = clamp(this.sr / (440 * Math.pow(2, (m - 69) / 12)), this.Tmin, this.Tmax);
+
+      const tgt = this.nearestNote(m);
+      if (tgt !== this.target) { this.target = tgt; this.hold = 0; }
+      else this.hold += dt;
+
+      const raw = tgt >= 0 ? tgt - m : 0;
+      // Retune speed: tempo (ms) para chegar ~95% do alvo => constante de tempo = ms/3.
+      // Humanize: em notas sustentadas a correção fica mais lenta e deixa passar o vibrato.
+      let tau = p.retune / 3000;
+      tau += p.humanize * 0.3 * Math.min(1, this.hold / 0.25);
+      const a = tau <= 1e-4 ? 1 : 1 - Math.exp(-dt / tau);
+      this.cS += a * (raw - this.cS);
+      this.shift = clamp(this.cS + p.transpose, -14, 14);
+      this.midiOut = m + this.shift;
+    }
+
+    // --------------------------------------------------------------- síntese
+    readInterp(pos) {
+      const i = Math.floor(pos);
+      const f = pos - i;
+      const b = this.inBuf, M = this.MASK;
+      const xm1 = b[(i - 1) & M], x0 = b[i & M], x1 = b[(i + 1) & M], x2 = b[(i + 2) & M];
+      const c1 = 0.5 * (x1 - xm1);
+      const c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2;
+      const c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
+      return ((c3 * f + c2) * f + c1) * f + x0;
+    }
+
+    // Grão com janela de Hann centrado em `om` (saída), lido em torno de `im` (entrada).
+    // phi != 1 reamostra o grão => desloca os formantes sem mudar o pitch.
+    addGrain(im, om, H, phi, gain, ob) {
+      const k0 = Math.ceil(om - H), k1 = Math.floor(om + H);
+      const w = Math.PI / H;
+      const M = this.MASK;
+      for (let k = k0; k <= k1; k++) {
+        const u = k - om;
+        const win = 0.5 + 0.5 * Math.cos(u * w);
+        ob[k & M] += win * gain * this.readInterp(im + u * phi);
+      }
+    }
+
+    synthesize() {
+      const phi = Math.pow(2, clamp(this.p.formant, -5, 5) / 12);
+      while (this.om + this.lead <= this.n) {
+        let im, H, T1, gain;
+        if (this.voiced) {
+          const T0 = this.T0;
+          const ratio = Math.pow(2, this.shift / 12);
+          T1 = T0 / ratio;
+          while (this.imNext <= this.om) { this.imPrev = this.imNext; this.imNext += T0; }
+          im = (this.om - this.imPrev <= this.imNext - this.om) ? this.imPrev : this.imNext;
+          H = T0 / phi;
+          gain = clamp(Math.sqrt(T1 / H), 0.5, 1.6);
+        } else {
+          H = this.Tuv / phi;
+          T1 = H; // janelas de Hann com sobreposição de 50% somam exatamente 1
+          im = this.om;
+          gain = 1;
+          this.imPrev = this.om;
+          this.imNext = this.om + this.Tuv;
+        }
+        this.addGrain(im, this.om, H, phi, gain, this.outBuf);
+        this.om += T1;
+      }
+      this.synthesizeOctave(phi);
+    }
+
+    // Camada extra uma oitava abaixo (o "heartbreak" do 808s: Auto-Tune + oitava + distorção).
+    // Só existe nos trechos com nota; consoantes ficam só na voz principal.
+    synthesizeOctave(phi) {
+      if (this.p.octave <= 0) {
+        // desligada: só acompanha o tempo, para religar sem acumular atraso
+        if (this.om2 + this.lead <= this.n) this.om2 = this.om;
+        return;
+      }
+      while (this.om2 + this.lead <= this.n) {
+        if (this.voiced) {
+          const T0 = this.T0;
+          const T1 = T0 / Math.pow(2, (this.shift - 12) / 12);
+          while (this.im2Next <= this.om2) { this.im2Prev = this.im2Next; this.im2Next += T0; }
+          const im = (this.om2 - this.im2Prev <= this.im2Next - this.om2) ? this.im2Prev : this.im2Next;
+          const H = T0 / phi;
+          this.addGrain(im, this.om2, H, phi, clamp(Math.sqrt(T1 / H), 0.5, 1.6), this.outBuf2);
+          this.om2 += T1;
+        } else {
+          this.im2Prev = this.om2;
+          this.im2Next = this.om2 + this.Tuv;
+          this.om2 += this.Tuv;
+        }
+      }
+    }
+
+    process(inputs, outputs) {
+      const output = outputs[0];
+      if (!output || output.length === 0) return true;
+      const out = output[0];
+      const len = out.length;
+      const input = inputs[0];
+      const inp = input && input.length > 0 ? input[0] : null;
+      const M = this.MASK, ib = this.inBuf, D = this.D, dm = this.dMask;
+
+      let env = this.env;
+      const ea = this.envA;
+      for (let i = 0; i < len; i++) {
+        let x = inp ? inp[i] : 0;
+        if (!(x === x)) x = 0; // NaN
+        const n = this.n;
+        ib[n & M] = x;
+        env += ea * (x * x - env);
+        const tiny = (n & 1) ? 1e-18 : -1e-18; // evita denormais em silêncio total
+        let v = runBiquad(this.hpf, x + tiny);
+        v = runBiquad(this.lpf1, v);
+        v = runBiquad(this.lpf2, v);
+        if (++this.decPhase >= D) {
+          this.decPhase = 0;
+          this.dBuf[this.nd & dm] = v;
+          this.nd++;
+        }
+        this.n = n + 1;
+      }
+      this.env = env;
+
+      this.analyze(len / this.sr);
+      this.synthesize();
+
+      // Saída atrasada de `latency` amostras; o sinal seco usa o mesmo atraso
+      // para que o dry/wet fique em fase.
+      const ob = this.outBuf;
+      const base = this.n - len - this.latency;
+      let sd = 0, sw = 0;
+      for (let i = 0; i < len; i++) {
+        const idx = (base + i) & M;
+        const d = ib[idx], w = ob[idx];
+        sd += d * d;
+        sw += w * w;
+      }
+      sd /= len; sw /= len;
+      const aP = 1 - Math.exp(-(len / this.sr) / 0.3);
+      let agcT = this.agc;
+      if (sd > 1e-7 && sw > 1e-9) {
+        this.pDry += aP * (sd - this.pDry);
+        this.pWet += aP * (sw - this.pWet);
+        if (this.pWet > 1e-12) agcT = clamp(Math.sqrt(this.pDry / this.pWet), 0.5, 2);
+      }
+      const mixT = this.p.bypass ? 0 : this.p.mix;
+      const ob2 = this.outBuf2, oct = this.p.octave;
+      let mix = this.mix, agc = this.agc;
+      const step = (mixT - mix) / len, gStep = (agcT - agc) / len;
+      for (let i = 0; i < len; i++) {
+        const idx = (base + i) & M;
+        mix += step;
+        agc += gStep;
+        const wet = (ob[idx] + oct * ob2[idx]) * agc;
+        ob[idx] = 0;
+        ob2[idx] = 0;
+        const dry = ib[idx];
+        out[i] = dry + mix * (wet - dry);
+      }
+      this.mix = mixT;
+      this.agc = agcT;
+      for (let ch = 1; ch < output.length; ch++) output[ch].set(out);
+
+      if (++this.reportCounter >= 4) {
+        this.reportCounter = 0;
+        this.port.postMessage({
+          type: 'pitch',
+          voiced: this.voiced,
+          midiIn: this.voiced ? this.midiIn : 0,
+          midiOut: this.voiced ? this.midiOut : 0,
+          target: this.voiced ? this.target : -1,
+          conf: this.conf,
+          level: this.levelDb,
+        });
+      }
+      return true;
+    }
+  }
+
+  class RecorderProcessor extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.recording = false;
+      this.CHUNK = 16384;
+      this.resetChunk();
+      this.port.onmessage = (e) => {
+        const d = e.data;
+        if (!d) return;
+        if (d.type === 'start') {
+          this.resetChunk();
+          this.recording = true;
+        } else if (d.type === 'stop') {
+          this.recording = false;
+          this.flush();
+          this.port.postMessage({ type: 'done' });
+        }
+      };
+    }
+
+    resetChunk() {
+      this.L = new Float32Array(this.CHUNK);
+      this.R = new Float32Array(this.CHUNK);
+      this.pos = 0;
+    }
+
+    flush() {
+      if (this.pos > 0) {
+        const L = this.L.slice(0, this.pos), R = this.R.slice(0, this.pos);
+        this.port.postMessage({ type: 'chunk', L, R }, [L.buffer, R.buffer]);
+      }
+      this.resetChunk();
+    }
+
+    process(inputs) {
+      if (this.recording) {
+        const input = inputs[0];
+        if (input && input.length > 0) {
+          const l = input[0], r = input[1] || input[0];
+          for (let i = 0; i < l.length; i++) {
+            this.L[this.pos] = l[i];
+            this.R[this.pos] = r[i];
+            if (++this.pos >= this.CHUNK) this.flush();
+          }
+        }
+      }
+      return true;
+    }
+  }
+
+  registerProcessor('autotune-processor', AutotuneProcessor);
+  registerProcessor('recorder-processor', RecorderProcessor);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { autotuneWorkletSource };
+}

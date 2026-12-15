@@ -1,0 +1,11 @@
+{
+  "name": "voztune",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Autotune ao vivo no navegador, com presets de estilo",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node tests/dsp.test.js",
+    "test:e2e": "node tests/make-test-wav.js tests/melody.wav && node tests/e2e.js tests/melody.wav tests && node tests/e2e-presets.js tests/melody.wav && node tests/e2e-mp3.js tests/melody.wav tests"
+  }
+}

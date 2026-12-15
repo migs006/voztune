@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VozTune: autotune ao vivo</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1>VozTune</h1>
+    </div>
+
+    <div class="transport">
+      <button id="btnPower" class="btn btn-primary" type="button">Ligar microfone</button>
+      <label class="field compact" title="Qual microfone usar, se você tiver mais de um (ex.: o do notebook ou um USB).">
+        <span>Microfone</span>
+        <select id="selDevice" disabled><option>(ligue primeiro)</option></select>
+      </label>
+      <label class="switch" title="Ouvir a sua voz processada. Use fone de ouvido para não dar microfonia.">
+        <input type="checkbox" id="chkMonitor">
+        <span class="switch-track"></span>
+        <span>Ouvir <small>(sua voz no fone)</small></span>
+      </label>
+      <label class="switch" title="Desliga só o autotune para você comparar com e sem. Os outros efeitos continuam.">
+        <input type="checkbox" id="chkBypass">
+        <span class="switch-track"></span>
+        <span>Bypass <small>(sem autotune)</small></span>
+      </label>
+      <button id="btnRecord" class="btn btn-record" type="button" disabled title="Grava o que você está ouvindo, com todos os efeitos. Depois dá para baixar em WAV ou MP3.">
+        <span class="rec-dot" aria-hidden="true"></span><span id="recLabel">Gravar</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="quickstart" aria-labelledby="qsTitle">
+      <h2 id="qsTitle">Como começar</h2>
+      <ol>
+        <li><strong>Ponha um fone de ouvido</strong> (sem fone, o som volta para o microfone e apita).</li>
+        <li>Clique em <strong>Ligar microfone</strong> e permita o acesso. Depois ligue <strong>Ouvir</strong> para escutar sua voz.</li>
+        <li>Escolha um <strong>estilo</strong> abaixo (ex.: Travis Scott).</li>
+        <li>Diga o <strong>tom da música</strong> em "Afinação", ou clique em <strong>Detectar tom</strong> e cante por 10 segundos.</li>
+        <li>Cante. Para guardar, clique em <strong>Gravar</strong>.</li>
+      </ol>
+      <p class="hint">Cada controle tem uma explicação curta embaixo. Dica: duplo clique num controle volta ao valor do estilo escolhido.</p>
+    </section>
+
+    <section class="presets" aria-labelledby="presetsTitle">
+      <div class="section-head">
+        <h2 id="presetsTitle">Estilos</h2>
+        <p class="hint">Pontos de partida inspirados nesses artistas, não as configurações oficiais deles. O selo mostra se os valores têm fonte (entrevista de engenheiro, fabricante) ou se são estimativa. O tom e a escala continuam os que você escolher.</p>
+      </div>
+      <div id="presetGrid" class="preset-grid"></div>
+      <div class="user-presets">
+        <label class="field compact">
+          <span>Meus presets</span>
+          <select id="selUserPreset"><option value="">(nenhum salvo)</option></select>
+        </label>
+        <button id="btnLoadUser" class="btn" type="button">Carregar</button>
+        <button id="btnSaveUser" class="btn" type="button">Salvar atual…</button>
+        <button id="btnDeleteUser" class="btn btn-ghost" type="button">Excluir</button>
+      </div>
+    </section>
+
+    <section class="display" aria-label="Afinação em tempo real">
+      <div class="readout">
+        <div class="readout-block">
+          <span class="readout-label" title="A nota que você cantou e quanto ela estava fora (cents: 100 cents = 1 nota)">Você cantou</span>
+          <span id="noteIn" class="readout-note">--</span>
+          <span id="centsIn" class="readout-sub">&nbsp;</span>
+        </div>
+        <div class="readout-block">
+          <span class="readout-label" title="A nota depois do autotune">Depois do autotune</span>
+          <span id="noteOut" class="readout-note accent">--</span>
+          <span id="centsOut" class="readout-sub">&nbsp;</span>
+        </div>
+        <div class="readout-block meter-block">
+          <span class="readout-label">Entrada</span>
+          <div class="meter"><div id="meterFill" class="meter-fill"></div></div>
+          <span id="levelText" class="readout-sub">-∞ dB</span>
+        </div>
+        <div class="readout-block">
+          <span class="readout-label" title="Atraso entre você cantar e se ouvir no fone">Atraso</span>
+          <span id="latencyText" class="readout-small">--</span>
+        </div>
+      </div>
+      <canvas id="pitchCanvas" aria-label="Gráfico de afinação: cinza é a voz original, colorido é a voz corrigida"></canvas>
+      <div class="legend"><span class="lg lg-in"></span>voz original <span class="lg lg-out"></span>voz corrigida <span class="lg lg-note"></span>notas da escala</div>
+    </section>
+
+    <div class="panels">
+      <section class="panel panel-wide" aria-labelledby="pTune">
+        <h2 id="pTune">Afinação</h2>
+        <p class="panel-intro">O coração do autotune: puxa sua voz para as notas certas da música.</p>
+        <div class="row">
+          <label class="field">
+            <span>Tom</span>
+            <select id="selKey" aria-describedby="helpKey"></select>
+          </label>
+          <label class="field grow">
+            <span>Escala</span>
+            <select id="selScale" aria-describedby="helpKey"></select>
+          </label>
+          <button id="btnDetectKey" class="btn" type="button" disabled>Detectar tom</button>
+        </div>
+        <p id="helpKey" class="help">
+          <strong>Tom</strong> é a nota "casa" da música; <strong>escala</strong> são as notas que combinam com ela.
+          Sua voz sempre cai numa dessas notas. Se não souber, clique em <strong>Detectar tom</strong> e cante a melodia por 10 segundos.
+          "Cromática" aceita todas as notas: funciona com qualquer música, mas soa menos musical.
+        </p>
+        <div id="detectStatus" class="detect-status" hidden>
+          <div class="detect-bar"><div id="detectFill"></div></div>
+          <span id="detectText">Cante a melodia da música…</span>
+        </div>
+        <div id="noteKeys" class="note-keys" role="group" aria-label="Notas permitidas (clique para ativar ou desativar)"></div>
+        <p class="help">Notas acesas são as permitidas (a marcada embaixo é o tom). Clique numa nota para ligar ou desligar.</p>
+        <div class="sliders" data-controls="retune humanize mix"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pVoice">
+        <h2 id="pVoice">Voz</h2>
+        <p class="panel-intro">Mudam a altura e a "cara" da sua voz.</p>
+        <div class="sliders" data-controls="inputGain transpose formant octave"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pTone">
+        <h2 id="pTone">Timbre</h2>
+        <p class="panel-intro">Equalizador: deixa a voz mais grave, mais brilhante ou mais suja.</p>
+        <div class="sliders" data-controls="hp body presence air lp drive"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pDbl">
+        <h2 id="pDbl">Dobra de voz</h2>
+        <p class="panel-intro">Imita você gravando a mesma parte várias vezes, para a voz ficar larga e cheia.</p>
+        <div class="sliders" data-controls="dblAmount dblDetune dblWidth"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pDelay">
+        <h2 id="pDelay">Delay (eco)</h2>
+        <p class="panel-intro">Eco que repete o fim das suas frases no ritmo da música.</p>
+        <div class="row">
+          <label class="field">
+            <span>BPM</span>
+            <input id="inpBpm" type="number" min="40" max="240" step="1" aria-describedby="helpBpm">
+          </label>
+          <label class="field grow">
+            <span>Tempo</span>
+            <select id="selDelayDiv" aria-describedby="helpBpm"></select>
+          </label>
+        </div>
+        <p id="helpBpm" class="help"><strong>BPM</strong> é a velocidade da batida (procure "nome da música BPM" na internet; trap costuma ficar entre 130 e 160). <strong>Tempo</strong> é de quanto em quanto o eco volta: 1/4 = a cada batida, 1/8 = duas vezes por batida.</p>
+        <div class="sliders" data-controls="delayFb delayTone delayMix"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pRev">
+        <h2 id="pRev">Reverb (ambiente)</h2>
+        <p class="panel-intro">Faz parecer que você está cantando num quarto, num salão ou numa igreja.</p>
+        <div class="sliders" data-controls="revSize revDamp revPredelay revMix"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="pOut">
+        <h2 id="pOut">Saída</h2>
+        <p class="panel-intro">Volume geral.</p>
+        <div class="sliders" data-controls="volume"></div>
+      </section>
+    </div>
+
+    <section class="recordings" aria-labelledby="pRec">
+      <h2 id="pRec">Gravações</h2>
+      <p id="recEmpty" class="hint">Nada gravado ainda. As gravações saem em WAV ou MP3 (320 kbps), com todos os efeitos.</p>
+      <ul id="recList"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/music.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/dsp-worklet.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/wav.js"></script>
+  <script src="js/vendor/lame.min.js"></script>
+  <script src="js/mp3.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

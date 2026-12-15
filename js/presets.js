@@ -1,0 +1,182 @@
+/*
+ * Predefinições.
+ *
+ * Os presets de artistas são APROXIMAÇÕES de timbre, feitas a partir de como
+ * esses vocais costumam soar nas gravações (correção rápida/lenta, ambiência,
+ * eco, dobras). Não são configurações oficiais de nenhum artista ou engenheiro.
+ *
+ * Tom e escala NÃO fazem parte do preset: dependem da música, então ficam
+ * como você deixou.
+ */
+'use strict';
+
+const DEFAULT_SETTINGS = {
+  // Afinação
+  retune: 40,        // ms (0 = robótico)
+  humanize: 20,      // %
+  mix: 100,          // % de sinal afinado
+  // Voz
+  transpose: 0,      // semitons
+  formant: 0,        // semitons
+  octave: 0,         // % camada uma oitava abaixo
+  // Timbre
+  hp: 80,            // Hz (corta graves)
+  body: 0,           // dB (200 Hz)
+  presence: 0,       // dB (3,5 kHz)
+  air: 0,            // dB (10 kHz)
+  lp: 20000,         // Hz (corta agudos)
+  drive: 0,          // % saturação
+  // Dobra de voz
+  dblAmount: 0,      // %
+  dblDetune: 10,     // cents
+  dblWidth: 70,      // %
+  // Delay
+  delayDiv: '1/8',
+  delayFb: 25,       // %
+  delayTone: 5000,   // Hz
+  delayMix: 0,       // %
+  // Reverb
+  revSize: 1.6,      // s
+  revDamp: 50,       // %
+  revPredelay: 20,   // ms
+  revMix: 12,        // %
+};
+
+/*
+ * Cada preset diz de onde vieram os valores:
+ *   basis: 'fonte'      -> o ponto principal (correção) vem de engenheiro/fabricante
+ *          'parcial'    -> parte tem fonte, o resto é estimativa
+ *          'estimativa' -> não há fonte primária pública
+ *   sourced: o que exatamente tem fonte (o resto do preset é estimativa minha)
+ * Detalhes e links em FONTES-PRESETS.md.
+ */
+const FACTORY_PRESETS = [
+  {
+    id: 'natural', name: 'Natural', desc: 'Correção leve e transparente, quase imperceptível.',
+    basis: 'fonte',
+    sourced: 'Retune lento e Humanize alto para correção natural (recomendação da Antares).',
+    sources: [{ label: 'Antares: guia de afinação', url: 'https://antarestech.com/community/pitch-correction-the-complete-guide-to-tuning-vocals' }],
+    settings: { retune: 80, humanize: 45, revMix: 10, revSize: 1.4 },
+  },
+  {
+    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas, eco no tempo e reverb grande e escuro.',
+    basis: 'estimativa',
+    sourced: 'Nenhum engenheiro publicou as configurações dele. Usei o que os guias concordam: correção bem rápida (0–15), no tom da batida, reverb longo (2,5–4 s) e delay de 1/4.',
+    sources: [
+      { label: 'VocalPresets: Travis Scott', url: 'https://vocalpresets.com/blog/travis-scott-vocal-chain' },
+      { label: 'Onloopin: Travis Scott', url: 'https://onloopin.com/blog/how-to-sound-like-travis-scott' },
+    ],
+    settings: {
+      retune: 0, humanize: 0,
+      hp: 120, body: -1, presence: 3, air: 2, lp: 14000, drive: 28,
+      dblAmount: 45, dblDetune: 12, dblWidth: 85,
+      delayDiv: '1/4', delayFb: 30, delayTone: 3500, delayMix: 18,
+      revSize: 3.5, revDamp: 70, revPredelay: 30, revMix: 26,
+    },
+  },
+  {
+    id: 'tpain', name: 'T-Pain', desc: 'O efeito robótico clássico: retune 0, voz limpa e brilhante.',
+    basis: 'fonte',
+    sourced: 'Retune 0 é o "efeito Auto-Tune" segundo o próprio manual da Antares, e é o ajuste associado ao T-Pain. EQ e ambiência são estimativa.',
+    sources: [
+      { label: 'MusicRadar: o efeito T-Pain', url: 'https://www.musicradar.com/computermusic/the-t-pain-auto-tune-effect-explained-once-and-for-all-246132' },
+      { label: 'Cipher Magazine', url: 'https://ciphermagazine.wordpress.com/2010/12/20/the-age-of-auto-tune/' },
+    ],
+    settings: {
+      retune: 0, humanize: 0,
+      hp: 100, presence: 2, air: 3,
+      dblAmount: 15, dblDetune: 6, dblWidth: 60,
+      delayDiv: '1/4', delayFb: 20, delayTone: 6000, delayMix: 10,
+      revSize: 1.4, revDamp: 40, revPredelay: 15, revMix: 14,
+    },
+  },
+  {
+    id: 'future', name: 'Future', desc: 'Autotune pesado, voz grave e escura, eco de 1/4 e reverb.',
+    basis: 'parcial',
+    sourced: 'O engenheiro dele (Seth Firkins) disse que retune abaixo de ~15 já soa robótico, e que Future grava ouvindo Auto-Tune + delay de 1/4 + reverb. Os níveis exatos são estimativa.',
+    sources: [
+      { label: 'Complex: Seth Firkins', url: 'https://www.complex.com/music/a/kyle-kramer/the-t-pain-efffect-how-auto-tune-ruined-music-and-saved-hip-hop' },
+      { label: 'Paste: Auto-Tune', url: 'https://www.pastemagazine.com/music/scene-report/finding-your-voice-through-auto-tune' },
+      { label: 'Red Bull Music Academy', url: 'https://daily.redbullmusicacademy.com/2017/08/seth-firkins-interview/' },
+    ],
+    settings: {
+      retune: 10, humanize: 0, formant: -1,
+      hp: 90, body: 2, presence: 1, air: -1, lp: 11000, drive: 20,
+      dblAmount: 30, dblDetune: 10, dblWidth: 70,
+      delayDiv: '1/4', delayFb: 35, delayTone: 3000, delayMix: 22,
+      revSize: 2.8, revDamp: 65, revPredelay: 25, revMix: 28,
+    },
+  },
+  {
+    id: 'uzi', name: 'Lil Uzi Vert', desc: 'Correção rápida, voz alta e na frente, brilhante.',
+    basis: 'parcial',
+    sourced: 'A engenheira dele (Kesha Lee) contou à Sound On Sound que o retune começava em 20 e, a pedido dele, hoje fica entre 5 e 12, com o Auto-Tune sempre em 1º lugar e a voz bem na frente. Usei 8. O resto é estimativa.',
+    sources: [{ label: 'Sound On Sound: Inside Track Lil Uzi Vert', url: 'https://www.soundonsound.com/techniques/inside-track-lil-uzi-vert' }],
+    settings: {
+      retune: 8, humanize: 0, formant: 1,
+      hp: 130, body: -2, presence: 3, air: 5, drive: 10,
+      dblAmount: 35, dblDetune: 14, dblWidth: 90,
+      delayDiv: '1/8', delayFb: 25, delayTone: 6000, delayMix: 12,
+      revSize: 1.8, revDamp: 35, revPredelay: 15, revMix: 14,
+    },
+  },
+  {
+    id: 'don', name: 'Don Toliver', desc: 'Suave e melódico, correção mais natural, bastante ambiência.',
+    basis: 'estimativa',
+    sourced: 'Não há configurações publicadas. Um relato da turnê dele cita reverb do álbum, um eco curto e um eco longo. Os guias sugerem reverb de 2–3 s e delay baixo de 1/8 pontuada.',
+    sources: [{ label: 'VocalPresets: Don Toliver', url: 'https://vocalpresets.com/blog/don-toliver-vocal-chain' }],
+    settings: {
+      retune: 12, humanize: 30,
+      hp: 100, body: 1, presence: 1, air: 2, lp: 15000, drive: 5,
+      dblAmount: 30, dblDetune: 9, dblWidth: 80,
+      delayDiv: '1/8D', delayFb: 35, delayTone: 3200, delayMix: 18,
+      revSize: 2.8, revDamp: 55, revPredelay: 30, revMix: 32,
+    },
+  },
+  {
+    id: 'kanye808', name: 'Kanye West (808s)', desc: '"The heartbreak": Auto-Tune + distorção + voz uma oitava abaixo.',
+    basis: 'parcial',
+    sourced: 'Segundo a Rolling Stone, o efeito "heartbreak" do 808s é a soma de distorção, oitava e Auto-Tune. As quantidades de cada um são estimativa.',
+    sources: [{ label: 'Rolling Stone: making of 808s', url: 'https://www.rollingstone.com/music/music-features/making-of-808s-heartbreak-759011/' }],
+    settings: {
+      retune: 0, humanize: 0, octave: 45,
+      hp: 110, body: -1, presence: 2, air: 1, lp: 13000, drive: 32,
+      dblAmount: 20, dblDetune: 8, dblWidth: 60,
+      delayDiv: '1/4', delayFb: 30, delayTone: 3000, delayMix: 15,
+      revSize: 3.2, revDamp: 70, revPredelay: 35, revMix: 28,
+    },
+  },
+  {
+    id: 'thug', name: 'Young Thug', desc: 'Correção que deixa as variações malucas da voz passarem, timbre cru.',
+    basis: 'estimativa',
+    sourced: 'O engenheiro dele (Alex Tumay) fala de usar vários Auto-Tunes e regulagens diferentes por artista, mas não publicou números para o Thug. Os guias divergem (0–30), então usei um valor no meio.',
+    sources: [{ label: 'Red Bull Music Academy: Alex Tumay', url: 'https://www.redbullmusicacademy.com/lectures/alex-tumay-lecture/' }],
+    settings: {
+      retune: 20, humanize: 30, formant: 1,
+      hp: 110, presence: 3, air: 3, drive: 15,
+      dblAmount: 40, dblDetune: 15, dblWidth: 85,
+      delayDiv: '1/8', delayFb: 25, delayTone: 4500, delayMix: 18,
+      revSize: 1.6, revDamp: 45, revPredelay: 15, revMix: 20,
+    },
+  },
+];
+
+/** Preset completo = padrão + valores do preset. */
+function presetSettings(preset) {
+  return Object.assign({}, DEFAULT_SETTINGS, preset.settings);
+}
+
+const DELAY_DIVISIONS = {
+  '1/2':  { label: '1/2', beats: 2 },
+  '1/4D': { label: '1/4 pontuada', beats: 1.5 },
+  '1/4':  { label: '1/4', beats: 1 },
+  '1/4T': { label: '1/4 tercina', beats: 2 / 3 },
+  '1/8D': { label: '1/8 pontuada', beats: 0.75 },
+  '1/8':  { label: '1/8', beats: 0.5 },
+  '1/8T': { label: '1/8 tercina', beats: 1 / 3 },
+  '1/16': { label: '1/16', beats: 0.25 },
+};
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { DEFAULT_SETTINGS, FACTORY_PRESETS, presetSettings, DELAY_DIVISIONS };
+}
