@@ -133,6 +133,7 @@ export function Editor({ id }: { id: string }) {
     return () => {
       engine.pause();
       engine.stopMic();
+      engine.stopCall();
       engine.setBuffer(null);
       if (engine.comparing) engine.setCompare(false);
     };

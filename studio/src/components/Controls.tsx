@@ -26,9 +26,9 @@ export function HSlider({ id, def, value, defaultValue, onChange, onInfo, label 
   );
 }
 
-export function Switch({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string }) {
+export function Switch({ checked, onChange, label, id, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" id={id} aria-checked={checked} className="switch" onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" id={id} aria-checked={checked} className="switch" disabled={disabled} onClick={() => onChange(!checked)}>
       <span className="switch-track" />
       {label && <span>{label}</span>}
     </button>

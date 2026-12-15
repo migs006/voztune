@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0c0c0c" />
   <title>VozTune Studio</title>
+  <script>
+    (function () {
+      try {
+        var t = (JSON.parse(localStorage.getItem('voztune.v2.prefs') || '{}').theme) || 'dark';
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+      } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+    })();
+  </script>
   <meta name="description" content="Estúdio de autotune no navegador: importe um vocal, ajuste Retune Speed, Humanize, Flex-Tune, tom e escala, e exporte em WAV ou MP3." />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111211'/%3E%3Cpath d='M6 21h5v-6h5v-4h5v8h5' fill='none' stroke='%2344e08a' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111211'/%3E%3Cpath d='M6 21h5v-6h5v-4h5v8h5' fill='none' stroke='%2382d9a6' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />

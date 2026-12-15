@@ -1,7 +1,8 @@
 import { href, useRoute } from '../lib/router';
 import { setUI } from '../lib/ui';
 import { cx, initials } from '../lib/util';
-import { useStore } from '../store/store';
+import { useTheme } from '../lib/theme';
+import { actions, useStore } from '../store/store';
 import { Icon, Logo, type IconName } from './Icon';
 
 const NAV: { page: 'home' | 'projects' | 'library'; label: string; icon: IconName }[] = [
@@ -13,6 +14,7 @@ const NAV: { page: 'home' | 'projects' | 'library'; label: string; icon: IconNam
 export function Sidebar() {
   const route = useRoute();
   const name = useStore((s) => s.prefs.userName);
+  const theme = useTheme();
   const count = useStore((s) => s.data.projects.length);
   const active = route.page === 'editor' ? 'projects' : route.page;
   return (
@@ -42,13 +44,20 @@ export function Sidebar() {
         </button>
       </nav>
 
-      <button type="button" className="user" onClick={() => setUI({ settings: true })} title="Perfil e configurações">
-        <span className="avatar">{initials(name)}</span>
-        <span className="user-text">
-          <span className="user-name">{name}</span>
-          <span className="user-plan">Neste navegador</span>
-        </span>
-      </button>
+      <div className="side-foot">
+        <button type="button" className="user" onClick={() => setUI({ settings: true })} title="Perfil e configurações">
+          <span className="avatar">{initials(name)}</span>
+          <span className="user-text">
+            <span className="user-name">{name}</span>
+            <span className="user-plan">Neste navegador</span>
+          </span>
+        </button>
+        <button type="button" className="icon-btn theme-btn" onClick={() => actions.setPrefs({ theme: theme === 'light' ? 'dark' : 'light' })}
+          title={theme === 'light' ? 'Mudar para o modo escuro' : 'Mudar para o modo claro'}
+          aria-label={theme === 'light' ? 'Mudar para o modo escuro' : 'Mudar para o modo claro'}>
+          <Icon name={theme === 'light' ? 'moon' : 'sun'} size={17} />
+        </button>
+      </div>
     </aside>
   );
 }

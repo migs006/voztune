@@ -25,6 +25,8 @@ export const DEFAULT_PREFS: Prefs = {
   reverbTail: true,
   showInfo: true,
   followPlayhead: true,
+  theme: 'dark',
+  callDeviceId: '',
 };
 
 export function defaultTune(): TuneSettings {
@@ -95,6 +97,7 @@ function commit(next: Partial<State>) {
 const setData = (fn: (d: Data) => Partial<Data>) => commit({ data: { ...state.data, ...fn(state.data) } });
 
 export const getState = () => state;
+export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => listeners.delete(l); },

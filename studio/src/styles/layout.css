@@ -27,15 +27,17 @@
 .nav-item.active svg { color: var(--accent); }
 .nav-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-count { font-size: 11px; color: var(--text-3); }
+.side-foot { margin-top: auto; display: flex; align-items: center; gap: 2px; }
+.theme-btn { flex: none; }
 .user {
-  margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px; width: 100%;
+  flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px; width: 100%;
   border: 1px solid transparent; border-radius: var(--r-2); background: none; text-align: left;
   transition: background 0.14s, border-color 0.14s;
 }
 .user:hover { background: var(--bg-3); }
 .avatar {
   width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%;
-  background: #14281c; color: var(--accent); font-size: 12px; font-weight: 600; border: 1px solid var(--accent-line);
+  background: var(--avatar-bg); color: var(--accent); font-size: 12px; font-weight: 600; border: 1px solid var(--accent-line);
 }
 .user-text { display: grid; min-width: 0; }
 .user-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -67,7 +69,8 @@
   .new-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
   .nav-item { width: 40px; height: 40px; justify-content: center; padding: 0; }
   .nav-item.active::before { left: -10px; }
-  .user { width: auto; padding: 4px; }
+  .user { width: auto; padding: 4px; flex: none; }
+  .side-foot { flex-direction: column-reverse; gap: 6px; }
   .page { padding: 32px 28px 56px; }
 }
 @media (max-width: 720px) {
@@ -80,7 +83,7 @@
   .nav { display: contents; }
   .new-btn { margin: 0; order: 2; }
   .nav-item:nth-child(1) { order: 0; } .nav-item:nth-child(2) { order: 1; } .nav-item:nth-child(3) { order: 3; } .nav-item:nth-child(4) { order: 4; }
-  .user { display: none; }
+  .side-foot { display: none; }
   .nav-item.active::before { left: 10px; right: 10px; top: auto; bottom: -6px; width: auto; height: 2px; }
   .page { padding: 24px 16px 40px; gap: 28px; }
   h1 { font-size: 24px; }

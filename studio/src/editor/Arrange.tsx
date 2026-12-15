@@ -4,6 +4,7 @@ import type { PitchCurve } from '../engine/offline';
 import { allowedNotes } from '../engine/dsp';
 import type { TuneSettings } from '../lib/types';
 import { fmtClock } from '../lib/util';
+import { cssVar, useTheme, type Theme } from '../lib/theme';
 import { GUTTER, RULER, WAVE_H, clampView, fitView, tickStep, type View } from './view';
 
 interface Props {
@@ -21,21 +22,28 @@ interface Props {
 }
 
 const LIVE_SPAN = 8;     // s visíveis no modo microfone
-const C = {
-  grid: 'rgba(255,255,255,0.035)',
-  gridStrong: 'rgba(255,255,255,0.06)',
-  rowOn: 'rgba(68,224,138,0.055)',
-  rowRoot: 'rgba(68,224,138,0.1)',
-  text3: '#727272',
-  text2: '#aaaaaa',
-  text4: '#515151',
-  accent: '#44e08a',
-  inp: 'rgba(197,197,197,0.55)',
-  wave: '#414141',
-  waveHi: '#606060',
-  line: '#262626',
-  bg1: '#101010',
-};
+type Pal = Record<'grid' | 'gridStrong' | 'rowOn' | 'rowRoot' | 'text' | 'text2' | 'text3' | 'text4' | 'accent' | 'accentDim' | 'accentLive'
+  | 'inp' | 'wave' | 'waveHi' | 'line' | 'bg1' | 'bg4' | 'blackKey' | 'shade' | 'tint' | 'playhead' | 'dim', string>;
+const palCache: Partial<Record<Theme, Pal>> = {};
+/** Cores do gráfico, lidas das variáveis CSS do tema (styles/base.css). */
+function palette(theme: Theme): Pal {
+  const hit = palCache[theme];
+  if (hit) return hit;
+  const acc = cssVar('--accent-rgb');
+  const pal: Pal = {
+    grid: cssVar('--cv-grid'), gridStrong: cssVar('--cv-grid-strong'),
+    rowOn: cssVar('--cv-row-on'), rowRoot: cssVar('--cv-row-root'),
+    text: cssVar('--text'), text2: cssVar('--text-2'), text3: cssVar('--text-3'), text4: cssVar('--text-4'),
+    accent: cssVar('--accent'), accentDim: `rgba(${acc}, 0.55)`, accentLive: `rgba(${acc}, 0.07)`,
+    inp: cssVar('--cv-inp'), wave: cssVar('--cv-wave'), waveHi: cssVar('--cv-wave-hi'),
+    line: cssVar('--line'), bg1: cssVar('--bg-1'), bg4: cssVar('--bg-4'),
+    blackKey: cssVar('--cv-black-key'), shade: cssVar('--cv-shade'), tint: cssVar('--tint-2'),
+    playhead: cssVar('--cv-playhead'), dim: cssVar('--cv-dim'),
+  };
+  palCache[theme] = pal;
+  return pal;
+}
+let C: Pal;
 
 function noteName(m: number) { return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }
 
@@ -55,6 +63,8 @@ function columnPeaks(data: Float32Array, sr: number, v: View, w: number) {
 }
 
 export function Arrange(p: Props) {
+  const theme = useTheme();
+  C = palette(theme);
   const wrap = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
@@ -144,9 +154,9 @@ export function Arrange(p: Props) {
       const pc = ((m % 12) + 12) % 12;
       const y = yOf(m);
       const black = [1, 3, 6, 8, 10].includes(pc);
-      if (black) { g.fillStyle = '#0b0b0b'; g.fillRect(0, y - rowH / 2 + 0.5, 22, rowH - 1); }
+      if (black) { g.fillStyle = C.blackKey; g.fillRect(0, y - rowH / 2 + 0.5, 22, rowH - 1); }
       if (allowed[pc]) {
-        g.fillStyle = pc === rootPc ? C.accent : 'rgba(68,224,138,0.55)';
+        g.fillStyle = pc === rootPc ? C.accent : C.accentDim;
         g.fillRect(GUTTER - 3, y - rowH / 2 + 1, 2, rowH - 2);
       }
       if (rowH >= 9 && (allowed[pc] || pc === 0)) {
@@ -186,7 +196,7 @@ export function Arrange(p: Props) {
         if (x < GUTTER - 1) continue;
         g.fillStyle = C.text4;
         g.fillRect(Math.round(x) - 0.5, RULER - 7, 1, 6);
-        g.fillStyle = 'rgba(255,255,255,0.025)';
+        g.fillStyle = C.shade;
         g.fillRect(Math.round(x) - 0.5, RULER, 1, graphH);
         g.fillStyle = C.text3;
         const dec = step === 0.25 ? 2 : step < 1 ? 1 : 0;
@@ -206,7 +216,7 @@ export function Arrange(p: Props) {
           const top = mid - maxs[x] * amp, bot = mid - mins[x] * amp;
           g.fillRect(GUTTER + x, top, 1, Math.max(1, bot - top));
         }
-        g.fillStyle = 'rgba(255,255,255,0.05)';
+        g.fillStyle = C.tint;
         g.fillRect(GUTTER, mid, plotW, 1);
       }
       // curvas de afinação
@@ -234,7 +244,7 @@ export function Arrange(p: Props) {
         if (p.autotuneOn) drawCurve(c.out, C.accent, 2.2);
       }
     }
-  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, graphH, plotW, range.lo, range.hi, rowH, yOf]);
+  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, graphH, plotW, range.lo, range.hi, rowH, yOf, theme]);
 
   // ------------------------------------------------------------ microfone: guarda os quadros recentes
   useEffect(() => {
@@ -284,7 +294,7 @@ export function Arrange(p: Props) {
         g.restore();
         // nível de entrada como barras na faixa de onda
         const mid = waveTop + WAVE_H / 2;
-        g.fillStyle = engine.recording ? 'rgba(255,95,95,0.5)' : 'rgba(98,98,98,0.8)';
+        g.fillStyle = engine.recording ? 'rgba(255,95,95,0.5)' : C.dim;
         for (const f of arr) {
           const x = xOf(f.t);
           if (x < x0) continue;
@@ -318,10 +328,10 @@ export function Arrange(p: Props) {
       }
       const x = GUTTER + (pos - v.start) * v.pps;
       if (x >= GUTTER) {
-        g.fillStyle = 'rgba(68,224,138,0.07)';
+        g.fillStyle = C.accentLive;
         g.fillRect(GUTTER, waveTop, Math.min(plotW, x - GUTTER), WAVE_H);
         if (x <= size.w) {
-          g.fillStyle = '#eeeeee';
+          g.fillStyle = C.text;
           g.fillRect(Math.round(x) - 0.5, RULER, 1, size.h - RULER);
           g.beginPath();
           g.moveTo(x - 5, RULER - 9); g.lineTo(x + 5, RULER - 9); g.lineTo(x + 5, RULER - 4); g.lineTo(x, RULER); g.lineTo(x - 5, RULER - 4);
@@ -338,7 +348,7 @@ export function Arrange(p: Props) {
       const h = hover.current;
       if (h && h.x > GUTTER && !scrub.current.active) {
         const t = v.start + (h.x - GUTTER) / v.pps;
-        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.fillStyle = C.playhead;
         g.fillRect(Math.round(h.x) - 0.5, RULER, 1, size.h - RULER);
         let label = fmtClock(t, 2);
         if (h.y > RULER && h.y < RULER + graphH) {
@@ -348,9 +358,9 @@ export function Arrange(p: Props) {
         g.font = '500 10px "Geist Mono", ui-monospace, monospace';
         const tw = g.measureText(label).width + 10;
         const bx = Math.min(h.x + 8, size.w - tw - 4);
-        g.fillStyle = '#242424';
+        g.fillStyle = C.bg4;
         g.fillRect(bx, RULER + 6, tw, 18);
-        g.fillStyle = '#eeeeee';
+        g.fillStyle = C.text;
         g.fillText(label, bx + 5, RULER + 19);
       }
     };

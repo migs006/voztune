@@ -43,6 +43,13 @@ class Engine {
   private recChunks: Float32Array[] = [];
   private recDone: (() => void) | null = null;
 
+  // saída para chamadas: o som processado vai para um dispositivo de saída escolhido
+  // (um cabo de áudio virtual), que o Discord/Meet usa como microfone
+  private callDest: MediaStreamAudioDestinationNode | null = null;
+  private callEl: HTMLAudioElement | null = null;
+  callOn = false;
+  callDeviceId = '';
+
   private settings: TuneSettings | null = null;
   private autotuneOn = true;
   private fxOn = true;
@@ -311,6 +318,51 @@ class Engine {
     for (const c of this.recChunks) { ch.set(c, o); o += c.length; }
     this.recChunks = [];
     return buf;
+  }
+
+  // ---------------------------------------------------------------- chamadas
+  /** O navegador deixa escolher para qual saída de som o áudio vai? (Chrome/Edge/Firefox no computador) */
+  get callSupported() {
+    return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+  }
+
+  /** Stream com o som processado que vai para a chamada (usado também nos testes). */
+  get callStream(): MediaStream | null { return this.callDest ? this.callDest.stream : null; }
+
+  async outputDevices(): Promise<MediaDeviceInfo[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const list = await navigator.mediaDevices.enumerateDevices();
+    return list.filter((d) => d.kind === 'audiooutput');
+  }
+
+  /** Começa a mandar a saída processada para o dispositivo de saída `deviceId` ('' = padrão). */
+  async startCall(deviceId: string) {
+    if (!this.callSupported) throw new Error('Este navegador não deixa escolher a saída de som. Use o Chrome ou o Edge no computador.');
+    await this.init();
+    const ctx = this.ctx!;
+    if (!this.callDest) {
+      this.callDest = ctx.createMediaStreamDestination();
+      this.callDest.channelCount = 2;
+      this.chain!.out.connect(this.callDest);
+    }
+    if (!this.callEl) {
+      this.callEl = new Audio();
+      this.callEl.autoplay = true;
+    }
+    const el = this.callEl as HTMLAudioElement & { setSinkId(id: string): Promise<void> };
+    el.srcObject = this.callDest.stream;
+    await el.setSinkId(deviceId);
+    await ctx.resume();
+    await el.play();
+    this.callOn = true;
+    this.callDeviceId = deviceId;
+    this.emit();
+  }
+
+  stopCall() {
+    if (this.callEl) { this.callEl.pause(); this.callEl.srcObject = null; }
+    this.callOn = false;
+    this.emit();
   }
 
   async devices(): Promise<MediaDeviceInfo[]> {

@@ -64,4 +64,6 @@ export interface Prefs {
   reverbTail: boolean;
   showInfo: boolean;       // painel de ajuda no editor
   followPlayhead: boolean;
+  theme: 'dark' | 'light' | 'system';
+  callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas
 }

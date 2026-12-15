@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ACCEPT } from '../lib/media';
 import { startFromDemo, startFromFiles, startFromMic, useUI } from '../lib/ui';
+import { cssVar, useTheme } from '../lib/theme';
 import { cx } from '../lib/util';
 import { Icon } from './Icon';
 
@@ -10,7 +11,10 @@ import { Icon } from './Icon';
  */
 function PitchAnimation() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
   useEffect(() => {
+    const acc = cssVar('--accent-rgb');
+    const light = theme === 'light';
     const cv = ref.current!;
     const ctx = cv.getContext('2d')!;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -43,12 +47,12 @@ function PitchAnimation() {
       const y = (m: number) => h - 22 - ((m - lo) / (hi - lo)) * (h - 44);
       ctx.lineWidth = 1;
       for (let m = lo + 1; m < hi; m++) {
-        ctx.strokeStyle = [0, 2, 3, 5, 7, 8, 10].includes(((m % 12) + 12) % 12) ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.018)';
+        ctx.strokeStyle = [0, 2, 3, 5, 7, 8, 10].includes(((m % 12) + 12) % 12) ? (light ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.045)') : (light ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.018)');
         ctx.beginPath(); ctx.moveTo(0, y(m) + 0.5); ctx.lineTo(w, y(m) + 0.5); ctx.stroke();
       }
       const t0 = time * 0.55;
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(170,170,170,0.45)';
+      ctx.strokeStyle = light ? 'rgba(100,102,100,0.45)' : 'rgba(170,170,170,0.45)';
       ctx.beginPath();
       for (let x = 0; x <= w; x += 2) {
         const t = t0 + x / pxs;
@@ -58,9 +62,9 @@ function PitchAnimation() {
       }
       ctx.stroke();
       const grad = ctx.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, 'rgba(68,224,138,0)');
-      grad.addColorStop(0.35, 'rgba(68,224,138,0.9)');
-      grad.addColorStop(1, 'rgba(68,224,138,0.9)');
+      grad.addColorStop(0, `rgba(${acc},0)`);
+      grad.addColorStop(0.35, `rgba(${acc},0.9)`);
+      grad.addColorStop(1, `rgba(${acc},0.9)`);
       ctx.strokeStyle = grad;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
@@ -78,7 +82,7 @@ function PitchAnimation() {
     const loop = (ms: number) => { draw(ms / 1000); raf = requestAnimationFrame(loop); };
     if (reduce) draw(4); else raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-  }, []);
+  }, [theme]);
   return <canvas ref={ref} className="drop-anim" aria-hidden="true" />;
 }
 

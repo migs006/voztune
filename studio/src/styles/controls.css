@@ -14,11 +14,11 @@
 .btn:disabled { opacity: 0.45; }
 .btn svg { flex: none; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.btn-primary:hover:not(:disabled) { background: #6cea9f; border-color: #6cea9f; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover:not(:disabled) { background: var(--bg-3); border-color: transparent; color: var(--text); }
 .btn-danger { color: var(--danger); }
-.btn-danger:hover:not(:disabled) { background: var(--danger-soft); border-color: rgba(255, 95, 95, 0.35); }
+.btn-danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger-line); }
 .btn-sm { --h: 28px; padding: 0 10px; font-size: 12px; gap: 6px; }
 .btn-lg { --h: 42px; padding: 0 18px; font-size: 14px; }
 .icon-btn {
@@ -73,6 +73,7 @@
 .switch[aria-checked='true'] .switch-track { background: var(--accent-soft); border-color: var(--accent-line); }
 .switch[aria-checked='true'] .switch-track::after { transform: translateX(12px); background: var(--accent); }
 .switch:hover .switch-track { border-color: var(--text-4); }
+.switch:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* botão de energia estilo plugin */
 .power {
@@ -98,7 +99,7 @@
   transition: background 0.15s, color 0.15s;
 }
 .seg button:hover { color: var(--text); }
-.seg button[aria-pressed='true'] { background: var(--bg-4); color: var(--text); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset; }
+.seg button[aria-pressed='true'] { background: var(--bg-4); color: var(--text); box-shadow: 0 1px 0 var(--tint-1) inset; }
 
 /* ------------------------------------------------------------------ selo */
 .tag {
@@ -107,8 +108,8 @@
   font-size: 11px; font-weight: 500; color: var(--text-2); white-space: nowrap; background: var(--bg-1);
 }
 .tag.accent { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
-.tag.signal { color: var(--signal); border-color: rgba(57, 224, 155, 0.35); background: var(--signal-soft); }
-.tag.warn { color: var(--warn); border-color: rgba(255, 181, 71, 0.35); }
+.tag.signal { color: var(--signal); border-color: var(--signal-line); background: var(--signal-soft); }
+.tag.warn { color: var(--warn); border-color: var(--warn-line); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 
 /* ------------------------------------------------------------------ slider horizontal */
@@ -164,7 +165,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 .table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tbody tr { transition: background 0.12s; }
 .table tbody tr.clickable { cursor: pointer; }
-.table tbody tr:hover { background: rgba(255, 255, 255, 0.018); }
+.table tbody tr:hover { background: var(--tint-1); }
 .table .num { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .table th.num { font-family: var(--font); color: var(--text-3); }
 .table .act { width: 1%; white-space: nowrap; text-align: right; }
@@ -194,7 +195,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 /* ------------------------------------------------------------------ modal */
 .scrim {
   position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px;
-  background: rgba(6, 6, 6, 0.66); backdrop-filter: blur(3px);
+  background: var(--backdrop); backdrop-filter: blur(3px);
   animation: fade 0.16s var(--ease);
 }
 .modal {
@@ -215,7 +216,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 @media (max-width: 720px) { .toasts { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); } }
 .toast {
   display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px 11px 14px;
-  background: #202020; border-radius: var(--r-2); box-shadow: var(--shadow-pop);
+  background: var(--toast-bg); border-radius: var(--r-2); box-shadow: var(--shadow-pop);
   font-size: 13px; line-height: 1.45; pointer-events: auto; animation: rise 0.2s var(--ease);
 }
 .toast .dot { margin-top: 7px; color: var(--signal); }

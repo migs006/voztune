@@ -43,6 +43,9 @@ const P: Record<string, string> = {
   sort: 'M6.5 4v12M3.8 13.3l2.7 2.7 2.7-2.7M13.5 16V4M10.8 6.7l2.7-2.7 2.7 2.7',
   external: 'M11 4h5v5M16 4l-7 7M14 11.5V16H4V6h4.5',
   sliders: 'M4 5.5h6M14 5.5h2M4 10h2M10 10h6M4 14.5h8M16 14.5h0M12 3.8v3.4M8 8.3v3.4M14 12.8v3.4',
+  sun: 'M10 13.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10 2.8v1.6M10 15.6v1.6M2.8 10h1.6M15.6 10h1.6M4.9 4.9l1.1 1.1M14 14l1.1 1.1M4.9 15.1 6 14M14 6l1.1-1.1',
+  moon: 'M15.8 12.3A6.5 6.5 0 0 1 7.7 4.2a6.5 6.5 0 1 0 8.1 8.1z',
+  call: 'M4.5 3.5h3l1.5 3.8-2 1.3a9 9 0 0 0 4.4 4.4l1.3-2 3.8 1.5v3a1.5 1.5 0 0 1-1.6 1.5A13.5 13.5 0 0 1 3 5.1a1.5 1.5 0 0 1 1.5-1.6z',
   user: 'M10 10a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM4 16.5a6 6 0 0 1 12 0',
 };
 
@@ -64,10 +67,10 @@ export function Icon({ name, size = 18, className, stroke = 1.6, title }: { name
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <rect width="28" height="28" rx="6" fill="#181818" />
-      <rect x="0.5" y="0.5" width="27" height="27" rx="5.5" fill="none" stroke="#303030" />
-      <path d="M5.5 18.5c1.5-.2 2.2-1.6 3.4-1.8" fill="none" stroke="#727272" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M8.5 18.5h3.5v-5h4v-4h3.5v7h3" fill="none" stroke="#44e08a" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+      <rect width="28" height="28" rx="6" fill="var(--logo-bg)" />
+      <rect x="0.5" y="0.5" width="27" height="27" rx="5.5" fill="none" stroke="var(--line-2)" />
+      <path d="M5.5 18.5c1.5-.2 2.2-1.6 3.4-1.8" fill="none" stroke="var(--text-3)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M8.5 18.5h3.5v-5h4v-4h3.5v7h3" fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

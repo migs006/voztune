@@ -230,6 +230,13 @@ function parseWav(buf) {
   await page.keyboard.press('Escape');
   check('nome do usuário salvo', (await st()).prefs.userName === 'MC Teste' && await page.locator('.sidebar .avatar').innerText() === 'MT');
 
+  console.log('\n== tema');
+  await page.locator('.theme-btn').click();
+  check('modo claro liga pela barra lateral', await page.evaluate(() => document.documentElement.dataset.theme) === 'light' && (await st()).prefs.theme === 'light');
+  await shot('11a-modo-claro');
+  await page.locator('.theme-btn').click();
+  check('modo escuro volta', await page.evaluate(() => document.documentElement.dataset.theme) === 'dark');
+
   console.log('\n== microfone e gravação');
   await page.getByRole('button', { name: 'Novo projeto' }).first().click();
   await shot('12-novo-projeto');
@@ -240,6 +247,36 @@ function parseWav(buf) {
   check('microfone liga', await page.evaluate(() => window.__voztune.engine.micOn));
   const live = await page.evaluate(() => { const f = window.__voztune.engine.last; return f && f.voiced; });
   check('voz ao vivo detectada', !!live);
+
+  console.log('\n== voz em chamadas');
+  await page.getByRole('button', { name: 'Usar em chamadas' }).click();
+  const callDlg = page.getByRole('dialog', { name: 'Usar a voz em chamadas' });
+  check('janela de chamadas abre', await callDlg.isVisible());
+  await callDlg.getByRole('switch', { name: /Enviar a voz para a chamada/ }).click();
+  await page.waitForTimeout(400);
+  check('envio para a chamada liga', await page.evaluate(() => window.__voztune.engine.callOn));
+  const callDb = await page.evaluate(async () => {
+    const stream = window.__voztune.engine.callStream;
+    const ctx = new AudioContext();
+    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    ctx.createMediaStreamSource(stream).connect(an);
+    await ctx.resume();
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 25; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      an.getFloatTimeDomainData(buf);
+      for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    }
+    ctx.close();
+    return peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+  });
+  check('a voz processada chega na saída da chamada', callDb > -40, callDb.toFixed(1) + ' dB');
+  await shot('13a-chamadas');
+  await callDlg.getByRole('switch', { name: /Enviando a voz/ }).click();
+  check('envio para a chamada desliga', !(await page.evaluate(() => window.__voztune.engine.callOn)));
+  await page.keyboard.press('Escape');
+  check('botão volta para "Usar em chamadas"', await page.getByRole('button', { name: 'Usar em chamadas' }).isVisible());
   await page.getByRole('button', { name: 'Gravar', exact: true }).click();
   await page.waitForTimeout(2600);
   await shot('13-gravando');

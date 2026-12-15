@@ -10,9 +10,10 @@ import { confirmDialog } from './Dialogs';
 import { Icon, type IconName } from './Icon';
 import { toast } from './Toasts';
 
-type Tab = 'perfil' | 'audio' | 'editor' | 'export' | 'dados';
+type Tab = 'perfil' | 'aparencia' | 'audio' | 'editor' | 'export' | 'dados';
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'perfil', label: 'Perfil', icon: 'user' },
+  { id: 'aparencia', label: 'Aparência', icon: 'sun' },
   { id: 'audio', label: 'Áudio e microfone', icon: 'mic' },
   { id: 'editor', label: 'Editor', icon: 'sliders' },
   { id: 'export', label: 'Exportação', icon: 'download' },
@@ -75,6 +76,15 @@ export function SettingsModal() {
                 </div>
               </div>
               <p className="field-hint">Seus projetos e áudios ficam salvos só neste navegador, neste computador. Nada é enviado para servidor nenhum.</p>
+            </>
+          )}
+
+          {tab === 'aparencia' && (
+            <>
+              <Row title="Tema" hint="O modo Sistema segue o tema claro ou escuro do seu computador ou celular.">
+                <Seg label="Tema" value={prefs.theme} onChange={(v) => actions.setPrefs({ theme: v })}
+                  options={[{ value: 'dark', label: 'Escuro' }, { value: 'light', label: 'Claro' }, { value: 'system', label: 'Sistema' }]} />
+              </Row>
             </>
           )}
 

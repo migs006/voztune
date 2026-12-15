@@ -30,6 +30,29 @@ Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer). Duplo clique num controle volta ao val
 Projetos, áudios e exportações ficam salvos **no próprio navegador** (IndexedDB). Limpar os dados
 do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço usado.
 
+## Usar a voz com efeito no Discord, Meet ou Zoom
+
+O navegador não consegue criar um microfone novo no computador. Por isso a voz processada vai
+para um **cabo de áudio virtual** gratuito, e o programa da chamada usa a outra ponta dele como
+microfone.
+
+1. Instale o cabo uma vez: **VB-CABLE** no Windows (https://vb-audio.com/Cable/, instale como
+   administrador e reinicie) ou **BlackHole 2ch** no Mac (https://existential.audio/blackhole/).
+   Depois feche e abra o navegador.
+2. No editor, modo **Microfone**, clique em **Usar em chamadas**, escolha "CABLE Input" (ou
+   "BlackHole 2ch") e ligue **Enviar a voz para a chamada**.
+3. No Discord/Meet/Zoom, escolha como microfone **CABLE Output** (ou "BlackHole 2ch"). No Discord,
+   em Voz e vídeo, desligue Supressão de ruído, Cancelamento de eco e Controle automático de
+   ganho: eles tratam o Auto-Tune como ruído e cortam o efeito.
+4. Use fone de ouvido e deixe o editor aberto (a aba pode ficar em segundo plano).
+
+Funciona no Chrome e no Edge no computador. O atraso extra fica perto de 50 a 80 ms.
+
+## Tema
+
+Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
+**Configurações → Aparência** (onde também há a opção **Sistema**, que segue o computador).
+
 ## Controles de afinação
 
 | Controle | O que faz |
@@ -112,7 +135,7 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 80 testes do DSP (precisão, escala, retune, flex-tune, formant, nível, CPU)
-npm run test:e2e     # 45 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm run test:e2e     # 52 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

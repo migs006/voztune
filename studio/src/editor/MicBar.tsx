@@ -6,6 +6,7 @@ import { engine } from '../engine/engine';
 import { INFO } from '../lib/controls';
 import { fmtClock } from '../lib/util';
 import { actions, useStore } from '../store/store';
+import { CallDialog, isVirtual } from './CallDialog';
 import { OutMeter, useEngine } from './Transport';
 
 function InMeter() {
@@ -35,6 +36,7 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
   const [busy, setBusy] = useState(false);
   const [recT0, setRecT0] = useState(0);
   const [, force] = useState(0);
+  const [callOpen, setCallOpen] = useState(false);
 
   useEffect(() => { engine.devices().then(setDevices).catch(() => undefined); }, [engine.micOn]);
   useEffect(() => {
@@ -45,6 +47,10 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
 
   const toggleMic = async () => {
     if (engine.micOn) { await engine.stopMic(); return; }
+    await startMic();
+  };
+
+  const startMic = async () => {
     setBusy(true);
     try {
       engine.setMonitorMic(prefs.monitor);
@@ -52,7 +58,7 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
       const id = await engine.startMic(prefs.deviceId);
       if (id && id !== prefs.deviceId) actions.setPrefs({ deviceId: id });
       setDevices(await engine.devices());
-      if (!prefs.monitor) toast('Microfone ligado. Ponha o fone e ative "Ouvir no fone" para se escutar com o Auto-Tune.', 'info', 6000);
+      if (!prefs.monitor && !engine.callOn) toast('Microfone ligado. Ponha o fone e ative "Ouvir no fone" para se escutar com o Auto-Tune.', 'info', 6000);
     } catch (e) {
       const err = e as DOMException;
       let msg = 'Não foi possível ligar o microfone: ' + err.message;
@@ -96,8 +102,14 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
         <select className="select" aria-label="Microfone" value={prefs.deviceId}
           onChange={async (e) => { actions.setPrefs({ deviceId: e.target.value }); if (engine.micOn) { try { await engine.startMic(e.target.value); } catch (err) { toast((err as Error).message, 'error'); } } }}>
           <option value="">Microfone padrão</option>
-          {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microfone ${i + 1}`}</option>)}
+          {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microfone ${i + 1}`}{isVirtual(d.label) ? ' (cabo virtual, não use aqui)' : ''}</option>)}
         </select>
+      </div>
+
+      <div className="tp-group" onMouseEnter={() => onInfo('Usar em chamadas: manda sua voz com o Auto-Tune e os efeitos para o Discord, o Meet ou o Zoom, por um cabo de áudio virtual.')} onMouseLeave={() => onInfo(null)}>
+        <button type="button" className={'btn' + (engine.callOn ? ' btn-on' : '')} onClick={() => setCallOpen(true)}>
+          <Icon name="call" size={15} /> {engine.callOn ? 'Na chamada' : 'Usar em chamadas'}
+        </button>
       </div>
 
       <div className="tp-group" onMouseEnter={() => onInfo('Ouvir no fone: você escuta a própria voz com o Auto-Tune enquanto canta. Use fone para não dar microfonia.')} onMouseLeave={() => onInfo(null)}>
@@ -108,6 +120,7 @@ export function MicBar({ onTake, onInfo }: { onTake: (buf: AudioBuffer) => void;
         <span className="lvl-label">Entrada</span><InMeter />
         <span className="lvl-label">Saída</span><OutMeter />
       </div>
+      {callOpen && <CallDialog onClose={() => setCallOpen(false)} onStartMic={startMic} />}
     </div>
   );
 }
