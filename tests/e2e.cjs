@@ -112,14 +112,14 @@ function parseWav(buf) {
   check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());
   await page.keyboard.press('Escape');
   await page.locator('.preset-btn').click();
-  await page.getByRole('menuitemradio', { name: /Talkbox/ }).click();
+  await page.getByRole('menuitemradio', { name: /Hide and Seek/ }).click();
   s = await st();
-  check('preset Talkbox liga o talkbox com acorde', s.data.projects[0].settings.talk === 100 && s.data.projects[0].settings.talkHarm === 2);
-  check('harmonia do talkbox marcada', await page.getByRole('group', { name: 'Harmonia do talkbox' }).getByRole('button', { name: 'Acorde' }).getAttribute('aria-pressed') === 'true');
-  await page.locator('#k-talk').focus();
+  check('preset Hide and Seek liga o harmonizador em coral', s.data.projects[0].preset === 'imogen' && s.data.projects[0].settings.harm === 100 && s.data.projects[0].settings.harmMode === 2);
+  check('modo Coral marcado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Coral' }).getAttribute('aria-pressed') === 'true');
+  await page.locator('#k-harm').focus();
   await page.keyboard.press('Home');
   s = await st();
-  check('knob Talkbox desliga', s.data.projects[0].settings.talk === 0);
+  check('knob Harmonizador desliga', s.data.projects[0].settings.harm === 0);
   await page.locator('#k-dist').focus();
   await page.keyboard.press('End');
   await page.getByRole('group', { name: 'Estilo da distorção' }).getByRole('button', { name: 'Rádio' }).click();
@@ -128,7 +128,7 @@ function parseWav(buf) {
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Runaway/ }).click();
   s = await st();
-  check('preset Runaway: distorção pesada + talkbox', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.dist === 80 && s.data.projects[0].settings.distStyle === 2 && s.data.projects[0].settings.talk === 50);
+  check('preset Runaway: distorção fuzz pesada', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.dist === 80 && s.data.projects[0].settings.distStyle === 2);
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
 

@@ -68,7 +68,12 @@ function initialData(): Data {
     }
   }
   // Projetos salvos antes de existir um controle novo recebem o valor padrão
-  for (const p of data.projects) p.settings = { ...defaultTune(), ...p.settings };
+  for (const p of data.projects) {
+    p.settings = { ...defaultTune(), ...p.settings };
+    // o talkbox saiu (virou o harmonizador): apaga os ajustes antigos dele
+    delete (p.settings as unknown as Record<string, unknown>).talk;
+    delete (p.settings as unknown as Record<string, unknown>).talkHarm;
+  }
   return data;
 }
 

@@ -176,15 +176,15 @@ export function TuneRack(p: RackProps) {
               ]} />
           </div>
         </div>
-        <div className="talk-row talk-row-2" onMouseEnter={() => p.setInfo(INFO.talkHarm)} onMouseLeave={() => p.setInfo(null)}>
-          {knob('talk', 48)}
+        <div className="talk-row talk-row-2" onMouseEnter={() => p.setInfo(INFO.harmMode)} onMouseLeave={() => p.setInfo(null)}>
+          {knob('harm', 48)}
           <div className="talk-harm">
-            <span className="field-label">Harmonia do talkbox</span>
-            <Seg<string> label="Harmonia do talkbox" value={String(p.s.talkHarm || 0)} onChange={(v) => p.set({ talkHarm: Number(v) }, true)}
+            <span className="field-label">Vozes do harmonizador</span>
+            <Seg<string> label="Vozes do harmonizador" value={String(p.s.harmMode ?? 2)} onChange={(v) => p.set({ harmMode: Number(v) }, true)}
               options={[
-                { value: '0', label: 'Melodia', title: 'Só a nota que você canta.' },
-                { value: '1', label: '+ Terça', title: 'Acrescenta uma voz uma terça acima, dentro da escala.' },
-                { value: '2', label: 'Acorde', title: 'Terça e quinta acima: o acorde inteiro sai da sua boca.' },
+                { value: '0', label: 'Terça', title: 'Uma voz uma terça acima.' },
+                { value: '1', label: 'Acorde', title: 'Terça e quinta acima.' },
+                { value: '2', label: 'Coral', title: 'Quatro vozes: oitava e quinta abaixo, terça e quinta acima (Hide and Seek).' },
               ]} />
           </div>
         </div>

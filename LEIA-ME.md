@@ -79,7 +79,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Mix | Proporção entre voz afinada e voz original. |
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
 | Distorção | Distorce a voz já afinada, com o volume igual. Estilos: **Leve** (válvula, aquece), **Rádio** (megafone/telefone) e **Fuzz** (voz virando guitarra, como no final de Runaway). Diferente da Saturação dos Efeitos, funciona mesmo com os Efeitos desligados. |
-| Talkbox | Troca a voz por um sintetizador que "fala" com a sua boca (intro de 24K Magic). O sintetizador toca a nota já afinada; as consoantes continuam sendo a sua voz. **Harmonia**: Melodia, + Terça ou Acorde (dentro da escala). |
+| Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, todas travadas na escala, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral (duas abaixo e duas acima). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
@@ -95,7 +95,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 ## Presets
 
 Natural, Travis Scott, T-Pain, Future, Lil Uzi Vert, Don Toliver, Kanye West (808s), Kanye West (final de
-Runaway), Talkbox (24K Magic) e Young Thug.
+Runaway), Imogen Heap (Hide and Seek) e Young Thug.
 
 São **pontos de partida** inspirados nesses artistas, e não as configurações oficiais deles. Cada preset mostra um selo
 (Com fonte / Parte com fonte / Estimativa) e um "De onde vêm esses valores?". A pesquisa completa,
@@ -157,7 +157,7 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 128 testes do DSP (precisão, escala, retune, flex-tune, formant, talkbox, distorção, nível, CPU)
+npm test             # 124 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, distorção, nível, CPU)
 npm run test:e2e     # 74 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 

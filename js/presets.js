@@ -19,8 +19,8 @@ const DEFAULT_SETTINGS = {
   transpose: 0,      // semitons
   formant: 0,        // semitons
   octave: 0,         // % camada uma oitava abaixo
-  talk: 0,           // % talkbox (sintetizador falando pela sua boca)
-  talkHarm: 0,       // harmonia do talkbox: 0 nenhuma, 1 terça, 2 acorde
+  harm: 0,           // % vozes do harmonizador (coro em acorde)
+  harmMode: 2,       // vozes: 0 terça, 1 acorde, 2 coral
   dist: 0,           // % distorção da voz
   distStyle: 2,      // estilo: 0 leve (válvula), 1 rádio, 2 fuzz (guitarra)
   // Timbre
@@ -155,16 +155,16 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'runaway', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com um sintetizador falando junto.',
+    id: 'runaway', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com uma voz grave por baixo.',
     basis: 'estimativa',
-    sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder/talkbox. Por isso: distorção fuzz forte (80%, na aba Auto-Tune), talkbox a 50%, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
+    sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder. Por isso: distorção fuzz forte (80%, na aba Auto-Tune), uma voz uma oitava abaixo (25%) para dar peso, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
     sources: [
       { label: 'Wikipedia: Runaway', url: 'https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)' },
       { label: 'Mixdown: análise do My Beautiful Dark Twisted Fantasy', url: 'https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/' },
       { label: 'Splice: recriando o final de Runaway (VocalSynth 2)', url: 'https://splice.com/blog/?p=5035' },
     ],
     settings: {
-      retune: 25, humanize: 0, octave: 20, talk: 50, talkHarm: 0, dist: 80, distStyle: 2,
+      retune: 25, humanize: 0, octave: 25, dist: 80, distStyle: 2,
       hp: 150, body: 3, presence: -2, air: -8, lp: 4500, drive: 10,
       dblAmount: 40, dblDetune: 15, dblWidth: 90,
       delayDiv: '1/4', delayFb: 30, delayTone: 2500, delayMix: 12,
@@ -172,19 +172,20 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'talkbox', name: 'Talkbox (24K Magic)', desc: 'Sintetizador falando pela sua boca, com acorde, como a intro de 24K Magic.',
-    basis: 'estimativa',
-    sourced: 'A intro de 24K Magic é um talkbox de verdade, tocado por Byron "Mr. Talkbox" Chambers com o Bruno Mars (créditos da música). Um talkbox manda o som de um teclado por um tubo até a boca, que dá forma às palavras. O VozTune faz isso digitalmente: um sintetizador toca a nota afinada e o formato da sua boca filtra ele. Notas travadas (retune 0) imitam o teclado; o acorde imita as harmonias empilhadas. Timbre e ambiência são estimativa.',
+    id: 'imogen', name: 'Imogen Heap (Hide and Seek)', desc: 'Coro de vozes suas em acorde, todas travadas na nota, num salão grande.',
+    basis: 'parcial',
+    sourced: 'Hide and Seek foi feita só com a voz dela passando por um harmonizador da DigiTech (linha Vocalist): ela tocava os acordes num teclado e o aparelho criava cópias da voz em cada nota, com timbre robótico. O modelo exato não é confirmado. No VozTune não há teclado, então o Harmonizador monta o acorde pela escala a partir da nota que você canta (modo Coral: oitava abaixo, quinta abaixo, terça e quinta acima). Retune 0 deixa as vozes travadas como no aparelho. Reverb grande é estimativa.',
     sources: [
-      { label: 'Wikipedia: 24K Magic (créditos)', url: 'https://en.wikipedia.org/wiki/24K_Magic_(song)' },
-      { label: 'MusicRadar: como montar um talkbox com plugins', url: 'https://www.musicradar.com/tutorials/music-production-tutorials/i-was-like-what-in-the-world-is-that-it-deeply-moved-me-build-your-own-expressive-talkbox-with-plugins' },
+      { label: 'MusicRadar: Hide and Seek', url: 'https://www.musicradar.com/artists/imogen-heap-hide-and-seek' },
+      { label: 'Ethan Hein: Imogen Heap e a harmonia artificial', url: 'https://ethanhein.substack.com/p/imogen-heap' },
+      { label: 'Fórum Renoise: que harmonizador ela usa', url: 'https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340' },
     ],
     settings: {
-      retune: 0, humanize: 0, talk: 100, talkHarm: 2,
-      hp: 120, body: 1, presence: 3, air: -2, lp: 9000, drive: 10,
-      dblAmount: 20, dblDetune: 8, dblWidth: 70,
-      delayDiv: '1/8', delayFb: 20, delayTone: 4000, delayMix: 8,
-      revSize: 1.2, revDamp: 50, revPredelay: 15, revMix: 9,
+      retune: 0, humanize: 0, harm: 100, harmMode: 2,
+      hp: 100, body: 0, presence: 1, air: 3, lp: 16000, drive: 0,
+      dblAmount: 0, dblDetune: 8, dblWidth: 70,
+      delayDiv: '1/4', delayFb: 20, delayTone: 4000, delayMix: 0,
+      revSize: 2.4, revDamp: 40, revPredelay: 25, revMix: 22,
     },
   },
   {

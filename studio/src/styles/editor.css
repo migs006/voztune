@@ -290,7 +290,7 @@
 [data-theme='light'] .rack .seg button { color: var(--text-2); }
 [data-theme='light'] .rack .seg button[aria-pressed='true'] { background: #ffffff; color: var(--accent-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
 
-/* talkbox */
+/* distorção e harmonizador */
 .talk-row { display: grid; grid-template-columns: 80px 1fr; gap: 12px; align-items: center; margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .talk-harm { display: grid; gap: 6px; }
 .talk-harm .seg { display: flex; width: 100%; }

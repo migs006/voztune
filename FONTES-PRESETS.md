@@ -42,16 +42,25 @@ os valores vieram da medição do acapella oficial:
 
 Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
-## Talkbox (24K Magic) e Kanye West (final de Runaway)
+## Imogen Heap (Hide and Seek) e Kanye West (final de Runaway)
 
-Os dois usam o **talkbox** novo do VozTune: um sintetizador (onda dente-de-serra) toca a nota já
-afinada e o formato da boca, medido na sua voz por LPC (predição linear, ~25 ms), filtra esse
-sintetizador. É o que um talkbox faz com o tubo na boca. As consoantes continuam sendo a sua voz.
+*Hide and Seek* foi feita só com a voz dela passando por um **harmonizador** da DigiTech (linha
+Vocalist), controlado por um teclado: o aparelho cria cópias da voz em cada nota do acorde, com
+timbre robótico. O **Harmonizador** do VozTune faz o mesmo sem teclado: cada voz é uma cópia da sua
+voz (grãos PSOLA centrados nos pulsos da voz, formantes preservados), afinada numa nota do acorde
+montado pela escala a partir da nota cantada. No modo Coral são quatro vozes: oitava abaixo, quinta
+abaixo, terça acima e quinta acima. Cada voz tem uma desafinação fixa pequena (4 a 7 cents) para
+soar como pessoas diferentes.
+
+Ele substituiu o talkbox (preset "24K Magic"), que foi retirado. O talkbox igualava o volume do
+sintetizador ao da voz devagar (~0,3 s); no começo de uma nota nova o som podia sair até ~9 dB alto
+demais ou baixo demais. O harmonizador usa a própria voz, então o volume já sai certo, e um
+limitador suave segura os picos de quando várias vozes coincidem.
 
 | Preset | O que tem fonte | Fonte |
 |---|---|---|
-| Talkbox (24K Magic) | A intro é um talkbox de verdade, tocado por Byron "Mr. Talkbox" Chambers com o Bruno Mars. Notas travadas (retune 0) e acorde imitam o teclado e as harmonias empilhadas; timbre é estimativa | [Wikipedia: 24K Magic](https://en.wikipedia.org/wiki/24K_Magic_(song)), [MusicRadar: talkbox com plugins](https://www.musicradar.com/tutorials/music-production-tutorials/i-was-like-what-in-the-world-is-that-it-deeply-moved-me-build-your-own-expressive-talkbox-with-plugins) |
-| Kanye West (final de Runaway) | Não há créditos técnicos. As descrições falam em Auto-Tune muito distorcido soando como guitarra; a mais citada fala em vocoder. Uma recriação em plugin (Splice) diz que distorção e afinação fazem a maior parte, com um pouco de vocoder/talkbox. Daí: distorção Fuzz 80% (aba Auto-Tune), talkbox 50%, timbre abafado (corta agudos em 4,5 kHz). Tudo estimativa | [Wikipedia: Runaway](https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)), [Mixdown](https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/), [Splice](https://splice.com/blog/?p=5035) |
+| Imogen Heap (Hide and Seek) | Harmonizador DigiTech controlado por teclado, voz como único som (modelo exato não confirmado). Retune 0 e modo Coral imitam o aparelho; o reverb grande é estimativa | [MusicRadar](https://www.musicradar.com/artists/imogen-heap-hide-and-seek), [Ethan Hein](https://ethanhein.substack.com/p/imogen-heap), [Fórum Renoise](https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340) |
+| Kanye West (final de Runaway) | Não há créditos técnicos. As descrições falam em Auto-Tune muito distorcido soando como guitarra; a mais citada fala em vocoder. Uma recriação em plugin (Splice) diz que distorção e afinação fazem a maior parte. Daí: distorção Fuzz 80% (aba Auto-Tune), uma voz uma oitava abaixo (25%), timbre abafado (corta agudos em 4,5 kHz). Tudo estimativa | [Wikipedia: Runaway](https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)), [Mixdown](https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/), [Splice](https://splice.com/blog/?p=5035) |
 
 ## Travis Scott: medição do acapella de STARGAZING
 
