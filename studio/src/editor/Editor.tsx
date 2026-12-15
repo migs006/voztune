@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MenuButton, Seg } from '../components/Controls';
 import { confirmDialog, promptDialog } from '../components/Dialogs';
-import { Icon } from '../components/Icon';
+import { Icon, Logo } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { engine } from '../engine/engine';
 import { allowedNotes } from '../engine/dsp';
 import { analyzePitch, keyFromCurve, type PitchCurve } from '../engine/offline';
 import { INFO } from '../lib/controls';
 import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
+import { normalizeSynth, type SynthNote, type SynthPatch } from '../lib/synth';
 import { go, href } from '../lib/router';
 import type { TuneSettings } from '../lib/types';
 import { cx, fmtClock } from '../lib/util';
@@ -17,6 +18,8 @@ import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
 import { MicBar } from './MicBar';
 import { FxRack, TuneRack, type RackProps } from './Rack';
+import { SynthKeys } from './SynthKeys';
+import { SynthRack } from './SynthRack';
 import { Transport, ZoomControls, useEngine } from './Transport';
 import { GUTTER, type View } from './view';
 
@@ -30,6 +33,11 @@ function sameSound(a: TuneSettings, b: TuneSettings) {
   }
   return true;
 }
+
+const NO_NOTES: SynthNote[] = [];
+
+/** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
+interface Snap { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[] }
 
 function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
 
@@ -48,7 +56,7 @@ export function Editor({ id }: { id: string }) {
   const [analyzing, setAnalyzing] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [plotW, setPlotW] = useState(600);
-  const [tab, setTab] = useState<'tune' | 'fx'>('tune');
+  const [tab, setTab] = useState<'tune' | 'fx' | 'synth'>('tune');
   const [info, setInfoState] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [beatOpen, setBeatOpen] = useState(false);
@@ -62,6 +70,9 @@ export function Editor({ id }: { id: string }) {
   const s = project?.settings || defaultTune();
   const autotuneOn = project?.autotuneOn ?? true;
   const fxOn = project?.fxOn ?? true;
+  const synthRaw = project?.synth;
+  const synth = useMemo(() => normalizeSynth(synthRaw), [synthRaw]);
+  const synthNotes = project?.synthNotes || NO_NOTES;
 
   // ---------------------------------------------------------------- ajuda
   const setInfo = useCallback((t: string | null) => {
@@ -73,20 +84,44 @@ export function Editor({ id }: { id: string }) {
   // ---------------------------------------------------------------- desfazer / refazer
   // Mexer continuamente no mesmo controle vira um passo só; ações pontuais
   // (duplo clique, preset, tom) sempre viram um passo próprio.
-  const undo = useRef<{ past: TuneSettings[]; future: TuneSettings[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
+  const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
+  const snap = (p: { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[] }): Snap => ({ settings: p.settings, synth: p.synth, synthNotes: p.synthNotes });
 
-  const commit = useCallback((next: TuneSettings, extra: { preset?: string } = {}, group = '') => {
+  const record = useCallback((group: string) => {
     if (!project) return;
     const u = undo.current;
     const now = performance.now();
-    if (!group || group !== u.group || now - u.last > 600) { u.past.push(project.settings); if (u.past.length > 100) u.past.shift(); }
+    if (!group || group !== u.group || now - u.last > 600) { u.past.push(snap(project)); if (u.past.length > 100) u.past.shift(); }
     u.last = now;
     u.group = group;
     u.future = [];
+  }, [project]);
+
+  const commit = useCallback((next: TuneSettings, extra: { preset?: string } = {}, group = '') => {
+    if (!project) return;
+    record(group);
     actions.updateProject(project.id, { settings: next, ...extra });
     bump((x) => x + 1);
-  }, [project]);
+  }, [project, record]);
+
+  const setSynth = useCallback((patch: Partial<SynthPatch>, discrete = false) => {
+    if (!project) return;
+    record(discrete ? '' : 'synth:' + Object.keys(patch).sort().join(','));
+    actions.updateProject(project.id, { synth: { ...synth, ...patch } });
+    bump((x) => x + 1);
+  }, [project, record, synth]);
+
+  /** Troca a faixa do synth (sempre um passo próprio do desfazer). Lê o estado atual. */
+  const setNotes = useCallback((fn: (cur: SynthNote[]) => SynthNote[]) => {
+    const p = getState().data.projects.find((x) => x.id === id);
+    if (!p) return;
+    const u = undo.current;
+    u.past.push(snap(p)); if (u.past.length > 100) u.past.shift();
+    u.future = []; u.group = '';
+    actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []) });
+    bump((x) => x + 1);
+  }, [id]);
 
   const set = useCallback((patch: Partial<TuneSettings>, discrete = false) =>
     commit({ ...s, ...patch }, {}, discrete ? '' : Object.keys(patch).sort().join(',')), [commit, s]);
@@ -95,18 +130,18 @@ export function Editor({ id }: { id: string }) {
     const u = undo.current;
     const prev = u.past.pop();
     if (!prev || !project) return;
-    u.future.push(project.settings);
+    u.future.push(snap(project));
     u.group = '';
-    actions.updateProject(project.id, { settings: prev });
+    actions.updateProject(project.id, prev);
     bump((x) => x + 1);
   }, [project]);
   const doRedo = useCallback(() => {
     const u = undo.current;
     const next = u.future.pop();
     if (!next || !project) return;
-    u.past.push(project.settings);
+    u.past.push(snap(project));
     u.group = '';
-    actions.updateProject(project.id, { settings: next });
+    actions.updateProject(project.id, next);
     bump((x) => x + 1);
   }, [project]);
 
@@ -158,6 +193,9 @@ export function Editor({ id }: { id: string }) {
     engine.setMonitorMic(prefs.monitor);
     engine.init().catch((e) => toast((e as Error).message, 'error', 8000));
     return () => {
+      if (engine.synthRecording) engine.stopSynthRec();
+      engine.synthAllOff();
+      engine.setSynthNotes([]);
       engine.pause();
       engine.stopMic();
       engine.stopCall();
@@ -191,7 +229,9 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => { engine.setBeatVolume(project?.beatVol ?? -6); }, [project?.beatVol]);
 
   // parâmetros -> motor
+  useEffect(() => { engine.setSynth(synth); }, [synth]);
   useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
+  useEffect(() => { engine.setSynthNotes(synthNotes); }, [synthNotes]);
 
   // ---------------------------------------------------------------- análise de afinação (arquivo inteiro)
   const pitchSig = PITCH_KEYS.map((k) => JSON.stringify(s[k])).join('|');
@@ -344,6 +384,16 @@ export function Editor({ id }: { id: string }) {
     );
   }
 
+  // faixa do synth: grava por cima do trecho tocado (o resto da faixa fica)
+  const recordSynth = () => {
+    void engine.startSynthRec((r) => {
+      setNotes((cur) => [...cur.filter((n) => n.t < r.from || n.t >= r.to), ...r.notes].sort((a, b) => a.t - b.t));
+      toast(r.notes.length ? `${r.notes.length} ${r.notes.length === 1 ? 'nota gravada' : 'notas gravadas'} na faixa do synth.` : 'Nenhuma nota tocada: a faixa não mudou nesse trecho.', 'info', 3500);
+    });
+  };
+  const canRecordSynth = mode === 'file' && !!buffer;
+  const synthOn = synth.voice > 0 || synthNotes.length > 0;
+
   const rackProps: RackProps = {
     s, defaults: presetBase, set,
     autotuneOn, setAutotuneOn: (v) => actions.updateProject(project.id, { autotuneOn: v }),
@@ -356,7 +406,7 @@ export function Editor({ id }: { id: string }) {
   return (
     <div className="editor">
       <header className="ed-head">
-        <a className="icon-btn" href={href({ page: 'projects' })} aria-label="Voltar para Meus projetos" title="Meus projetos"><Icon name="chevronLeft" size={18} /></a>
+        <a className="ed-logo" href={href({ page: 'home' })} aria-label="VozTune, início" title="Voltar ao início"><Logo size={30} /></a>
         <div className="ed-title">
           {editingName ? (
             <input className="input ed-name-input" defaultValue={project.name} autoFocus maxLength={80} aria-label="Nome do projeto"
@@ -425,12 +475,18 @@ export function Editor({ id }: { id: string }) {
             </div>
           ) : (
             <>
-            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn}
+            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes}
               mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo} />
             {mode === 'file' && buffer && <ZoomControls view={view} setView={setView} plotW={plotW} />}
             </>
           )}
         </div>
+        {tab === 'synth' && (
+          <SynthKeys canRecord={canRecordSynth} recording={engine.synthRecording}
+            recordHint={canRecordSynth ? 'Toca o áudio do projeto a partir do cursor e grava o que você tocar no synth' : 'Para gravar a faixa do synth, use o modo Arquivo (com um áudio no projeto): você toca junto com ele.'}
+            onRecord={recordSynth} onStop={() => engine.stopSynthRec()}
+            notes={synthNotes.length} onClear={() => setNotes(() => [])} onInfo={setInfo} />
+        )}
         {mode === 'file'
           ? <Transport view={view} plotW={plotW} onInfo={setInfo} />
           : <MicBar onTake={onTake} onInfo={setInfo} hasBeat={!!beatBuf} />}
@@ -444,9 +500,12 @@ export function Editor({ id }: { id: string }) {
           <button type="button" role="tab" aria-selected={tab === 'fx'} className={cx('rack-tab', tab === 'fx' && 'active')} onClick={() => setTab('fx')}>
             <span className={cx('tab-led', fxOn && 'on')} /> Efeitos
           </button>
+          <button type="button" role="tab" aria-selected={tab === 'synth'} className={cx('rack-tab', tab === 'synth' && 'active')} onClick={() => setTab('synth')}>
+            <span className={cx('tab-led', synthOn && 'on')} /> Synth
+          </button>
         </div>
         <div className="rack-scroll">
-          {tab === 'tune' ? <TuneRack {...rackProps} /> : <FxRack {...rackProps} />}
+          {tab === 'tune' ? <TuneRack {...rackProps} /> : tab === 'fx' ? <FxRack {...rackProps} /> : <SynthRack synth={synth} set={setSynth} setInfo={setInfo} />}
         </div>
         {prefs.showInfo && (
           <div className="info-strip" aria-live="polite">

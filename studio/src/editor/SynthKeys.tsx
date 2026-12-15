@@ -1,0 +1,149 @@
+/*
+ * Teclado do synth embaixo da linha do tempo: piano na tela (clique ou arraste)
+ * e teclas do computador (A W S E D F T G Y H U J K O L P Ç; Z e X mudam a oitava).
+ * Também grava a faixa do synth tocando junto com o áudio do projeto.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { confirmDialog } from '../components/Dialogs';
+import { Icon } from '../components/Icon';
+import { engine } from '../engine/engine';
+import { KEYMAP } from '../lib/synth';
+import { cx } from '../lib/util';
+
+const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+const BLACK_AFTER: Record<number, number> = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // pc -> índice da branca à esquerda
+const OCTS = 2;
+
+interface Props {
+  canRecord: boolean;
+  recordHint: string;
+  recording: boolean;
+  onRecord: () => void;
+  onStop: () => void;
+  notes: number;
+  onClear: () => void;
+  onInfo: (t: string | null) => void;
+}
+
+const noteLabel = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+
+export function SynthKeys({ canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo }: Props) {
+  const [base, setBase] = useState(48); // Dó 3
+  const [down, setDown] = useState<Set<number>>(new Set());
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  const pcKeys = useRef(new Map<string, number>()); // tecla do computador -> nota tocada
+  const mouse = useRef<number | null>(null);
+
+  const press = (n: number, on: boolean) => {
+    void engine.synthKey(n, on);
+    setDown((d) => { const x = new Set(d); if (on) x.add(n); else x.delete(n); return x; });
+  };
+
+  // teclado do computador
+  useEffect(() => {
+    const busy = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    };
+    const kd = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || busy(e) || document.querySelector('.scrim')) return;
+      if (e.code === 'KeyZ' || e.code === 'KeyX') {
+        e.preventDefault();
+        if (!e.repeat) setBase((b) => Math.max(24, Math.min(84, b + (e.code === 'KeyZ' ? -12 : 12))));
+        return;
+      }
+      const off = KEYMAP[e.code];
+      if (off === undefined) return;
+      e.preventDefault();
+      if (e.repeat || pcKeys.current.has(e.code)) return;
+      const n = baseRef.current + off;
+      pcKeys.current.set(e.code, n);
+      press(n, true);
+    };
+    const ku = (e: KeyboardEvent) => {
+      const n = pcKeys.current.get(e.code);
+      if (n === undefined) return;
+      pcKeys.current.delete(e.code);
+      press(n, false);
+    };
+    const blur = () => { pcKeys.current.clear(); mouse.current = null; setDown(new Set()); engine.synthAllOff(); };
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+      window.removeEventListener('blur', blur);
+      if (engine.synthRecording) engine.stopSynthRec();
+      engine.synthAllOff();
+    };
+  }, []);
+
+  // mouse/toque: aperta, arrasta de uma tecla para outra, solta em qualquer lugar
+  useEffect(() => {
+    const up = () => { if (mouse.current !== null) { press(mouse.current, false); mouse.current = null; } };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+  }, []);
+  const keyDown = (n: number) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
+    if (mouse.current !== null) press(mouse.current, false);
+    mouse.current = n;
+    press(n, true);
+  };
+  const keyEnter = (n: number) => () => {
+    if (mouse.current === null || mouse.current === n) return;
+    press(mouse.current, false);
+    mouse.current = n;
+    press(n, true);
+  };
+
+  const whites: number[] = [];
+  for (let o = 0; o < OCTS; o++) for (const pc of WHITE_PCS) whites.push(base + 12 * o + pc);
+  whites.push(base + 12 * OCTS);
+  const W = whites.length;
+  const blacks: { n: number; left: number }[] = [];
+  for (let o = 0; o < OCTS; o++) for (const [pc, wi] of Object.entries(BLACK_AFTER)) blacks.push({ n: base + 12 * o + Number(pc), left: (o * 7 + wi + 1) / W });
+
+  return (
+    <div className="synth-keys" onMouseEnter={() => onInfo('Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
+      <div className="sk-side">
+        <div className="sk-oct" role="group" aria-label="Oitava do teclado">
+          <button type="button" className="icon-btn" aria-label="Oitava abaixo (Z)" title="Oitava abaixo (Z)" disabled={base <= 24} onClick={() => setBase((b) => b - 12)}><Icon name="chevronLeft" size={16} /></button>
+          <span className="mono sk-oct-label">{noteLabel(base)}</span>
+          <button type="button" className="icon-btn" aria-label="Oitava acima (X)" title="Oitava acima (X)" disabled={base >= 84} onClick={() => setBase((b) => b + 12)}><Icon name="chevronRight" size={16} /></button>
+        </div>
+        {recording ? (
+          <button type="button" className="btn btn-sm sk-rec on" onClick={onStop}><Icon name="stop" size={13} /> Parar</button>
+        ) : (
+          <button type="button" className="btn btn-sm sk-rec" disabled={!canRecord} title={recordHint} onClick={onRecord}><Icon name="record" size={13} /> Gravar faixa</button>
+        )}
+        <div className="sk-track">
+          <span className="sk-count">{notes ? `${notes} ${notes === 1 ? 'nota' : 'notas'} na faixa` : 'Faixa vazia'}</span>
+          {notes > 0 && !recording && (
+            <button type="button" className="link-btn" onClick={async () => {
+              if (await confirmDialog('Apagar a faixa do synth?', `As ${notes} notas gravadas serão apagadas. Ctrl+Z desfaz.`, 'Apagar', true)) onClear();
+            }}>Apagar</button>
+          )}
+        </div>
+      </div>
+      <div className="sk-piano" role="group" aria-label="Teclado do synth">
+        {whites.map((n) => (
+          <button key={n} type="button" tabIndex={-1} className={cx('sk-w', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
+            onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)}>
+            {n % 12 === 0 && <span>{noteLabel(n)}</span>}
+          </button>
+        ))}
+        {blacks.map(({ n, left }) => (
+          <button key={n} type="button" tabIndex={-1} className={cx('sk-b', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
+            style={{ left: `calc(${left * 100}% - ${0.32 * 100 / W}%)`, width: `${0.64 * 100 / W}%` }}
+            onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)} />
+        ))}
+      </div>
+    </div>
+  );
+}

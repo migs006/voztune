@@ -3,9 +3,12 @@
  *   fonte (arquivo ou microfone) -> ganho -> autotune (worklet) -> cadeia de efeitos -> volume -> saída
  * Reprodução de arquivo, microfone ao vivo e gravação passam todos por aqui.
  * O beat (instrumental) toca por fora da cadeia: beat -> atraso -> volume do beat -> saída.
+ * O synth do teclado também: moog (worklet) -> volume -> saída. O synth que segue a voz
+ * roda dentro do próprio autotune.
  */
+import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { TuneSettings } from '../lib/types';
-import { applyChain, fminOf, loadWorklet, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
+import { applyChain, fminOf, loadWorklet, makeMoog, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
 
 export interface PitchFrame {
   t: number;          // tempo (s) na linha do tempo do arquivo, ou do contexto no modo microfone
@@ -17,6 +20,9 @@ export interface PitchFrame {
 }
 
 type Mode = 'file' | 'mic';
+
+/** Resultado de uma gravação da faixa do synth: notas tocadas entre `from` e `to` (s). */
+export interface SynthTake { from: number; to: number; notes: SynthNote[] }
 
 class Engine {
   ctx: AudioContext | null = null;
@@ -61,6 +67,14 @@ class Engine {
   private callEl: HTMLAudioElement | null = null;
   callOn = false;
   callDeviceId = '';
+
+  // synth do teclado (ao vivo e a faixa gravada)
+  private moog: AudioWorkletNode | null = null;
+  private moogOut: GainNode | null = null;
+  private synth: SynthPatch | null = null;
+  private synthNotes: SynthNote[] = [];
+  private synthRec: { from: number; notes: SynthNote[]; open: Map<number, number>; done: (r: SynthTake) => void } | null = null;
+  private heldKeys = new Set<number>();
 
   private settings: TuneSettings | null = null;
   private autotuneOn = true;
@@ -117,6 +131,11 @@ class Engine {
       this.beatOut = ctx.createGain();
       this.beatDelay.connect(this.beatOut);
       this.beatOut.connect(ctx.destination);
+      this.moog = makeMoog(ctx);
+      this.moogOut = ctx.createGain();
+      this.moog.connect(this.moogOut);
+      this.moogOut.connect(ctx.destination);
+      if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth) });
       this.pushAll();
     })();
     this.initP.catch(() => { this.initP = null; });
@@ -176,6 +195,10 @@ class Engine {
       const b = this.volumeDb > -40 && this.beatVolDb > -40 ? Math.pow(10, (this.volumeDb + this.beatVolDb) / 20) : 0;
       this.beatOut.gain.setTargetAtTime(b, this.ctx.currentTime, 0.015);
     }
+    if (this.moogOut) {
+      const m = this.volumeDb > -40 ? Math.pow(10, this.volumeDb / 20) : 0;
+      this.moogOut.gain.setTargetAtTime(m, this.ctx.currentTime, 0.015);
+    }
     // no arquivo o beat espera o mesmo tempo que o autotune leva; ao vivo toca na hora
     if (this.beatDelay) this.beatDelay.delayTime.value = this.mode === 'file' ? Math.min(0.9, this.latency) : 0;
   }
@@ -231,7 +254,7 @@ class Engine {
   private rebuildTuner(fmin: number) {
     if (!this.ctx || !this.tuner || !this.inGain || !this.chain) return;
     const old = this.tuner;
-    const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn) : undefined, fmin);
+    const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn, this.synth) : undefined, fmin);
     t.port.onmessage = (e) => this.onTuner(e.data);
     this.inGain.connect(t);
     t.connect(this.chain.input);
@@ -246,7 +269,7 @@ class Engine {
     const s = this.settings;
     if (!s || !this.tuner || !this.chain) return;
     if (fminOf(s) !== this.tunerFmin) this.rebuildTuner(fminOf(s));
-    this.tuner.port.postMessage(tunerMessage(s, this.compare || !this.autotuneOn));
+    this.tuner.port.postMessage(tunerMessage(s, this.compare || !this.autotuneOn, this.synth));
     const fx = this.fxOn && !this.compare;
     applyChain(this.chain, s, fx, true);
     // a resposta ao impulso do reverb é cara: só refaz quando tamanho/escurecimento mudam
@@ -295,8 +318,10 @@ class Engine {
       if (this.src !== src) return;
       this.src = null;
       this.stopBeat();
+      this.moog?.port.postMessage({ type: 'seqStop' });
       this.playing = false;
       this.offset = this.buffer ? this.buffer.duration : 0;
+      if (this.synthRec) this.finishSynthRec(this.duration);
       this.emit();
     };
     src.start(0, at);
@@ -309,6 +334,7 @@ class Engine {
     this.startedAt = ctx.currentTime;
     this.offset = at;
     this.playing = true;
+    this.startSeq(at);
     this.emit();
   }
 
@@ -335,13 +361,14 @@ class Engine {
       if (on) { this.offset = this.position(); this.startedAt = this.ctx!.currentTime; }
       this.src.loop = on;
       // o beat precisa voltar junto com a voz: recomeça os dois do ponto atual
-      if (this.beat && this.playing) this.play(this.position());
+      if ((this.beat || this.synthNotes.length) && this.playing) this.play(this.position());
     }
     this.emit();
   }
 
   private stopSource() {
     this.stopBeat();
+    this.moog?.port.postMessage({ type: 'seqStop' });
     if (this.src) {
       const s = this.src;
       this.src = null;
@@ -357,6 +384,7 @@ class Engine {
     else await this.stopMic();
     this.stopBeat();
     this.beatPlaying = false;
+    this.synthAllOff();
     this.mode = mode;
     this.applyMonitor();
     this.emit();
@@ -457,6 +485,100 @@ class Engine {
     }
     this.recChunks = [];
     return buf;
+  }
+
+  // ---------------------------------------------------------------- synth
+  /** Som do synth (vale para o teclado e para o synth que segue a voz). */
+  setSynth(p: SynthPatch) {
+    this.synth = p;
+    this.moog?.port.postMessage({ type: 'patch', patch: synthToDsp(p) });
+    if (this.settings && this.tuner) this.tuner.port.postMessage(tunerMessage(this.settings, this.compare || !this.autotuneOn, p));
+  }
+
+  /** Faixa gravada no teclado. Se estiver tocando, passa a tocar a nova versão. */
+  setSynthNotes(notes: SynthNote[]) {
+    this.synthNotes = notes;
+    if (this.playing && this.mode === 'file') this.startSeq(this.position());
+  }
+
+  /** Toca a faixa a partir de `pos` s, no mesmo atraso da voz que sai do autotune. */
+  private startSeq(pos: number) {
+    if (!this.moog || !this.ctx) return;
+    if (!this.synthNotes.length || this.synthRec || this.mode !== 'file') { this.moog.port.postMessage({ type: 'seqStop' }); return; }
+    const sr = this.ctx.sampleRate;
+    this.moog.port.postMessage({
+      type: 'seq', notes: this.synthNotes,
+      start: Math.round((this.ctx.currentTime + this.latency) * sr),
+      pos0: pos, loop: this.loop && this.buffer ? this.buffer.duration : 0,
+    });
+  }
+
+  /** Tecla do synth apertada (on = true) ou solta. Ao gravar, vira nota na faixa. */
+  async synthKey(n: number, on: boolean) {
+    if (on) {
+      if (this.heldKeys.has(n)) return;
+      this.heldKeys.add(n);
+    } else {
+      if (!this.heldKeys.has(n)) return;
+      this.heldKeys.delete(n);
+    }
+    await this.init();
+    if (on) await this.ctx!.resume();
+    this.moog?.port.postMessage({ type: on ? 'on' : 'off', n });
+    const r = this.synthRec;
+    if (r && this.playing) {
+      // a voz que você ouve agora saiu do autotune `latency` s atrasada
+      const t = Math.max(0, this.position() - this.latency);
+      if (on) r.open.set(n, t);
+      else {
+        const t0 = r.open.get(n);
+        r.open.delete(n);
+        if (t0 !== undefined) r.notes.push({ t: t0, d: Math.max(0.02, t - t0), n });
+      }
+    }
+    this.emit();
+  }
+
+  /** Solta todas as teclas (ao trocar de aba, perder o foco da janela, etc.). */
+  synthAllOff() {
+    if (this.synthRec) for (const n of [...this.heldKeys]) void this.synthKey(n, false);
+    this.heldKeys.clear();
+    this.moog?.port.postMessage({ type: 'allOff' });
+  }
+
+  get synthRecording() { return !!this.synthRec; }
+
+  /**
+   * Grava a faixa do synth tocando junto com o áudio do projeto, a partir da posição
+   * atual. `done` recebe as notas e o trecho gravado quando parar (ou o áudio acabar).
+   */
+  async startSynthRec(done: (r: SynthTake) => void) {
+    if (!this.buffer || this.synthRec) return;
+    await this.init();
+    if (this.mode !== 'file') await this.setMode('file');
+    if (this.loop) this.setLoop(false);
+    let from = this.position();
+    if (from >= this.buffer.duration - 0.05) from = 0;
+    this.synthRec = { from, notes: [], open: new Map(), done };
+    await this.play(from);
+    this.emit();
+  }
+
+  stopSynthRec() {
+    if (!this.synthRec) return;
+    const end = Math.max(0, this.position() - this.latency);
+    this.pause();
+    this.finishSynthRec(end);
+  }
+
+  private finishSynthRec(end: number) {
+    const r = this.synthRec;
+    if (!r) return;
+    this.synthRec = null;
+    for (const [n, t0] of r.open) r.notes.push({ t: t0, d: Math.max(0.02, end - t0), n });
+    r.notes.sort((a, b) => a.t - b.t);
+    r.done({ from: r.from, to: Math.max(r.from, end), notes: r.notes });
+    this.emit();
   }
 
   // ---------------------------------------------------------------- chamadas

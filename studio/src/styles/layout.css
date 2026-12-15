@@ -2,6 +2,7 @@
 .app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100%; }
 .main { overflow: auto; position: relative; background: var(--bg); }
 .in-editor .main { overflow: hidden; }
+.app.in-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 
 /* ------------------------------------------------------------------ barra lateral */
 .sidebar {

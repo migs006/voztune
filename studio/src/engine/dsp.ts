@@ -1,4 +1,5 @@
 /* Ponte entre as configurações do projeto e o motor de áudio em /js. */
+import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { TuneSettings, VoiceRange } from '../lib/types';
 
 /** Nota mais grave acompanhada em cada faixa de voz (Hz). Menor = mais atraso. */
@@ -12,8 +13,10 @@ export function allowedNotes(s: TuneSettings): boolean[] {
   return scaleNotes(s.key, s.scale);
 }
 
-export function tunerMessage(s: TuneSettings, bypass: boolean) {
+export function tunerMessage(s: TuneSettings, bypass: boolean, synth?: SynthPatch | null) {
   return {
+    synth: synth ? synth.voice : 0,
+    synthPatch: synth ? synthToDsp(synth) : undefined,
     type: 'params',
     retune: s.retune, humanize: s.humanize, mix: s.mix, flex: s.flex,
     transpose: s.transpose, formant: s.formant, octave: s.octave,
@@ -73,6 +76,14 @@ export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tune
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
     channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
     processorOptions: params ? { params, fmin } : { fmin },
+  });
+}
+
+/** Synth do teclado. `seq` toca a faixa gravada a partir do quadro `start` (renderização offline). */
+export function makeMoog(ctx: BaseAudioContext, init?: { patch: SynthPatch; seq?: { notes: SynthNote[]; start: number; pos0: number } }): AudioWorkletNode {
+  return new AudioWorkletNode(ctx, 'moog-processor', {
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1],
+    processorOptions: init ? { patch: { ...synthToDsp(init.patch) }, seq: init.seq } : undefined,
   });
 }
 

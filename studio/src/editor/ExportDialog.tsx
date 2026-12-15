@@ -3,6 +3,7 @@ import { Modal, Seg, Switch } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { renderMix } from '../engine/offline';
+import { normalizeSynth } from '../lib/synth';
 import type { Project } from '../lib/types';
 import { downloadBlob, fmtBytes, fmtClock, safeFileName } from '../lib/util';
 import { actions, presetName, useStore } from '../store/store';
@@ -15,6 +16,12 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
   const [fx, setFx] = useState(project.fxOn);
   const [tail, setTail] = useState(prefs.reverbTail);
   const [withBeat, setWithBeat] = useState(!!beat);
+  const synth = normalizeSynth(project.synth);
+  const notes = project.synthNotes || [];
+  const hasTrack = notes.length > 0 && synth.keys > 0;
+  const [withSynth, setWithSynth] = useState(hasTrack);
+  const music = (withBeat && !!beat) || (withSynth && hasTrack);
+  const trackEnd = hasTrack && withSynth ? Math.max(...notes.map((n) => n.t + n.d)) : 0;
   const preset = presetName(project.preset);
   const [name, setName] = useState(`${project.name} (${preset})`);
   const [stage, setStage] = useState<Stage>({ kind: 'idle' });
@@ -28,6 +35,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
       const mix = await renderMix(buffer, project.settings, {
         autotune: project.autotuneOn, fx, tail: tailS,
         beat: withBeat && beat ? { buffer: beat, db: project.beatVol ?? -6 } : null,
+        synth, synthNotes: withSynth && hasTrack ? notes : null,
         onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
       });
       let blob: Blob;
@@ -53,7 +61,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
 
   const pct = stage.kind === 'work' ? Math.round(stage.p * 100) : 0;
   return (
-    <Modal title={withBeat && beat ? 'Exportar música' : 'Exportar vocal'} onClose={() => { if (!working) onClose(); }}
+    <Modal title={music ? 'Exportar música' : 'Exportar vocal'} onClose={() => { if (!working) onClose(); }}
       footer={stage.kind === 'done' ? (
         <>
           <button type="button" className="btn btn-ghost" onClick={() => downloadBlob(stage.blob, stage.name)}><Icon name="download" size={16} /> Baixar de novo</button>
@@ -91,10 +99,11 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
               <Switch checked={fx} onChange={(v) => !working && setFx(v)} label="Com efeitos (timbre, dobra, eco, reverb)" />
               <Switch checked={tail && fx} onChange={(v) => !working && setTail(v)} label="Deixar o eco e o reverb terminarem" />
               {beat && <Switch checked={withBeat} onChange={(v) => !working && setWithBeat(v)} label="Com o beat (música pronta)" />}
+              {hasTrack && <Switch checked={withSynth} onChange={(v) => !working && setWithSynth(v)} label={`Com a faixa do synth (${notes.length} ${notes.length === 1 ? 'nota' : 'notas'})`} />}
             </div>
           </div>
           <dl className="ex-summary">
-            <div><dt>Duração</dt><dd className="mono">{fmtClock(Math.max(buffer.duration + (fx ? tailS : 0), withBeat && beat ? beat.duration : 0), 1)}</dd></div>
+            <div><dt>Duração</dt><dd className="mono">{fmtClock(Math.max(buffer.duration + (fx ? tailS : 0), withBeat && beat ? beat.duration : 0, trackEnd), 1)}</dd></div>
             <div><dt>Qualidade</dt><dd>{(buffer.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz, estéreo</dd></div>
             <div><dt>Auto-Tune</dt><dd>{project.autotuneOn ? preset : 'Desligado'}</dd></div>
           </dl>

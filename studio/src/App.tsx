@@ -15,7 +15,7 @@ export function App() {
   const ui = useUI();
   return (
     <div className={'app' + (route.page === 'editor' ? ' in-editor' : '')}>
-      <Sidebar />
+      {route.page !== 'editor' && <Sidebar />}
       <main className="main" id="main">
         {route.page === 'home' && <Home />}
         {route.page === 'projects' && <Projects />}

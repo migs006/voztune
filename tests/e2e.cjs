@@ -82,7 +82,8 @@ function parseWav(buf) {
   check('projeto de exemplo criado com preset T-Pain', s.data.projects.length === 1 && proj.preset === 'tpain' && proj.settings.retune === 0);
   check('áudio de exemplo na biblioteca', s.data.audio.length === 1 && s.data.audio[0].kind === 'demo');
   check('projeto novo é rascunho (não aparece em Meus projetos)', proj.saved === false && await page.locator('.ed-meta .unsaved').isVisible()
-    && (await page.locator('.sidebar').innerText()).match(/Meus projetos\s*\n?\s*(Biblioteca|$)/) !== null);
+    && !s.data.projects.some((p) => p.saved !== false));
+  check('editor sem barra lateral, só a logo no canto', await page.locator('.sidebar').count() === 0 && await page.locator('.ed-head .ed-logo .logo').isVisible());
   await page.keyboard.press('Control+s');
   await page.locator('#prompt-input').fill('Exemplo: melodia em Lá menor');
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();
@@ -426,6 +427,90 @@ function parseWav(buf) {
     check('tomada gravada em cima do beat vira o áudio do projeto', !!t2 && t2.kind === 'take' && t2.duration > 1.8 && t2.duration < 3 && !(await page.evaluate(() => window.__voztune.engine.beatPlaying)),
       t2 ? t2.duration.toFixed(2) + ' s' : 'sem áudio');
   }
+
+  console.log('\n== synth');
+  await page.getByRole('group', { name: 'Fonte do áudio' }).getByRole('button', { name: /Arquivo/ }).click();
+  await page.getByRole('tab', { name: /Synth/ }).click();
+  check('aba Synth mostra o painel e o teclado', await page.locator('#sy-cut').isVisible() && await page.locator('.synth-keys').isVisible());
+  await page.locator('#sy-sound').selectOption('baixo');
+  const syProj = async () => (await st()).data.projects.find((p) => p.beatId);
+  check('som pronto Baixo Moog aplicado', ((await syProj()).synth || {}).oc1 === -1);
+  const synthPeak = () => page.evaluate(() => {
+    const e = window.__voztune.engine;
+    if (!e.__an) { e.__an = e.ctx.createAnalyser(); e.__an.fftSize = 2048; e.moogOut.connect(e.__an); }
+    const b = new Float32Array(2048);
+    e.__an.getFloatTimeDomainData(b);
+    let p = 0; for (const v of b) p = Math.max(p, Math.abs(v));
+    return p;
+  });
+  await synthPeak();
+  await page.waitForTimeout(200);
+  await page.keyboard.down('h');
+  await page.waitForTimeout(400);
+  const pOn = await synthPeak();
+  await page.keyboard.up('h');
+  await page.waitForTimeout(900);
+  const pOff = await synthPeak();
+  check('teclado do computador toca o synth e solta', pOn > 0.02 && pOff < 0.002, `pico ${pOn.toFixed(3)} tocando, ${pOff.toExponential(1)} depois`);
+  const keyC4 = page.getByRole('button', { name: 'Tocar C4' });
+  await keyC4.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  const pMouse = await synthPeak();
+  check('piano da tela toca o synth', pMouse > 0.02 && await keyC4.evaluate((el) => el.classList.contains('down')));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+
+  await page.getByRole('button', { name: 'Gravar faixa' }).click();
+  await page.waitForTimeout(300);
+  check('gravar faixa toca o áudio do projeto', await page.evaluate(() => window.__voztune.engine.playing && window.__voztune.engine.synthRecording));
+  for (const k of ['a', 'd', 'g']) { await page.keyboard.down(k); await page.waitForTimeout(300); await page.keyboard.up(k); await page.waitForTimeout(80); }
+  await page.getByRole('button', { name: 'Parar', exact: true }).click();
+  await page.waitForTimeout(300);
+  let notes = (await syProj()).synthNotes || [];
+  check('faixa do synth gravada com as notas tocadas', notes.length === 3 && notes.map((n) => n.n).join() === '48,52,55'
+    && notes.every((n) => n.d > 0.2 && n.d < 0.45) && notes[1].t > notes[0].t + 0.3, notes.map((n) => `${n.n}@${n.t.toFixed(2)}+${n.d.toFixed(2)}`).join(' '));
+  check('notas da faixa aparecem no teclado do synth', (await page.locator('.sk-count').innerText()) === '3 notas na faixa');
+  await shot('15-synth');
+  await page.keyboard.press('Control+z');
+  check('Ctrl+Z desfaz a gravação da faixa', ((await syProj()).synthNotes || []).length === 0);
+  await page.keyboard.press('Control+Shift+z');
+  check('Ctrl+Shift+Z refaz', ((await syProj()).synthNotes || []).length === 3);
+
+  const exportRms = async (track) => {
+    await page.getByRole('button', { name: 'Exportar' }).click();
+    const sw = page.getByRole('switch', { name: /Com a faixa do synth \(3 notas\)/ });
+    const ok = await sw.isVisible();
+    if ((await sw.getAttribute('aria-checked') === 'true') !== track) await sw.click();
+    await page.getByRole('switch', { name: /Com o beat/ }).click();
+    await page.getByRole('button', { name: 'WAV · 16 bits' }).click();
+    const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar WAV' }).click()]);
+    const { x, sr: r } = parseWav(fs.readFileSync(await d.path()));
+    await page.getByRole('button', { name: 'Concluir' }).click();
+    let e = 0;
+    const n0 = Math.round(notes[0].t * r), n1 = Math.round((notes[2].t + notes[2].d) * r);
+    for (let i = n0; i < n1; i++) e += x[i] * x[i];
+    return { ok, rms: Math.sqrt(e / (n1 - n0)), x, n0, n1 };
+  };
+  const noSynth = await exportRms(false);
+  const withTrack = await exportRms(true);
+  await page.locator('#sy-voice').focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Shift+ArrowUp');
+  check('knob Na voz liga o synth junto com a voz', (await syProj()).synth.voice === 100);
+  const voiceSynth = await exportRms(false);
+  check('exportação oferece a faixa do synth', withTrack.ok);
+  {
+    // a diferença entre as duas exportações é só a faixa do synth (a mixagem com a faixa pode ter sido
+    // abaixada para não passar de 0 dB: o ganho g sai do trecho sem notas)
+    const a = withTrack.x, b = noSynth.x, i2 = withTrack.n1 + 20000, i3 = Math.min(a.length, b.length);
+    let ab = 0, bb = 0;
+    for (let i = i2; i < i3; i++) { ab += a[i] * b[i]; bb += b[i] * b[i]; }
+    const g = bb > 0 ? ab / bb : 1;
+    const r = (i0, i1) => { let e = 0; for (let i = i0; i < i1; i++) e += (a[i] - g * b[i]) ** 2; return Math.sqrt(e / (i1 - i0)); };
+    const inNotes = r(withTrack.n0, withTrack.n1), after = r(i2, i3);
+    check('faixa do synth entra na exportação', inNotes > 0.02 && after < inNotes * 0.05, `faixa ${inNotes.toFixed(3)} nas notas, ${after.toExponential(1)} depois`);
+  }
+  check('synth na voz entra na exportação', voiceSynth.rms > noSynth.rms * 1.1, `${voiceSynth.rms.toFixed(3)} vs ${noSynth.rms.toFixed(3)}`);
 
   console.log('\n== rascunho descartado');
   {

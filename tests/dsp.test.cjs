@@ -1,6 +1,6 @@
 // Testes do DSP do autotune: node tests/dsp.test.js
 'use strict';
-const { createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness.cjs');
+const { loadProcessors, createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness.cjs');
 
 let failures = 0, passes = 0;
 function check(name, cond, detail) {
@@ -337,6 +337,109 @@ for (const sr of [44100, 48000]) {
     }
     const z = run(createAutotune(sr, { retune: 0, allowed: ALL, dist: 100, distStyle: 2 }).proc, new Float32Array(sr));
     check('distorção em silêncio fica em silêncio', z.every((v) => Math.abs(v) < 1e-6));
+  }
+
+  // 17) Synth estilo Moog: afinação de cada forma de onda, oitavas, filtro, envelopes,
+  //     glide, faixa gravada e o synth que segue a voz
+  {
+    const { registry } = loadProcessors(sr);
+    const Moog = registry['moog-processor'];
+    const B = 128;
+    const play = (patch, events, secs, opts) => {
+      const P = new Moog(opts ? { processorOptions: opts } : undefined);
+      P.port.onmessage({ data: { type: 'patch', patch } });
+      const N = Math.floor(secs * sr / B) * B, y = new Float32Array(N), o = new Float32Array(B);
+      let k = 0;
+      for (let i = 0; i < N; i += B) {
+        while (k < events.length && events[k][0] * sr <= i) P.port.onmessage({ data: events[k++][1] });
+        P.process([], [[o]]);
+        y.set(o, i);
+      }
+      return y;
+    };
+    const rr = (y, a, b) => { a = Math.round(a); b = Math.min(y.length, Math.round(b)); let e = 0; for (let k = a; k < b; k++) e += y[k] * y[k]; return Math.sqrt(e / (b - a)); };
+    const on = (t, n) => [t, { type: 'on', n }], off = (t, n) => [t, { type: 'off', n }];
+    const pk = (y) => y.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    const names = ['triângulo', 'tri-serra', 'serra', 'quadrada', 'pulso largo', 'pulso estreito'];
+    for (let w = 0; w < 6; w++) {
+      const y = play({ w1: w, lv1: 100, lv2: 0, lv3: 0, cut: 6000, res: 0, env: 0 }, [on(0.02, 57)], 0.6);
+      const m = measurePitch(y, sr, Math.round(0.3 * sr), 2400, 220);
+      check(`synth ${names[w]} afinado em Lá 220 Hz`, Math.abs(cents(m.f, 220)) < 3 && m.clarity > 0.9 && pk(y) < 1 && y.every(Number.isFinite),
+        `${cents(m.f, 220).toFixed(1)} c, pico ${pk(y).toFixed(2)}`);
+    }
+    {
+      const y = play({ w1: 2, oc1: -1, st1: 7, fn1: 0, lv1: 100, lv2: 0, lv3: 0, cut: 6000, env: 0 }, [on(0.02, 57)], 0.6);
+      const f = midiToHz(57 - 12 + 7);
+      const m = measurePitch(y, sr, Math.round(0.3 * sr), 2400, f);
+      check("synth: oitava 16' + 7 semitons", Math.abs(cents(m.f, f)) < 3, `${m.f.toFixed(1)} Hz (esperado ${f.toFixed(1)})`);
+    }
+    {
+      // filtro: corte baixo tira os agudos (menos energia na diferença entre amostras)
+      const hi = (y) => { let a = 0, b = 0; for (let i = sr * 0.2 + 1; i < sr * 0.5; i++) { a += (y[i] - y[i - 1]) ** 2; b += y[i] ** 2; } return a / b; };
+      const open = play({ w1: 2, lv1: 100, lv2: 0, lv3: 0, cut: 8000, res: 0, env: 0, kbd: 0 }, [on(0.02, 45)], 0.6);
+      const shut = play({ w1: 2, lv1: 100, lv2: 0, lv3: 0, cut: 300, res: 0, env: 0, kbd: 0 }, [on(0.02, 45)], 0.6);
+      check('synth: filtro fechado escurece o som', hi(shut) < hi(open) * 0.1, `brilho ${hi(shut).toExponential(1)} vs ${hi(open).toExponential(1)}`);
+      // ressonância no máximo: o filtro assobia sozinho no corte, sem estourar
+      const self = play({ lv1: 0, lv2: 0, lv3: 0, cut: 1000, res: 100, env: 0, kbd: 0, as: 100 }, [on(0.02, 60)], 1.0);
+      const ms = measurePitch(self, sr, Math.round(0.6 * sr), 4096, 1000);
+      check('synth: ressonância no máximo auto-oscila perto do corte, sem estourar', rr(self, 0.6 * sr, 0.9 * sr) > 0.05 && pk(self) < 1.2 && Math.abs(cents(ms.f, 1000)) < 300,
+        `${ms.f.toFixed(0)} Hz, rms ${rr(self, 0.6 * sr, 0.9 * sr).toFixed(3)}, pico ${pk(self).toFixed(2)}`);
+    }
+    {
+      // envelope: ataque, sustentação e soltura nos tempos pedidos; depois silêncio
+      const y = play({ w1: 0, lv1: 100, lv2: 0, lv3: 0, cut: 8000, env: 0, aa: 50, ad: 10, as: 50, ar: 200 }, [on(0.1, 57), off(0.6, 57)], 1.2);
+      const r1 = rr(y, 0.1 * sr, 0.108 * sr), r2 = rr(y, 0.4 * sr, 0.55 * sr), r3 = rr(y, 0.95 * sr, 1.2 * sr), r0 = rr(y, 0, 0.09 * sr);
+      check('synth: ataque, sustentação e soltura', r0 === 0 && r1 < r2 && r3 < r2 * 0.01, `antes ${r0}, ataque ${r1.toFixed(3)}, sustentação ${r2.toFixed(3)}, depois ${r3.toExponential(1)}`);
+    }
+    {
+      // glide: com legato a nota desliza (no meio do caminho fica entre as duas)
+      const y = play({ w1: 2, lv1: 100, lv2: 0, lv3: 0, cut: 6000, env: 0, glide: 200 }, [on(0.02, 57), on(0.4, 69)], 1.2);
+      const mid = measurePitch(y, sr, Math.round(0.42 * sr), 1200, 300).f, end = measurePitch(y, sr, Math.round(0.9 * sr), 2400, 440).f;
+      check('synth: glide desliza entre as notas', mid > 235 && mid < 420 && Math.abs(cents(end, 440)) < 5, `${mid.toFixed(0)} Hz no meio, ${end.toFixed(1)} Hz no fim`);
+    }
+    {
+      // faixa gravada: a nota começa no quadro certo e para no fim
+      const start = Math.round(0.2 * sr);
+      const y = play({ w1: 2, lv1: 100, lv2: 0, lv3: 0, cut: 6000, env: 0, aa: 1, ar: 5 }, [], 1.2,
+        { seq: { notes: [{ t: 0.3, d: 0.4, n: 60 }], start, pos0: 0 } });
+      let first = -1; for (let i = 0; i < y.length; i++) if (Math.abs(y[i]) > 0.01) { first = i; break; }
+      const exp = start + 0.3 * sr;
+      const m = measurePitch(y, sr, Math.round(0.7 * sr), 2400, midiToHz(60));
+      check('faixa do synth toca no tempo certo', Math.abs(first - exp) <= B + 64 && Math.abs(cents(m.f, midiToHz(60))) < 3 && rr(y, 1.05 * sr, 1.2 * sr) < 1e-4,
+        `começou ${((first - exp) / sr * 1000).toFixed(1)} ms do previsto, ${cents(m.f, midiToHz(60)).toFixed(1)} c, cauda ${rr(y, 1.05 * sr, 1.2 * sr).toExponential(1)}`);
+      // começando no meio de uma nota, ela já entra tocando
+      const y2 = play({ lv1: 100 }, [], 0.3, { seq: { notes: [{ t: 0.0, d: 1.0, n: 60 }], start: 0, pos0: 0.5 } });
+      check('faixa do synth começando no meio de uma nota', rr(y2, 0.1 * sr, 0.25 * sr) > 0.02);
+    }
+    {
+      // synth na voz: nota corrigida, mesmo volume da voz, no tempo da voz, mudo em silêncio e no bypass
+      const fA = midiToHz(57.35), fC = midiToHz(60.2);
+      const segs = [[0.3, 0], [1.0, fA], [0.4, 0], [0.8, fC], [0.5, 0]];
+      const tot = segs.reduce((a, s) => a + s[0], 0);
+      const raw = synthVoice(sr, tot, (t) => { let a = 0; for (const [d, f] of segs) { if (t < a + d) return f || 220; a += d; } return 220; });
+      const x = new Float32Array(raw.length);
+      { let a = 0; for (const [d, f] of segs) { const i0 = Math.round(a * sr), i1 = Math.round((a + d) * sr); if (f) for (let i = i0; i < i1; i++) x[i] = raw[i] * 0.3; a += d; } }
+      const y0 = run(createAutotune(sr, { retune: 0, allowed: ALL, synth: 0 }).proc, x);
+      const y1 = run(createAutotune(sr, { retune: 0, allowed: ALL, synth: 100, synthPatch: { lv2: 0, lv3: 0 } }).proc, x);
+      const d = y1.map((v, i) => v - y0[i]);
+      const p1 = measurePitch(d, sr, Math.round(0.8 * sr), 2400, 220).f, p2 = measurePitch(d, sr, Math.round(2.0 * sr), 2400, midiToHz(60)).f;
+      const lv = 20 * Math.log10(rr(d, 0.6 * sr, 1.2 * sr) / rr(y0, 0.6 * sr, 1.2 * sr));
+      const onset = (y, from, thr) => { for (let i = Math.round(from * sr); i < y.length; i += 32) if (rr(y, i, i + 256) > thr) return i / sr; return -1; };
+      const dt = onset(d, 0.2, rr(d, 0.6 * sr, 1.2 * sr) * 0.3) - onset(y0, 0.2, rr(y0, 0.6 * sr, 1.2 * sr) * 0.3);
+      check('synth na voz toca a nota corrigida', Math.abs(cents(p1, 220)) < 3 && Math.abs(cents(p2, midiToHz(60))) < 3, `${p1.toFixed(1)} Hz e ${p2.toFixed(1)} Hz`);
+      check('synth na voz em 100% tem o volume da voz e entra junto com ela', Math.abs(lv) < 3 && Math.abs(dt) < 0.02, `${lv.toFixed(1)} dB, ${(dt * 1000).toFixed(0)} ms`);
+      check('synth na voz some no silêncio', rr(d, 2.9 * sr, 3.0 * sr) < 1e-3);
+      const yb = run(createAutotune(sr, { retune: 0, allowed: ALL, synth: 100, bypass: true }).proc, x);
+      const yb0 = run(createAutotune(sr, { retune: 0, allowed: ALL, synth: 0, bypass: true }).proc, x);
+      check('synth na voz desliga junto com o Auto-Tune', yb.every((v, i) => Math.abs(v - yb0[i]) < 1e-7));
+    }
+    {
+      // desempenho: voz completa (3 osciladores, ruído, ressonância e LFO)
+      const t0 = process.hrtime.bigint();
+      play({ lv3: 100, nz: 20, res: 70, lfp: 20, lff: 30 }, [on(0, 57)], 10);
+      const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+      check('synth em tempo real', secs / 10 < 0.05, `${(100 * secs / 10).toFixed(1)}% de um núcleo`);
+    }
   }
 
   // 10) Desempenho: segundos de CPU por segundo de áudio

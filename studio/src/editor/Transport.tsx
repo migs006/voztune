@@ -10,7 +10,7 @@ import type { View } from './view';
 export function useEngine() {
   return useSyncExternalStore(
     (l) => engine.subscribe(l),
-    () => `${engine.playing}|${engine.loop}|${engine.comparing}|${engine.micOn}|${engine.recording}|${engine.mode}|${engine.buffer ? engine.buffer.length : 0}|${engine.beat ? engine.beat.length : 0}|${engine.beatPlaying}`,
+    () => `${engine.playing}|${engine.loop}|${engine.comparing}|${engine.micOn}|${engine.recording}|${engine.mode}|${engine.buffer ? engine.buffer.length : 0}|${engine.beat ? engine.beat.length : 0}|${engine.beatPlaying}|${engine.synthRecording}`,
   );
 }
 

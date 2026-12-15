@@ -4,8 +4,9 @@
  *    corrigida ao longo do arquivo inteiro (para o gráfico do editor e para detectar o tom);
  *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
  */
+import { timeMs, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { TuneSettings } from '../lib/types';
-import { applyChain, fminOf, loadWorklet, makeTuner, tunerLatency, tunerMessage } from './dsp';
+import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage } from './dsp';
 
 export interface PitchCurve {
   hop: number;            // s entre pontos
@@ -92,6 +93,8 @@ export interface RenderOptions {
   fx: boolean;
   tail: number;           // s extras para a cauda do eco/reverb
   beat?: { buffer: AudioBuffer; db: number } | null; // instrumental junto (mixagem pronta)
+  synth?: SynthPatch | null;  // synth que segue a voz (usa synth.voice)
+  synthNotes?: SynthNote[] | null; // faixa do teclado (volume synth.keys)
   onProgress?: (f: number) => void;
 }
 
@@ -100,11 +103,17 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   const lat = tunerLatency(sr, fminOf(s));
   const tail = Math.round(o.tail * sr);
   // com beat, o arquivo vai até o fim do beat (ou da voz, se ela for mais longa)
-  const body = o.beat ? Math.max(buffer.length, Math.round(o.beat.buffer.duration * sr) - tail) : buffer.length;
+  let body = o.beat ? Math.max(buffer.length, Math.round(o.beat.buffer.duration * sr) - tail) : buffer.length;
+  const track = o.synth && o.synthNotes && o.synthNotes.length && o.synth.keys > 0 ? o.synthNotes : null;
+  if (track && o.synth) {
+    // a faixa do synth também pode passar do fim da voz: vai até a última nota soltar
+    const end = Math.max(...track.map((n) => n.t + n.d)) + Math.min(3, timeMs(o.synth.ar) / 1000);
+    body = Math.max(body, Math.round(end * sr) - tail);
+  }
   const frames = body + tail + lat;
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
-  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune), fminOf(s));
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s));
   const chain = new VocalChain(ctx);
   applyChain(chain, s, o.fx);
   chain.setOutput(0);
@@ -124,6 +133,11 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
     g.connect(ctx.destination);
     b.start(lat / sr);
   }
+  if (track && o.synth) {
+    // a faixa começa no mesmo atraso da voz (cortado no fim)
+    const m = makeMoog(ctx, { patch: o.synth, seq: { notes: track, start: lat, pos0: 0 } });
+    m.connect(ctx.destination);
+  }
 
   if (o.onProgress) {
     const dur = frames / sr;
@@ -138,8 +152,9 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   // remove o atraso fixo do autotune do começo
   const L = out.getChannelData(0).slice(lat, lat + body + tail);
   const R = out.getChannelData(1).slice(lat, lat + body + tail);
-  if (o.beat) {
-    // voz + beat pode passar de 0 dBFS: abaixa tudo junto até caber (pico em −0,3 dB)
+  {
+    // voz + synth + beat pode passar de 0 dBFS: abaixa tudo junto até caber (pico em −0,3 dB).
+    // Só mexe quando passaria do limite; abaixo disso o volume fica como está.
     let pk = 0;
     for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > pk) pk = a; if (b > pk) pk = b; }
     const lim = Math.pow(10, -0.3 / 20);

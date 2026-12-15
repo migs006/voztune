@@ -19,13 +19,17 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
    ou abra a **voz de demonstração**.
 2. No editor, escolha o **Tom** e a **Escala** (ou clique em **Detectar**) e um **preset**.
 3. Ajuste **Retune Speed**, **Humanize**, **Flex-Tune**, **Pitch** e **Formant**. A curva cinza é a
-   afinação original; a roxa, a corrigida.
+   afinação original; a verde, a corrigida.
 4. Use **A/B** para comparar com o original e **Exportar** para baixar em WAV ou MP3.
 5. Para gravar: troque o editor para **Microfone**, ponha **fone de ouvido**, ligue o microfone e
    clique no botão de gravar. A gravação vira um projeto e pode ser reprocessada depois.
 
+Dentro do editor a barra lateral some para sobrar espaço; a logo no canto superior esquerdo volta
+para a Início.
+
 Atalhos no editor: Espaço (tocar/pausar), B (comparar A/B), Home (voltar ao início),
 Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer), Ctrl+S (salvar o projeto). Duplo clique num controle volta ao valor padrão.
+Com a aba **Synth** aberta, as letras tocam o synth (veja abaixo).
 
 **Salvar:** todo projeto novo começa como **rascunho** ("Não salvo" no topo do editor) e não aparece
 em Meus projetos. Para guardar, clique em **Salvar** ou aperte **Ctrl+S**. Se você sair do editor
@@ -47,6 +51,35 @@ do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço
 5. Em **Exportar**, deixe **Com o beat** ligado para baixar a música pronta (voz + beat), ou
    desligue para baixar só o vocal. A música pronta tem o comprimento do beat e é abaixada
    automaticamente se passar de 0 dBFS.
+
+## Synth (estilo Minimoog)
+
+A aba **Synth** do editor tem um sintetizador monofônico inspirado no Minimoog:
+
+| Parte | O que tem |
+|---|---|
+| Osciladores | 3, cada um com forma de onda (Triângulo, Tri-serra, Serra, Quadrada, Pulso largo, Pulso estreito), oitava em pés (32' a 2'), semitom, ajuste fino em cents e volume |
+| Ruído | Branco ou rosa, com volume |
+| Filtro | Ladder de 4 polos (24 dB/oitava): corte, ressonância (no máximo ele assobia sozinho), quantidade do envelope, teclado no filtro e saturação do mixer |
+| Envelopes | ADSR do filtro e ADSR do volume |
+| LFO | Triângulo, quadrada ou aleatório; velocidade, vibrato (afinação) e no filtro |
+| Glide | Desliza de uma nota para a outra enquanto a anterior ainda soa |
+
+Os **sons prontos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad lento, Ácido) são
+pontos de partida; trocar o som não mexe nos dois volumes de saída:
+
+- **Na voz**: o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto
+  com a voz: ao vivo, na gravação e na exportação. Em 100% ele fica com o mesmo volume da voz.
+  Use as oitavas dos osciladores para ele tocar abaixo ou acima de você. Desliga junto com o Auto-Tune.
+- **Teclado**: volume do synth tocado à mão. Com a aba Synth aberta aparece um piano embaixo da
+  linha do tempo: clique (ou arraste) nas teclas, ou use o teclado do computador como nas DAWs:
+  **A W S E D F T G Y H U J K O L P Ç** (A = Dó, W = Dó#…); **Z** e **X** descem e sobem uma oitava.
+  Como no Minimoog, tocando ligado (sem soltar a tecla anterior) os envelopes não recomeçam e o glide aparece.
+
+**Faixa do synth:** no modo **Arquivo**, clique em **Gravar faixa**. O áudio do projeto toca a
+partir do cursor e o que você tocar vira a faixa, desenhada em laranja no gráfico de notas.
+Gravar de novo substitui só o trecho tocado; **Apagar** limpa a faixa e Ctrl+Z desfaz. A faixa
+toca junto com a voz e, em **Exportar**, entra com a opção **Com a faixa do synth**.
 
 ## Usar a voz com efeito no Discord, Meet ou Zoom
 
@@ -115,7 +148,8 @@ O botão **Exportar** do editor gera o arquivo processado:
 - **WAV**: sem perda de qualidade (bom para mixar).
 - **MP3**: 320 kbps, cerca de 4 vezes menor (bom para mandar para alguém).
 
-Dá para exportar com ou sem os efeitos e com a cauda do reverb. Cada exportação fica na
+Dá para exportar com ou sem os efeitos e com a cauda do reverb. Se a mistura (voz, synth e beat)
+passar de 0 dBFS, o arquivo inteiro é abaixado até o pico ficar em −0,3 dB. Cada exportação fica na
 **Biblioteca → Exportações**, de onde pode ser ouvida ou baixada de novo.
 
 As gravações do microfone são salvas sem efeito (a voz crua), então dá para mudar o preset
@@ -142,12 +176,12 @@ A gravação e a exportação não são afetadas: saem com tudo alinhado.
 ```
 studio/                código-fonte da interface (React + TypeScript)
   src/engine/          ligação com o motor de áudio (tempo real e processamento offline)
-  src/editor/          editor: forma de onda, curva de pitch, transporte, controles
+  src/editor/          editor: forma de onda, curva de pitch, transporte, controles, synth
   src/pages/           Início, Projetos, Biblioteca
   src/components/      botões, knobs, sliders, modais, barra lateral
   src/styles/          CSS
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
-js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA), roda no AudioWorklet
+js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA) e o synth (Moog), roda no AudioWorklet
 js/effects.js          cadeia de efeitos (Web Audio)
 js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
@@ -162,8 +196,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 124 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, distorção, nível, CPU)
-npm run test:e2e     # 78 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 160 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, distorção, synth, nível, CPU)
+npm run test:e2e     # 92 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

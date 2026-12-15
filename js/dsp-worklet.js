@@ -8,6 +8,7 @@
  * Processadores registrados:
  *   - 'autotune-processor': detecção de pitch (YIN) + correção/pitch shift (PSOLA)
  *   - 'recorder-processor': captura a saída final para exportar WAV
+ *   - 'moog-processor': synth estilo Minimoog tocado pelo teclado (e a faixa gravada)
  */
 function autotuneWorkletSource() {
   'use strict';
@@ -44,6 +45,296 @@ function autotuneWorkletSource() {
     if (n < 3) return arr[n - 1];
     const a = arr[n - 3], b = arr[n - 2], c = arr[n - 1];
     return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+  }
+
+  // ================================================================ synth (estilo Minimoog)
+  // Uma voz monofônica: 3 osciladores + ruído -> mixer (com saturação) -> filtro
+  // ladder de 4 polos (24 dB/oitava, com ressonância que chega a auto-oscilar)
+  // -> amplificador. Dois envelopes ADSR (filtro e volume), LFO e glide.
+  // A mesma voz é usada pelo synth que segue a voz cantada (dentro do autotune)
+  // e pelo synth tocado no teclado (moog-processor).
+  const SY_WAVES = 6; // 0 triângulo, 1 tri-serra, 2 serra, 3 quadrada, 4 pulso largo, 5 pulso estreito
+  const SY_CTRL = 16; // amostras entre atualizações de filtro/LFO/afinação
+  const SY_REF_RMS = 0.15; // nível médio típico da voz do synth (som padrão, nota sustentada)
+
+  function polyBlep(t, dt) {
+    if (t < dt) { t /= dt; return t + t - t * t - 1; }
+    if (t > 1 - dt) { t = (t - 1) / dt; return t * t + t + t + 1; }
+    return 0;
+  }
+
+  function oscSample(w, t, dt) {
+    switch (w) {
+      case 0: return 1 - 4 * Math.abs(t - 0.5);
+      case 1: { const tri = 1 - 4 * Math.abs(t - 0.5); const saw = 2 * t - 1 - polyBlep(t, dt); return 0.5 * (tri + saw); }
+      case 2: return 2 * t - 1 - polyBlep(t, dt);
+      case 3: return (t < 0.5 ? 1 : -1) + polyBlep(t, dt) - polyBlep(t < 0.5 ? t + 0.5 : t - 0.5, dt);
+      default: {
+        const pw = w === 4 ? 0.3 : 0.1;
+        let t2 = t + 1 - pw; if (t2 >= 1) t2 -= 1;
+        return (t < pw ? 1 : -1) + polyBlep(t, dt) - polyBlep(t2, dt) - (2 * pw - 1);
+      }
+    }
+  }
+
+  // coeficiente de um passo exponencial que cobre ~95% do caminho em `ms`
+  function envCoef(ms, sr) { return 1 - Math.exp(-3 / (Math.max(1, ms) * 0.001 * sr)); }
+
+  class MoogVoice {
+    constructor(sr) {
+      this.sr = sr;
+      this.ph = new Float64Array(3);
+      this.s = new Float64Array(4);       // estados do ladder
+      this.midi = 60; this.target = 60;
+      this.gate = false;
+      this.aEnv = 0; this.aStage = 0;     // 0 parado, 1 ataque, 2 queda/sustentação, 3 soltura
+      this.fEnv = 0; this.fStage = 0;
+      this.lfoPh = 0; this.lfoVal = 0; this.shVal = 0;
+      this.seed = 22222;
+      this.pk = [0, 0, 0];
+      this.ctr = 0;
+      this.G = 0.5; this.g1 = 1.5; this.k = 0; this.comp = 1;
+      this.dt = new Float64Array(3);
+      this.setPatch({});
+    }
+
+    setPatch(q) {
+      const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+      const P = this.P || {};
+      const g = (k, d, lo, hi) => clamp(num(q[k], num(P[k], d)), lo, hi);
+      const n = {};
+      for (let i = 1; i <= 3; i++) {
+        n['w' + i] = Math.round(g('w' + i, 2, 0, SY_WAVES - 1));
+        n['oc' + i] = Math.round(g('oc' + i, i === 3 ? -1 : 0, -2, 2));
+        n['st' + i] = g('st' + i, 0, -12, 12);
+        n['fn' + i] = g('fn' + i, i === 2 ? 7 : 0, -50, 50);
+        n['lv' + i] = g('lv' + i, i === 3 ? 0 : 80, 0, 100);
+      }
+      n.nz = g('nz', 0, 0, 100); n.nzc = Math.round(g('nzc', 0, 0, 1));
+      n.cut = g('cut', 1200, 20, 20000); n.res = g('res', 30, 0, 100);
+      n.env = g('env', 50, 0, 100); n.kbd = g('kbd', 50, 0, 100); n.drv = g('drv', 20, 0, 100);
+      n.fa = g('fa', 5, 0, 5000); n.fd = g('fd', 400, 0, 5000); n.fs = g('fs', 30, 0, 100); n.fr = g('fr', 300, 0, 5000);
+      n.aa = g('aa', 5, 0, 5000); n.ad = g('ad', 300, 0, 5000); n.as = g('as', 80, 0, 100); n.ar = g('ar', 250, 0, 5000);
+      n.lfr = g('lfr', 5, 0.1, 20); n.lfw = Math.round(g('lfw', 0, 0, 2));
+      n.lfp = g('lfp', 0, 0, 100); n.lff = g('lff', 0, 0, 100);
+      n.glide = g('glide', 0, 0, 2000);
+      this.P = n;
+      const sr = this.sr;
+      this.cFA = envCoef(n.fa, sr) * 1.6 / 3; // ataque mira 1,25 (como no analógico): ~ln5 constantes de tempo
+      this.cAA = envCoef(n.aa, sr) * 1.6 / 3;
+      this.cFD = envCoef(n.fd, sr); this.cFR = envCoef(n.fr, sr);
+      this.cAD = envCoef(n.ad, sr); this.cAR = envCoef(n.ar, sr);
+      this.cGl = n.glide > 0 ? envCoef(n.glide, sr / SY_CTRL) : 1;
+      this.ctr = 0;
+    }
+
+    /** Liga uma nota. retrig = false faz legato (envelopes continuam, só muda a nota). */
+    noteOn(note, retrig) {
+      const sounding = this.gate || this.aEnv > 1e-3;
+      this.target = note;
+      if (!sounding || this.P.glide <= 0) this.midi = note;
+      if (!this.gate || retrig) { this.aStage = 1; this.fStage = 1; }
+      this.gate = true;
+      this.ctr = 0;
+    }
+
+    noteOff() {
+      if (!this.gate) return;
+      this.gate = false;
+      this.aStage = 3; this.fStage = 3;
+    }
+
+    get active() { return this.gate || this.aEnv > 1e-5; }
+
+    rnd() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x3fffffff - 1; }
+
+    control() {
+      const P = this.P, sr = this.sr;
+      this.midi += this.cGl * (this.target - this.midi);
+      // LFO
+      const lfoInc = P.lfr * SY_CTRL / sr;
+      this.lfoPh += lfoInc;
+      if (this.lfoPh >= 1) { this.lfoPh -= 1; this.shVal = this.rnd(); }
+      const lp = this.lfoPh;
+      this.lfoVal = P.lfw === 0 ? 1 - 4 * Math.abs(lp - 0.5) : P.lfw === 1 ? (lp < 0.5 ? 1 : -1) : this.shVal;
+      const vib = this.lfoVal * P.lfp * 0.02; // até ±2 semitons
+      const m = this.midi + vib;
+      for (let i = 0; i < 3; i++) {
+        const o = i + 1;
+        const f = 440 * Math.pow(2, (m + 12 * P['oc' + o] + P['st' + o] + P['fn' + o] / 100 - 69) / 12);
+        this.dt[i] = Math.min(0.45, f / sr);
+      }
+      // filtro: corte * envelope (até +5 oitavas) * teclado * LFO (até ±2 oitavas)
+      const oct = this.fEnv * P.env * 0.05 + (P.kbd / 100) * (this.midi - 60) / 12 + this.lfoVal * P.lff * 0.02;
+      const fc = clamp(P.cut * Math.pow(2, oct), 20, 0.45 * sr);
+      const g = Math.tan(Math.PI * fc / sr);
+      this.G = g / (1 + g);
+      this.g1 = 1 + g;
+      this.k = 4.15 * P.res / 100;
+      this.comp = 1 + 0.6 * this.k; // compensa a perda de grave do ladder com ressonância
+    }
+
+    /** Soma a voz em out[0..len) com ganho `gain`. */
+    render(out, len, gain) {
+      const P = this.P, ph = this.ph, dt = this.dt, s = this.s;
+      const lv1 = P.lv1 / 100, lv2 = P.lv2 / 100, lv3 = P.lv3 / 100, nz = P.nz / 100;
+      const w1 = P.w1, w2 = P.w2, w3 = P.w3, pink = P.nzc === 1;
+      const pre = 0.45 * (1 + 3 * P.drv / 100);
+      const post = 1 / Math.tanh(Math.min(3, pre)) * 0.9;
+      const fS = P.fs / 100, aS = P.as / 100;
+      let aEnv = this.aEnv, fEnv = this.fEnv;
+      let b0 = this.pk[0], b1 = this.pk[1], b2 = this.pk[2];
+      for (let i = 0; i < len; i++) {
+        if (this.ctr-- <= 0) { this.aEnv = aEnv; this.fEnv = fEnv; this.control(); this.ctr = SY_CTRL - 1; }
+        // envelopes
+        if (this.fStage === 1) { fEnv += this.cFA * (1.25 - fEnv); if (fEnv >= 1) { fEnv = 1; this.fStage = 2; } }
+        else if (this.fStage === 2) fEnv += this.cFD * (fS - fEnv);
+        else if (this.fStage === 3) fEnv += this.cFR * (0 - fEnv);
+        if (this.aStage === 1) { aEnv += this.cAA * (1.25 - aEnv); if (aEnv >= 1) { aEnv = 1; this.aStage = 2; } }
+        else if (this.aStage === 2) aEnv += this.cAD * (aS - aEnv);
+        else if (this.aStage === 3) { aEnv += this.cAR * (0 - aEnv); if (aEnv < 1e-6) { aEnv = 0; this.aStage = 0; } }
+        if (aEnv === 0 && this.aStage === 0) { continue; }
+        // osciladores
+        let x = 0;
+        if (lv1 > 0) x += lv1 * oscSample(w1, ph[0], dt[0]);
+        if (lv2 > 0) x += lv2 * oscSample(w2, ph[1], dt[1]);
+        if (lv3 > 0) x += lv3 * oscSample(w3, ph[2], dt[2]);
+        for (let j = 0; j < 3; j++) { ph[j] += dt[j]; if (ph[j] >= 1) ph[j] -= 1; }
+        const wn = this.rnd();
+        if (nz > 0) {
+          if (pink) {
+            b0 = 0.99765 * b0 + wn * 0.0990460; b1 = 0.96300 * b1 + wn * 0.2965164; b2 = 0.57000 * b2 + wn * 1.0526913;
+            x += nz * (b0 + b1 + b2 + wn * 0.1848) * 0.25;
+          } else x += nz * wn * 0.6;
+        }
+        // ladder (TPT, atraso zero) com saturação na entrada da realimentação
+        const G = this.G, g1 = this.g1, k = this.k;
+        const S = G * G * G * s[0] / g1 + G * G * s[1] / g1 + G * s[2] / g1 + s[3] / g1;
+        const G4 = G * G * G * G;
+        const xin = x * pre + wn * 1e-5;
+        const y4 = (G4 * xin + S) / (1 + k * G4);
+        let u = Math.tanh(xin - k * y4);
+        for (let j = 0; j < 4; j++) {
+          const v = (u - s[j]) * G;
+          const y = v + s[j];
+          s[j] = y + v;
+          u = y;
+        }
+        out[i] += gain * u * post * this.comp * aEnv * 0.5;
+      }
+      // denormais
+      for (let j = 0; j < 4; j++) if (Math.abs(s[j]) < 1e-20) s[j] = 0;
+      this.aEnv = aEnv; this.fEnv = fEnv;
+      this.pk[0] = b0; this.pk[1] = b1; this.pk[2] = b2;
+    }
+  }
+
+  // Synth tocado pelo teclado (computador ou piano da tela) e faixa gravada.
+  // Mensagens: patch, on/off (ao vivo), seq (toca a faixa a partir de um quadro), seqStop.
+  class MoogProcessor extends AudioWorkletProcessor {
+    constructor(options) {
+      super();
+      this.sr = sampleRate;
+      this.voice = new MoogVoice(this.sr);
+      this.vol = 0.8;
+      this.held = [];        // teclas ao vivo seguradas (prioridade à última)
+      this.seq = null;
+      this.frame = 0;
+      this.port.onmessage = (e) => this.onMessage(e.data);
+      // renderização offline: o som e a faixa vêm no construtor
+      const o = options && options.processorOptions;
+      if (o && o.patch) this.onMessage({ type: 'patch', patch: o.patch });
+      if (o && o.seq) this.onMessage(Object.assign({ type: 'seq' }, o.seq));
+    }
+
+    onMessage(d) {
+      if (!d) return;
+      const v = this.voice;
+      if (d.type === 'patch' && d.patch) {
+        v.setPatch(d.patch);
+        if (typeof d.patch.keys === 'number' && isFinite(d.patch.keys)) this.vol = clamp(d.patch.keys, 0, 100) / 100;
+      } else if (d.type === 'on' && typeof d.n === 'number') {
+        const i = this.held.indexOf(d.n);
+        if (i >= 0) this.held.splice(i, 1);
+        this.held.push(d.n);
+        v.noteOn(d.n, this.held.length === 1); // como no Minimoog: legato enquanto houver tecla segurada
+      } else if (d.type === 'off' && typeof d.n === 'number') {
+        const i = this.held.indexOf(d.n);
+        if (i >= 0) this.held.splice(i, 1);
+        if (this.held.length) v.noteOn(this.held[this.held.length - 1], false);
+        else if (!this.seqNote()) v.noteOff();
+      } else if (d.type === 'allOff') {
+        this.held.length = 0;
+        if (!this.seqNote()) v.noteOff();
+      } else if (d.type === 'seq' && Array.isArray(d.notes)) {
+        const ev = [];
+        for (const nt of d.notes) {
+          if (!nt || !(nt.d > 0) || !isFinite(nt.t) || !isFinite(nt.n)) continue;
+          ev.push({ t: nt.t, n: nt.n, on: true }, { t: nt.t + nt.d, n: nt.n, on: false });
+        }
+        ev.sort((a, b) => a.t - b.t || (a.on === b.on ? 0 : a.on ? 1 : -1));
+        this.seq = { ev, idx: 0, start: d.start, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0, last: -1, held: [] };
+      } else if (d.type === 'seqStop') {
+        this.seq = null;
+        if (!this.held.length) v.noteOff();
+      }
+    }
+
+    seqNote() { return this.seq && this.seq.held.length ? this.seq.held[this.seq.held.length - 1] : null; }
+
+    // avança a faixa até a posição `p1` (s na linha do tempo do projeto)
+    runSeq(p0, p1) {
+      const q = this.seq, v = this.voice;
+      if (p1 < q.last) { // deu a volta (loop)
+        q.idx = 0; q.held.length = 0;
+        if (!this.held.length) v.noteOff();
+      }
+      if (q.last < 0) {
+        // começou no meio da faixa: pula o que já passou e liga a nota que estiver soando
+        let idx = 0;
+        while (idx < q.ev.length && q.ev[idx].t < p0) {
+          const e = q.ev[idx++];
+          const k = q.held.indexOf(e.n);
+          if (e.on) { if (k < 0) q.held.push(e.n); } else if (k >= 0) q.held.splice(k, 1);
+        }
+        q.idx = idx;
+        if (q.held.length && !this.held.length) v.noteOn(q.held[q.held.length - 1], true);
+      }
+      q.last = p1;
+      while (q.idx < q.ev.length && q.ev[q.idx].t < p1) {
+        const e = q.ev[q.idx++];
+        const k = q.held.indexOf(e.n);
+        if (e.on) {
+          if (k >= 0) q.held.splice(k, 1);
+          q.held.push(e.n);
+          if (!this.held.length) v.noteOn(e.n, q.held.length === 1);
+        } else {
+          if (k >= 0) q.held.splice(k, 1);
+          if (this.held.length) continue;
+          if (q.held.length) v.noteOn(q.held[q.held.length - 1], false);
+          else v.noteOff();
+        }
+      }
+    }
+
+    process(inputs, outputs) {
+      const output = outputs[0];
+      if (!output || !output.length) return true;
+      const out = output[0];
+      const len = out.length;
+      const frame = typeof currentFrame === 'number' ? currentFrame : this.frame;
+      this.frame = frame + len;
+      out.fill(0);
+      const q = this.seq;
+      if (q && frame + len > q.start) {
+        let p0 = q.pos0 + (frame - q.start) / this.sr;
+        if (q.loop > 0) p0 %= q.loop;
+        this.runSeq(p0, p0 + len / this.sr);
+      }
+      if (this.voice.active) this.voice.render(out, len, this.vol);
+      for (let ch = 1; ch < output.length; ch++) output[ch].set(out);
+      return true;
+    }
   }
 
   class AutotuneProcessor extends AudioWorkletProcessor {
@@ -186,8 +477,18 @@ function autotuneWorkletSource() {
         harmMode: 2,      // 0 = terça, 1 = acorde, 2 = coral (Hide and Seek)
         dist: 0,          // 0..1 distorção
         distStyle: 2,     // 0 = leve (válvula), 1 = rádio, 2 = fuzz (guitarra)
+        synth: 0,         // 0..1 synth tocando a nota corrigida junto com a voz
       };
       this.allowed = new Array(12).fill(true);
+
+      // Synth que segue a voz: a nota sai da análise, que olha ~Tmax amostras à frente
+      // da saída; uma fila de blocos atrasa a nota para cair junto com a voz que sai.
+      this.sy = new MoogVoice(sr);
+      this.syBuf = new Float32Array(128);
+      this.syQ = [];
+      this.syDelay = Math.max(0, Math.round((this.Tmax + 130) / 128));
+      this.syNote = -1;
+      this.syG = 0;
 
       // Parâmetros iniciais podem vir no construtor (renderização offline começa
       // antes de qualquer mensagem chegar pela porta).
@@ -213,6 +514,8 @@ function autotuneWorkletSource() {
       if (num(d.harmMode)) p.harmMode = clamp(Math.round(d.harmMode), 0, 2);
       if (num(d.dist)) p.dist = clamp(d.dist, 0, 100) / 100;
       if (num(d.distStyle)) p.distStyle = clamp(Math.round(d.distStyle), 0, 2);
+      if (num(d.synth)) p.synth = clamp(d.synth, 0, 100) / 100;
+      if (d.synthPatch && typeof d.synthPatch === 'object') this.sy.setPatch(d.synthPatch);
       if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
         this.allowed = d.allowed.map(Boolean);
@@ -636,6 +939,33 @@ function autotuneWorkletSource() {
       }
     }
 
+    // Synth na voz: toca a nota corrigida (com o Pitch) e redispara a cada nota nova.
+    // Em 100% fica com o mesmo volume médio da voz.
+    synthFollow(out, len) {
+      const p = this.p, v = this.sy;
+      const tgt = this.voiced ? (this.target >= 0 ? this.target + Math.round(p.transpose) : Math.round(this.midiOut)) : -1;
+      const q = this.syQ;
+      q.push(tgt);
+      const cur = q.length > this.syDelay ? q.shift() : -1;
+      const level = p.bypass ? 0 : p.synth;
+      if (level <= 0 || cur < 0) {
+        if (this.syNote >= 0) { v.noteOff(); this.syNote = -1; }
+      } else if (cur !== this.syNote) {
+        v.noteOn(cur, true);
+        this.syNote = cur;
+      }
+      if (!v.active) { this.syG = level > 0 ? this.syG : 0; return; }
+      if (this.syBuf.length < len) this.syBuf = new Float32Array(len);
+      const b = this.syBuf;
+      b.fill(0, 0, len);
+      v.render(b, len, 1);
+      const gT = level * clamp(Math.sqrt(this.pDry) / SY_REF_RMS, 0, 8);
+      let g = this.syG;
+      const step = (gT - g) / len;
+      for (let i = 0; i < len; i++) { g += step; out[i] += g * b[i]; }
+      this.syG = gT;
+    }
+
     process(inputs, outputs) {
       const output = outputs[0];
       if (!output || output.length === 0) return true;
@@ -717,6 +1047,7 @@ function autotuneWorkletSource() {
       }
       if (!this.p.bypass && (this.p.dist > 0 || this.dsAmt > 0)) this.distort(out, len);
       else { this.dsAmt = 0; this.dsPrev = 0; this.dsPin = 0; this.dsPout = 0; this.dsAgc = 1; }
+      this.synthFollow(out, len);
       this.mix = mixT;
       this.octZ = Math.abs(oz) < 1e-20 ? 0 : oz;
       this.agc = agcT;
@@ -800,6 +1131,7 @@ function autotuneWorkletSource() {
 
   registerProcessor('autotune-processor', AutotuneProcessor);
   registerProcessor('recorder-processor', RecorderProcessor);
+  registerProcessor('moog-processor', MoogProcessor);
 }
 
 if (typeof module !== 'undefined' && module.exports) {
