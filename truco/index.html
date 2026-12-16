@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contador de truco</title>
+<meta name="claude:search" content="Marcador de pontos para partidas de truco entre dois times, numa mesa de feltro verde com palitos de fósforo marcando os tentos. Toque no nome de um time para renomear na hora, some 1 ou 3 pontos, aposte truco, seis, nove ou doze e desfaça erros. Também chamado de placar de truco ou marcador de tentos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1d6b45,#0d3a26);--felt2:light-dark(#165a39,#0a2e1e);--ink:#fdf8ec;--card:light-dark(#fdf8ec,#f2ead6);--cink:#1a1a1a;--red:#d42a20;--wood:#c8954b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 30%,var(--bg),var(--felt2));color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:900px;margin:0 auto;padding:20px 16px 32px}
+h1{font:400 34px/1.05 "Alfa Slab One",Georgia,serif;margin:0 0 4px;text-align:center}
+.sub{text-align:center;margin:0 0 18px;opacity:.85;font-size:14px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.team{background:var(--card);color:var(--cink);border-radius:18px;padding:16px;box-shadow:0 10px 30px #0006;display:flex;flex-direction:column;gap:12px;position:relative;transition:transform .2s}
+.team.win{outline:4px solid var(--wood)}
+.name{font:400 22px/1.1 "Alfa Slab One",Georgia,serif;border:2px dashed transparent;border-radius:8px;background:none;color:inherit;width:100%;padding:6px 8px;text-align:center}
+.name:hover{border-color:#0003}.name:focus{outline:none;border-color:var(--red);background:#fff}
+.score{font:400 clamp(64px,16vw,112px)/1 "Alfa Slab One",Georgia,serif;text-align:center}
+.score small{font:600 16px Inter,sans-serif;opacity:.55}
+.sticks{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;min-height:64px}
+.grp{position:relative;width:46px;height:56px}
+.grp i{position:absolute;bottom:0;width:5px;height:50px;background:var(--wood);border-radius:2px}
+.grp i::before{content:"";position:absolute;top:-6px;left:-2px;width:9px;height:10px;border-radius:50%;background:var(--red)}
+.grp i:nth-child(1){left:4px}.grp i:nth-child(2){left:16px}.grp i:nth-child(3){left:28px}
+.grp i:nth-child(4){left:20px;bottom:24px;transform:rotate(-62deg);width:5px;height:56px}
+.tag{font-size:13px;font-weight:700;text-align:center;color:var(--red);min-height:20px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+button{font:700 16px Inter,sans-serif;min-height:48px;border-radius:12px;border:0;cursor:pointer;background:#1a1a1a;color:#fdf8ec}
+button:focus-visible{outline:3px solid var(--wood);outline-offset:2px}
+button.lt{background:#e6dcc4;color:#1a1a1a}
+button.r{background:var(--red)}
+.bar{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+.bar button{background:#0005;color:var(--ink);padding:0 16px;border:1px solid #fff4}
+.bet{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:16px;background:#0003;padding:12px;border-radius:14px}
+.bet b{font-size:15px}
+.bet button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.bet button{background:#0004;color:var(--ink);border:1px solid #fff5;padding:0 14px}
+.wins{font-size:14px;text-align:center;opacity:.8}
+.banner{display:none;text-align:center;margin-top:16px;font:400 26px/1.2 "Alfa Slab One",serif}
+.banner.on{display:block}
+@media(max-width:520px){.board{gap:8px}.team{padding:10px;border-radius:14px}.name{font-size:17px}.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row .lt{grid-column:span 2}.grp{width:40px;transform:scale(.85)}}
+@media(prefers-reduced-motion:reduce){.team{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Truco</h1>
+<p class="sub">Toque no nome do time para renomear. Partida até 12.</p>
+<div class="board" id="board"></div>
+<div class="bet" id="bet"><b>Valendo:</b></div>
+<div class="banner" id="banner"></div>
+<div class="bar">
+<button id="undo">Desfazer</button>
+<button id="newg">Nova partida</button>
+<button id="reset">Zerar tudo</button>
+</div>
+</main>
+<script>
+{
+const K='truco-v1';
+const BETS=[[1,'Normal'],[3,'Truco'],[6,'Seis'],[9,'Nove'],[12,'Doze']];
+let s={names:['Nós','Eles'],pts:[0,0],wins:[0,0],bet:1};
+try{const d=JSON.parse(localStorage.getItem(K));if(d&&d.pts)s=Object.assign(s,d)}catch(e){}
+let hist=[];
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}};
+const snap=()=>{hist.push(JSON.stringify(s));if(hist.length>50)hist.shift()};
+const board=document.getElementById('board'),bet=document.getElementById('bet'),banner=document.getElementById('banner');
+
+board.innerHTML=[0,1].map(t=>`<section class="team" id="t${t}">
+<input class="name" id="n${t}" maxlength="24" aria-label="Nome do time ${t+1}">
+<div class="score" id="s${t}"></div>
+<div class="sticks" id="k${t}" aria-hidden="true"></div>
+<div class="tag" id="g${t}"></div>
+<div class="row">
+<button class="lt" data-t="${t}" data-d="-1">−1</button>
+<button data-t="${t}" data-d="1">+1</button>
+<button class="r" data-t="${t}" data-d="bet" id="b${t}">+3</button>
+</div>
+<div class="wins" id="w${t}"></div>
+</section>`).join('');
+bet.innerHTML+=BETS.map(([v,l])=>`<button data-v="${v}">${l}</button>`).join('');
+
+const sticks=n=>{let h='';for(let i=0;i<Math.floor(n/4);i++)h+='<span class="grp"><i></i><i></i><i></i><i></i></span>';const r=n%4;if(r)h+='<span class="grp">'+'<i></i>'.repeat(r)+'</span>';return h};
+
+function render(){
+  const over=s.pts.findIndex(p=>p>=12);
+  for(const t of [0,1]){
+    const n=document.getElementById('n'+t);
+    if(document.activeElement!==n)n.value=s.names[t];
+    document.getElementById('s'+t).innerHTML=s.pts[t]+'<small> /12</small>';
+    document.getElementById('k'+t).innerHTML=sticks(Math.min(s.pts[t],12));
+    document.getElementById('g'+t).textContent=over<0&&s.pts[t]===11?(s.pts[1-t]===11?'Mão de ferro':'Mão de onze'):'';
+    document.getElementById('b'+t).textContent='+'+s.bet;
+    document.getElementById('w'+t).textContent='Partidas ganhas: '+s.wins[t];
+    document.getElementById('t'+t).classList.toggle('win',over===t);
+  }
+  for(const b of bet.querySelectorAll('button'))b.classList.toggle('on',+b.dataset.v===s.bet);
+  banner.classList.toggle('on',over>=0);
+  banner.textContent=over>=0?s.names[over]+' venceu! Toque em Nova partida.':'';
+  save();
+}
+
+board.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-t]');if(!b)return;
+  if(s.pts.some(p=>p>=12))return;
+  const t=+b.dataset.t;snap();
+  const d=b.dataset.d==='bet'?s.bet:+b.dataset.d;
+  s.pts[t]=Math.max(0,Math.min(12,s.pts[t]+d));
+  if(d>1)s.bet=1;
+  if(s.pts[t]>=12)s.wins[t]++;
+  render();
+});
+board.addEventListener('input',e=>{
+  if(!e.target.classList.contains('name'))return;
+  s.names[+e.target.id.slice(1)]=e.target.value||'Time';
+  banner.textContent=banner.classList.contains('on')?banner.textContent:'';save();
+});
+board.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('name'))e.target.blur()});
+board.addEventListener('focusin',e=>{if(e.target.classList.contains('name'))e.target.select()});
+board.addEventListener('focusout',e=>{if(e.target.classList.contains('name')){if(!e.target.value.trim())s.names[+e.target.id.slice(1)]=e.target.id==='n0'?'Nós':'Eles';render()}});
+bet.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.bet=+b.dataset.v;render()});
+document.getElementById('undo').onclick=()=>{const p=hist.pop();if(p){s=JSON.parse(p);render()}};
+document.getElementById('newg').onclick=()=>{snap();s.pts=[0,0];s.bet=1;render()};
+document.getElementById('reset').onclick=()=>{snap();s.pts=[0,0];s.wins=[0,0];s.bet=1;render()};
+render();
+}
+</script>
+</body>
+</html>
