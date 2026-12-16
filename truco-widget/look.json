@@ -1,0 +1,7 @@
+{"level": 4, "use": "personal", "core": "placar de dois times ate 12, nomes editaveis, +1, +3 truco, -1, nova partida", "asked": "none", "theme": "truco", "manner": null, "build": "pingpong",
+"ideas": [
+{"name": "Mesa de feltro", "body": "split: dois placares lado a lado em mesa verde", "move": "split", "holds": "cada metade um time e seus pontos", "own": true, "ground": "#1D6B45 #F7F1E1 #D42A20 / dark #0D3A26", "rows": "nome em cima, numero grande, botoes embaixo", "fit": 5, "calm": false},
+{"name": "Palitos de fosforo", "body": "count: tentos como palitos em grupos de 4", "move": "bars", "holds": "cada palito um ponto", "own": true, "ground": "#1D6B45 #C8954B #D42A20 / dark #0D3A26", "rows": "grupo de palitos sob cada time", "fit": 4, "calm": false},
+{"name": "Cartas viradas", "body": "split: cada time numa carta de baralho", "move": "plate", "holds": "carta mostra os pontos", "own": true, "ground": "#1D6B45 #FDF8EC #1A1A1A / dark #0D3A26", "rows": "duas cartas", "fit": 4, "calm": false},
+{"name": "Placar simples", "body": "split: dois numeros e uma linha", "move": "digits", "holds": "numeros", "own": false, "ground": "#FFFFFF #F0F0F0 #D42A20 / dark #121419", "rows": "dois numeros", "fit": 3, "calm": true}
+]}
