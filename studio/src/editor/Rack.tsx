@@ -184,9 +184,13 @@ export function TuneRack(p: RackProps) {
               options={[
                 { value: '0', label: 'Terça', title: 'Uma voz uma terça acima.' },
                 { value: '1', label: 'Acorde', title: 'Terça e quinta acima.' },
-                { value: '2', label: 'Coral', title: 'Quatro vozes: oitava e quinta abaixo, terça e quinta acima (Hide and Seek).' },
+                { value: '2', label: 'Coral', title: 'Quatro vozes pela escala: oitava e quinta abaixo, terça e quinta acima.' },
+                { value: '3', label: 'Teclado', title: 'Você toca o acorde no teclado e as vozes vão para essas notas, como a Imogen Heap em Hide and Seek.' },
               ]} />
           </div>
+          {p.s.harmMode === 3 && (
+            <p className="harm-hint">Segure as notas do acorde no <strong>teclado do coro</strong>, embaixo do gráfico (ou nas letras A a Ç do computador), e cante. Cada nota vira uma cópia da sua voz.</p>
+          )}
         </div>
       </div>
 

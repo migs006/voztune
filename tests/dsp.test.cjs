@@ -315,6 +315,46 @@ for (const sr of [44100, 48000]) {
     check('harmonizador mantém o volume e não estoura', Math.abs(g) < 3 && pk <= 1 && y2.every(Number.isFinite), `${g.toFixed(1)} dB, pico ${pk.toFixed(2)}`);
     const sil = run(createAutotune(sr, { retune: 0, allowed: ALL, harm: 100 }).proc, new Float32Array(sr));
     check('harmonizador em silêncio fica em silêncio', sil.every((v) => Math.abs(v) < 1e-6));
+    // modo Teclado: as vozes vão para as notas tocadas, não para o acorde da escala
+    const keysRun = (notes) => {
+      const { proc } = createAutotune(sr, { ...base, harm: 100, harmMode: 3 });
+      proc.port.onmessage({ data: { type: 'hkeys', notes } });
+      return run(proc, x);
+    };
+    const yk = keysRun([53, 60, 64]); // Fá3, Dó4, Mi4 com o Lá cantado: Fá maior com sétima
+    const kGot = [53, 60, 64].map((m) => rel(yk, m)), kWrong = [52, 55, 61, 62].map((m) => rel(yk, m));
+    check('coro pelo teclado: vozes exatamente nas teclas tocadas',
+      kGot.every((d) => d > -25) && kWrong.every((d) => d < -40),
+      `Fá3 ${kGot[0].toFixed(0)}, Dó4 ${kGot[1].toFixed(0)}, Mi4 ${kGot[2].toFixed(0)} dB; pior nota errada ${Math.max(...kWrong).toFixed(0)} dB`);
+    const yk2 = keysRun([50, 62, 65]); // mesma nota cantada, outro acorde (Ré menor)
+    check('coro pelo teclado: mesma nota cantada, acorde muda com as teclas',
+      [50, 62, 65].every((m) => rel(yk2, m) > -25) && rel(yk2, 60) < -40 && rel(yk2, 64) < -40);
+    const yk0 = keysRun([]);
+    check('coro pelo teclado sem tecla: só a voz principal', [53, 60, 64].every((m) => rel(yk0, m) < -40));
+    let pkk = 0;
+    for (const v of keysRun([45, 52, 60, 64])) pkk = Math.max(pkk, Math.abs(v));
+    check('coro pelo teclado com 4 vozes não estoura', pkk <= 1, `pico ${pkk.toFixed(2)}`);
+    {
+      // faixa de acordes gravada: Dó4 até 0,8 s, depois Mi4
+      const { registry } = loadProcessors(sr);
+      const proc = new registry['autotune-processor']({ processorOptions: { hseq: { notes: [{ t: 0, d: 0.8, n: 60 }, { t: 0.8, d: 0.8, n: 64 }], start: 0, pos0: 0 } } });
+      proc.port.onmessage({ data: { type: 'params', ...base, harm: 100, harmMode: 3 } });
+      const y = run(proc, x);
+      const L = 8192, lat = 0.04;
+      const d2 = (t, m) => {
+        const s0 = Math.round((t + lat) * sr);
+        let re = 0, im = 0, re0 = 0, im0 = 0;
+        for (let j = 0; j < L; j++) {
+          const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / L), v = y[s0 + j] * w;
+          const a = 2 * Math.PI * midiToHz(m) * j / sr, a0 = 2 * Math.PI * midiToHz(57) * j / sr;
+          re += v * Math.cos(a); im -= v * Math.sin(a); re0 += v * Math.cos(a0); im0 -= v * Math.sin(a0);
+        }
+        return 20 * Math.log10(Math.hypot(re, im) / Math.hypot(re0, im0));
+      };
+      check('faixa de acordes troca o coro no tempo gravado',
+        d2(0.4, 60) > -20 && d2(0.4, 64) < -35 && d2(1.1, 64) > -20 && d2(1.1, 60) < -35,
+        `0,4 s: Dó ${d2(0.4, 60).toFixed(0)} / Mi ${d2(0.4, 64).toFixed(0)} dB; 1,1 s: Dó ${d2(1.1, 60).toFixed(0)} / Mi ${d2(1.1, 64).toFixed(0)} dB`);
+    }
     const t0 = process.hrtime.bigint();
     run(createAutotune(sr, { retune: 0, allowed: C_MAJOR, harm: 100, harmMode: 2 }).proc, synthVoice(sr, 5, (t) => 150 + 60 * Math.sin(t)));
     const secs = Number(process.hrtime.bigint() - t0) / 1e9;

@@ -95,6 +95,7 @@ export interface RenderOptions {
   beat?: { buffer: AudioBuffer; db: number } | null; // instrumental junto (mixagem pronta)
   synth?: SynthPatch | null;  // synth que segue a voz (usa synth.voice)
   synthNotes?: SynthNote[] | null; // faixa do teclado (volume synth.keys)
+  harmNotes?: SynthNote[] | null;  // acordes do coro (harmonizador no modo Teclado)
   onProgress?: (f: number) => void;
 }
 
@@ -113,7 +114,8 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   const frames = body + tail + lat;
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
-  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s));
+  const chords = s.harmMode === 3 && o.harmNotes && o.harmNotes.length ? o.harmNotes : null;
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined);
   const chain = new VocalChain(ctx);
   applyChain(chain, s, o.fx);
   chain.setOutput(0);

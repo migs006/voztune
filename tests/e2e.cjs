@@ -122,8 +122,32 @@ function parseWav(buf) {
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Hide and Seek/ }).click();
   s = await st();
-  check('preset Hide and Seek liga o harmonizador em coral', s.data.projects[0].preset === 'imogen' && s.data.projects[0].settings.harm === 100 && s.data.projects[0].settings.harmMode === 2);
-  check('modo Coral marcado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Coral' }).getAttribute('aria-pressed') === 'true');
+  check('preset Hide and Seek liga o harmonizador no modo Teclado', s.data.projects[0].preset === 'imogen' && s.data.projects[0].settings.harm === 100 && s.data.projects[0].settings.harmMode === 3);
+  check('modo Teclado marcado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Teclado' }).getAttribute('aria-pressed') === 'true');
+  check('teclado do coro aparece embaixo do gráfico', await page.locator('.synth-keys.sk-coro').isVisible()
+    && await page.evaluate(() => window.__voztune.engine.keyTarget) === 'coro');
+  await shot('03a-coro-teclado');
+  await page.keyboard.down('a'); await page.keyboard.down('d'); await page.keyboard.down('g');
+  await page.waitForTimeout(150);
+  check('teclas seguradas viram as notas do coro', await page.evaluate(() => [...window.__voztune.engine.heldKeys].join()) === '48,52,55');
+  await page.keyboard.up('a'); await page.keyboard.up('d'); await page.keyboard.up('g');
+  await page.getByRole('button', { name: 'Gravar acordes' }).click();
+  await page.waitForTimeout(300);
+  await page.keyboard.down('a'); await page.keyboard.down('d'); await page.keyboard.down('g');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('a'); await page.keyboard.up('d'); await page.keyboard.up('g');
+  await page.keyboard.down('f');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('f');
+  await page.getByRole('button', { name: 'Parar', exact: true }).click();
+  await page.waitForTimeout(300);
+  {
+    const hn = (await st()).data.projects[0].harmNotes || [];
+    check('acordes gravados na faixa do coro', hn.length === 4 && hn.map((n) => n.n).join() === '48,52,55,53' && hn[3].t > hn[0].t + 0.4
+      && (await st()).data.projects[0].synthNotes === undefined, hn.map((n) => `${n.n}@${n.t.toFixed(2)}`).join(' '));
+  }
+  await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Coral' }).click();
+  check('fora do modo Teclado o teclado do coro some', await page.locator('.synth-keys').count() === 0);
   await page.locator('#k-harm').focus();
   await page.keyboard.press('Home');
   s = await st();

@@ -3,7 +3,7 @@ import { MenuButton, Seg } from '../components/Controls';
 import { confirmDialog, promptDialog } from '../components/Dialogs';
 import { Icon, Logo } from '../components/Icon';
 import { toast } from '../components/Toasts';
-import { engine } from '../engine/engine';
+import { engine, type KeyTarget } from '../engine/engine';
 import { allowedNotes } from '../engine/dsp';
 import { analyzePitch, keyFromCurve, type PitchCurve } from '../engine/offline';
 import { INFO } from '../lib/controls';
@@ -37,7 +37,7 @@ function sameSound(a: TuneSettings, b: TuneSettings) {
 const NO_NOTES: SynthNote[] = [];
 
 /** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
-interface Snap { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[] }
+interface Snap { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[] }
 
 function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
 
@@ -73,6 +73,7 @@ export function Editor({ id }: { id: string }) {
   const synthRaw = project?.synth;
   const synth = useMemo(() => normalizeSynth(synthRaw), [synthRaw]);
   const synthNotes = project?.synthNotes || NO_NOTES;
+  const harmNotes = project?.harmNotes || NO_NOTES;
 
   // ---------------------------------------------------------------- ajuda
   const setInfo = useCallback((t: string | null) => {
@@ -86,7 +87,7 @@ export function Editor({ id }: { id: string }) {
   // (duplo clique, preset, tom) sempre viram um passo próprio.
   const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
-  const snap = (p: { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[] }): Snap => ({ settings: p.settings, synth: p.synth, synthNotes: p.synthNotes });
+  const snap = (p: Snap): Snap => ({ settings: p.settings, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes });
 
   const record = useCallback((group: string) => {
     if (!project) return;
@@ -112,14 +113,15 @@ export function Editor({ id }: { id: string }) {
     bump((x) => x + 1);
   }, [project, record, synth]);
 
-  /** Troca a faixa do synth (sempre um passo próprio do desfazer). Lê o estado atual. */
-  const setNotes = useCallback((fn: (cur: SynthNote[]) => SynthNote[]) => {
+  /** Troca a faixa do synth ou a de acordes do coro (sempre um passo próprio do desfazer). */
+  const setNotes = useCallback((target: KeyTarget, fn: (cur: SynthNote[]) => SynthNote[]) => {
     const p = getState().data.projects.find((x) => x.id === id);
     if (!p) return;
     const u = undo.current;
     u.past.push(snap(p)); if (u.past.length > 100) u.past.shift();
     u.future = []; u.group = '';
-    actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []) });
+    if (target === 'synth') actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []) });
+    else actions.updateProject(p.id, { harmNotes: fn(p.harmNotes || []) });
     bump((x) => x + 1);
   }, [id]);
 
@@ -196,6 +198,7 @@ export function Editor({ id }: { id: string }) {
       if (engine.synthRecording) engine.stopSynthRec();
       engine.synthAllOff();
       engine.setSynthNotes([]);
+      engine.setHarmNotes([]);
       engine.pause();
       engine.stopMic();
       engine.stopCall();
@@ -232,6 +235,7 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => { engine.setSynth(synth); }, [synth]);
   useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
   useEffect(() => { engine.setSynthNotes(synthNotes); }, [synthNotes]);
+  useEffect(() => { engine.setHarmNotes(harmNotes); }, [harmNotes]);
 
   // ---------------------------------------------------------------- análise de afinação (arquivo inteiro)
   const pitchSig = PITCH_KEYS.map((k) => JSON.stringify(s[k])).join('|');
@@ -272,6 +276,7 @@ export function Editor({ id }: { id: string }) {
 
   const onTake = async (buf: AudioBuffer) => {
     if (!project) return;
+    const keys = engine.takeKeys(); // teclas tocadas durante a tomada
     const n = project.audioId ? 2 : 1;
     const item = await saveTake(buf, `${project.name}: tomada ${fmtClock(buf.duration)}`);
     if (project.audioId) {
@@ -279,10 +284,12 @@ export function Editor({ id }: { id: string }) {
       if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
     }
     actions.updateProject(project.id, { audioId: item.id });
+    if (keys) setNotes(keys.target, () => keys.notes);
     await engine.stopMic();
     await engine.setMode('file');
     setModeState('file');
-    toast(n === 1 ? 'Gravação salva. Agora ouça, ajuste e exporte.' : 'Gravação nova carregada no projeto.');
+    toast((n === 1 ? 'Gravação salva. Agora ouça, ajuste e exporte.' : 'Gravação nova carregada no projeto.')
+      + (keys ? ` As ${keys.notes.length} notas tocadas viraram a ${trackName(keys.target)}.` : ''));
   };
 
   const replaceAudio = async (f: File) => {
@@ -384,15 +391,23 @@ export function Editor({ id }: { id: string }) {
     );
   }
 
-  // faixa do synth: grava por cima do trecho tocado (o resto da faixa fica)
-  const recordSynth = () => {
+  // O teclado embaixo do gráfico toca o synth (aba Synth) ou escolhe as notas do coro
+  // (aba Auto-Tune com o harmonizador no modo Teclado).
+  const keysTarget: KeyTarget = tab === 'synth' ? 'synth' : 'coro';
+  const showKeys = tab === 'synth' || (tab === 'tune' && s.harmMode === 3);
+  useEffect(() => { engine.setKeyTarget(keysTarget); }, [keysTarget]);
+  const trackName = (t: KeyTarget) => (t === 'synth' ? 'faixa do synth' : 'faixa de acordes do coro');
+
+  // grava por cima do trecho tocado (o resto da faixa fica)
+  const recordKeys = () => {
     void engine.startSynthRec((r) => {
-      setNotes((cur) => [...cur.filter((n) => n.t < r.from || n.t >= r.to), ...r.notes].sort((a, b) => a.t - b.t));
-      toast(r.notes.length ? `${r.notes.length} ${r.notes.length === 1 ? 'nota gravada' : 'notas gravadas'} na faixa do synth.` : 'Nenhuma nota tocada: a faixa não mudou nesse trecho.', 'info', 3500);
+      setNotes(r.target, (cur) => [...cur.filter((n) => n.t < r.from || n.t >= r.to), ...r.notes].sort((a, b) => a.t - b.t));
+      toast(r.notes.length ? `${r.notes.length} ${r.notes.length === 1 ? 'nota gravada' : 'notas gravadas'} na ${trackName(r.target)}.` : 'Nenhuma nota tocada: a faixa não mudou nesse trecho.', 'info', 3500);
     });
   };
-  const canRecordSynth = mode === 'file' && !!buffer;
+  const canRecordKeys = mode === 'file' && !!buffer;
   const synthOn = synth.voice > 0 || synthNotes.length > 0;
+  const keyNotes = keysTarget === 'synth' ? synthNotes : harmNotes;
 
   const rackProps: RackProps = {
     s, defaults: presetBase, set,
@@ -475,17 +490,21 @@ export function Editor({ id }: { id: string }) {
             </div>
           ) : (
             <>
-            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes}
+            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes} chordNotes={s.harmMode === 3 ? harmNotes : undefined}
               mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo} />
             {mode === 'file' && buffer && <ZoomControls view={view} setView={setView} plotW={plotW} />}
             </>
           )}
         </div>
-        {tab === 'synth' && (
-          <SynthKeys canRecord={canRecordSynth} recording={engine.synthRecording}
-            recordHint={canRecordSynth ? 'Toca o áudio do projeto a partir do cursor e grava o que você tocar no synth' : 'Para gravar a faixa do synth, use o modo Arquivo (com um áudio no projeto): você toca junto com ele.'}
-            onRecord={recordSynth} onStop={() => engine.stopSynthRec()}
-            notes={synthNotes.length} onClear={() => setNotes(() => [])} onInfo={setInfo} />
+        {showKeys && (
+          <SynthKeys target={keysTarget} canRecord={canRecordKeys} recording={engine.synthRecording}
+            recordHint={canRecordKeys
+              ? `Toca o áudio do projeto a partir do cursor e grava o que você tocar na ${trackName(keysTarget)}`
+              : keysTarget === 'coro'
+                ? 'No modo Microfone, os acordes que você tocar enquanto grava a voz entram junto com a tomada.'
+                : 'Para gravar a faixa do synth, use o modo Arquivo (com um áudio no projeto): você toca junto com ele.'}
+            onRecord={recordKeys} onStop={() => engine.stopSynthRec()}
+            notes={keyNotes.length} onClear={() => setNotes(keysTarget, () => [])} onInfo={setInfo} />
         )}
         {mode === 'file'
           ? <Transport view={view} plotW={plotW} onInfo={setInfo} />

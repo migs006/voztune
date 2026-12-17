@@ -51,7 +51,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
   },
   harm: {
     label: 'Harmonizador', short: 'Coro', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : v + '%'),
-    help: 'Cria cópias da sua voz cantando as outras notas do acorde, todas afinadas juntas, como em Hide and Seek da Imogen Heap. As notas saem da escala escolhida: com o tom certo, o coro fica bonito.',
+    help: 'Volume das cópias da sua voz cantando as outras notas do acorde, como em Hide and Seek da Imogen Heap. Nos modos Terça, Acorde e Coral as notas saem da escala escolhida; no modo Teclado, das teclas que você segura.',
   },
   hp: {
     label: 'Corta graves', min: 20, max: 400, step: 1, fmt: (v) => v + ' Hz',
@@ -130,7 +130,7 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
 
 export const INFO = {
   distStyle: 'Distorção da voz: Leve (válvula) aquece sem rasgar; Rádio corta graves e agudos e satura forte, como megafone ou telefone; Fuzz é a voz virando guitarra distorcida, como no final de Runaway. O volume fica igual ao da voz sem distorção.',
-  harmMode: 'Harmonizador (como em Hide and Seek, da Imogen Heap): cópias da sua própria voz em outras notas do acorde, todas travadas na escala. Terça: uma voz acima. Acorde: terça e quinta acima. Coral: quatro vozes, duas abaixo e duas acima. Funciona melhor com o tom certo e Retune rápido.',
+  harmMode: 'Harmonizador: cópias da sua própria voz em outras notas. Terça, Acorde e Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo). Teclado faz como a Imogen Heap em Hide and Seek: você toca o acorde no teclado (até 4 notas) e as vozes vão exatamente para essas notas, então o acorde pode mudar mesmo com você segurando a mesma nota.',
   key: 'Tom da música. As notas da escala ficam destacadas no gráfico: a voz só é puxada para elas. Use "Detectar" para descobrir o tom pelo próprio áudio.',
   voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
   scale: 'Escala: quais notas são permitidas. Na dúvida, Cromática corrige para qualquer semitom; Maior e Menor soam mais musicais quando o tom está certo.',

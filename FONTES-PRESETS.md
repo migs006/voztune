@@ -46,11 +46,16 @@ Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
 *Hide and Seek* foi feita só com a voz dela passando por um **harmonizador** da DigiTech (linha
 Vocalist), controlado por um teclado: o aparelho cria cópias da voz em cada nota do acorde, com
-timbre robótico. O **Harmonizador** do VozTune faz o mesmo sem teclado: cada voz é uma cópia da sua
-voz (grãos PSOLA centrados nos pulsos da voz, formantes preservados), afinada numa nota do acorde
-montado pela escala a partir da nota cantada. No modo Coral são quatro vozes: oitava abaixo, quinta
-abaixo, terça acima e quinta acima. Cada voz tem uma desafinação fixa pequena (4 a 7 cents) para
-soar como pessoas diferentes.
+timbre robótico. O **Harmonizador** do VozTune faz o mesmo: cada voz é uma cópia da sua voz (grãos
+PSOLA centrados nos pulsos da voz, formantes preservados), com uma desafinação fixa pequena (4 a 7
+cents) para soar como pessoas diferentes.
+
+O preset usa o modo **Teclado**, que é como a música foi feita: você segura até 4 notas no teclado do
+coro e cada voz vai exatamente para uma delas (trazida por oitavas para perto da sua voz). A harmonia
+vem das mãos, não da melodia, então o acorde pode mudar enquanto você segura a mesma nota cantando.
+Os modos Terça, Acorde e Coral montam o acorde pela escala a partir da nota cantada: são mais
+práticos (não precisam de teclado), mas o mesmo tom cantado sempre dá o mesmo acorde, e numa escala
+cromática todos os acordes saem maiores.
 
 Ele substituiu o talkbox (preset "24K Magic"), que foi retirado. O talkbox igualava o volume do
 sintetizador ao da voz devagar (~0,3 s); no começo de uma nota nova o som podia sair até ~9 dB alto
@@ -59,7 +64,7 @@ limitador suave segura os picos de quando várias vozes coincidem.
 
 | Preset | O que tem fonte | Fonte |
 |---|---|---|
-| Imogen Heap (Hide and Seek) | Harmonizador DigiTech controlado por teclado, voz como único som (modelo exato não confirmado). Retune 0 e modo Coral imitam o aparelho; o reverb grande é estimativa | [MusicRadar](https://www.musicradar.com/artists/imogen-heap-hide-and-seek), [Ethan Hein](https://ethanhein.substack.com/p/imogen-heap), [Fórum Renoise](https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340) |
+| Imogen Heap (Hide and Seek) | Harmonizador DigiTech controlado por teclado, voz como único som (modelo exato não confirmado). Retune 0 e o modo Teclado (acordes tocados por você) imitam o aparelho; o reverb grande é estimativa | [MusicRadar](https://www.musicradar.com/artists/imogen-heap-hide-and-seek), [Ethan Hein](https://ethanhein.substack.com/p/imogen-heap), [Fórum Renoise](https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340) |
 | Kanye West (final de Runaway) | Não há créditos técnicos. As descrições falam em Auto-Tune muito distorcido soando como guitarra; a mais citada fala em vocoder. Uma recriação em plugin (Splice) diz que distorção e afinação fazem a maior parte. Daí: distorção Fuzz 80% (aba Auto-Tune), uma voz uma oitava abaixo (25%), timbre abafado (corta agudos em 4,5 kHz). Tudo estimativa | [Wikipedia: Runaway](https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)), [Mixdown](https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/), [Splice](https://splice.com/blog/?p=5035) |
 
 ## Travis Scott: medição do acapella de STARGAZING

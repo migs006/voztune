@@ -474,7 +474,7 @@ function autotuneWorkletSource() {
         octave: 0,        // 0..1 nível da camada uma oitava abaixo
         flex: 0,          // 0..1 Flex-Tune (0 = corrige sempre)
         harm: 0,          // 0..1 volume das vozes do harmonizador
-        harmMode: 2,      // 0 = terça, 1 = acorde, 2 = coral (Hide and Seek)
+        harmMode: 2,      // 0 = terça, 1 = acorde, 2 = coral, 3 = teclado (acordes tocados, como a Imogen Heap)
         dist: 0,          // 0..1 distorção
         distStyle: 2,     // 0 = leve (válvula), 1 = rádio, 2 = fuzz (guitarra)
         synth: 0,         // 0..1 synth tocando a nota corrigida junto com a voz
@@ -490,6 +490,14 @@ function autotuneWorkletSource() {
       this.syNote = -1;
       this.syG = 0;
 
+      // Coro tocado pelo teclado: notas seguradas ao vivo e a faixa de acordes gravada
+      this.hLive = [];
+      this.hSeq = null;
+      this.hChord = [];
+      this.hFrame = 0;
+      const hs = options && options.processorOptions && options.processorOptions.hseq;
+      if (hs) this.onMessage(Object.assign({ type: 'hseq' }, hs));
+
       // Parâmetros iniciais podem vir no construtor (renderização offline começa
       // antes de qualquer mensagem chegar pela porta).
       const init = options && options.processorOptions && options.processorOptions.params;
@@ -500,6 +508,19 @@ function autotuneWorkletSource() {
     }
 
     onMessage(d) {
+      if (d && d.type === 'hkeys' && Array.isArray(d.notes)) {
+        // teclas do coro seguradas agora (ao vivo)
+        this.hLive = d.notes.filter((n) => typeof n === 'number' && isFinite(n));
+        return;
+      }
+      if (d && d.type === 'hseq' && Array.isArray(d.notes)) {
+        // faixa de acordes: notas {t, d, n} na linha do tempo; `start` é o quadro em que
+        // a posição `pos0` do áudio entra no autotune
+        const notes = d.notes.filter((x) => x && isFinite(x.t) && x.d > 0 && isFinite(x.n)).slice().sort((a, b) => a.t - b.t);
+        this.hSeq = { notes, start: d.start || 0, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0 };
+        return;
+      }
+      if (d && d.type === 'hseqStop') { this.hSeq = null; return; }
       if (!d || d.type !== 'params') return;
       const p = this.p;
       const num = (v) => typeof v === 'number' && isFinite(v);
@@ -511,7 +532,7 @@ function autotuneWorkletSource() {
       if (num(d.octave)) p.octave = clamp(d.octave, 0, 100) / 100;
       if (num(d.flex)) p.flex = clamp(d.flex, 0, 100) / 100;
       if (num(d.harm)) p.harm = clamp(d.harm, 0, 100) / 100;
-      if (num(d.harmMode)) p.harmMode = clamp(Math.round(d.harmMode), 0, 2);
+      if (num(d.harmMode)) p.harmMode = clamp(Math.round(d.harmMode), 0, 3);
       if (num(d.dist)) p.dist = clamp(d.dist, 0, 100) / 100;
       if (num(d.distStyle)) p.distStyle = clamp(Math.round(d.distStyle), 0, 2);
       if (num(d.synth)) p.synth = clamp(d.synth, 0, 100) / 100;
@@ -761,15 +782,37 @@ function autotuneWorkletSource() {
       this.synthesizeHarmony(phi);
     }
 
+    // Acorde do coro neste bloco: as teclas seguradas agora valem mais que a faixa gravada.
+    // A faixa é lida na posição do áudio que está sendo sintetizado (lead amostras atrás).
+    updateChord(len) {
+      const frame = typeof currentFrame === 'number' ? currentFrame : this.hFrame;
+      this.hFrame = frame + len;
+      let ch = this.hLive;
+      const q = this.hSeq;
+      if (!ch.length && q && frame >= q.start) {
+        let pos = q.pos0 + (frame + len - q.start - this.lead) / this.sr;
+        if (q.loop > 0) pos %= q.loop;
+        const out = [];
+        for (const x of q.notes) {
+          if (x.t > pos) break;
+          if (pos < x.t + x.d) { const i = out.indexOf(x.n); if (i >= 0) out.splice(i, 1); out.push(x.n); }
+        }
+        ch = out;
+      }
+      // no máximo 4 vozes (as últimas tocadas), da mais grave para a mais aguda
+      this.hChord = ch.slice(-4).sort((a, b) => a - b);
+    }
+
     /**
      * Vozes do harmonizador. Graus da escala em relação à nota cantada (já afinada):
      * terça = +2; acorde = +2 e +4; coral = oitava abaixo, quinta abaixo, terça e quinta acima.
      */
     synthesizeHarmony(phi) {
       const MODES = [[2], [2, 4], [-7, -3, 2, 4]];
-      const steps = MODES[this.p.harmMode] || MODES[2];
+      const keys = this.p.harmMode === 3;
+      const steps = keys ? this.hChord : (MODES[this.p.harmMode] || MODES[2]);
       const hOm = this.hOm;
-      if (this.p.harm <= 0) {
+      if (this.p.harm <= 0 || !steps.length) {
         for (let k = 0; k < 4; k++) if (hOm[k] + this.lead <= this.n) hOm[k] = this.om;
         return;
       }
@@ -779,8 +822,18 @@ function autotuneWorkletSource() {
           if (!this.voiced) { hOm[k] += this.Tuv; continue; }
           const T0 = this.T0;
           const T1lead = T0 / Math.pow(2, this.shift / 12);
-          const note = Math.round(69 + 12 * Math.log2(this.sr / T1lead / 440));
-          const semis = this.shift + this.harmStep(note, steps[k]) + this.hDet[k] / 100;
+          const outMidi = 69 + 12 * Math.log2(this.sr / T1lead / 440);
+          let semis;
+          if (keys) {
+            // teclado: a voz vai exatamente para a nota tocada, trazida por oitavas para
+            // perto da voz cantada (muito longe dela o timbre se desfaz)
+            let h = steps[k];
+            while (h - outMidi > 15) h -= 12;
+            while (h - outMidi < -21) h += 12;
+            semis = this.shift + (h - outMidi) + this.hDet[k] / 100;
+          } else {
+            semis = this.shift + this.harmStep(Math.round(outMidi), steps[k]) + this.hDet[k] / 100;
+          }
           const T1 = T0 / Math.pow(2, semis / 12);
           const im = this.epochNear(hOm[k], T0);
           const H = Math.min(T0 / phi, this.Tmax);
@@ -997,6 +1050,7 @@ function autotuneWorkletSource() {
       this.env = env;
 
       this.analyze(len / this.sr);
+      this.updateChord(len);
       this.synthesize();
 
       // Saída atrasada de `latency` amostras; o sinal seco usa o mesmo atraso

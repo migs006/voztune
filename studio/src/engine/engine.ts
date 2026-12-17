@@ -20,9 +20,24 @@ export interface PitchFrame {
 }
 
 type Mode = 'file' | 'mic';
+export type KeyTarget = 'synth' | 'coro';
+interface KeyRec { notes: SynthNote[]; open: Map<number, number> }
+
+/** Marca uma tecla apertada/solta no instante t (s) de uma gravação de teclas. */
+function markKey(r: KeyRec, n: number, on: boolean, t: number) {
+  if (on) { if (!r.open.has(n)) r.open.set(n, t); return; }
+  const t0 = r.open.get(n);
+  r.open.delete(n);
+  if (t0 !== undefined) r.notes.push({ t: t0, d: Math.max(0.02, t - t0), n });
+}
+function closeKeys(r: KeyRec, end: number) {
+  for (const [n, t0] of r.open) r.notes.push({ t: t0, d: Math.max(0.02, end - t0), n });
+  r.open.clear();
+  r.notes.sort((a, b) => a.t - b.t);
+}
 
 /** Resultado de uma gravação da faixa do synth: notas tocadas entre `from` e `to` (s). */
-export interface SynthTake { from: number; to: number; notes: SynthNote[] }
+export interface SynthTake { from: number; to: number; notes: SynthNote[]; target: KeyTarget }
 
 class Engine {
   ctx: AudioContext | null = null;
@@ -73,8 +88,14 @@ class Engine {
   private moogOut: GainNode | null = null;
   private synth: SynthPatch | null = null;
   private synthNotes: SynthNote[] = [];
-  private synthRec: { from: number; notes: SynthNote[]; open: Map<number, number>; done: (r: SynthTake) => void } | null = null;
+  private synthRec: (KeyRec & { from: number; target: KeyTarget; done: (r: SynthTake) => void }) | null = null;
   private heldKeys = new Set<number>();
+  // o teclado toca o synth ou escolhe as notas do coro (harmonizador no modo Teclado)
+  keyTarget: KeyTarget = 'synth';
+  private harmNotes: SynthNote[] = [];
+  // teclas tocadas durante uma tomada do microfone (viram a faixa junto com a gravação)
+  private takeRec: (KeyRec & { origin: number; target: KeyTarget }) | null = null;
+  private lastTake: { target: KeyTarget; notes: SynthNote[] } | null = null;
 
   private settings: TuneSettings | null = null;
   private autotuneOn = true;
@@ -256,6 +277,7 @@ class Engine {
     const old = this.tuner;
     const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn, this.synth) : undefined, fmin);
     t.port.onmessage = (e) => this.onTuner(e.data);
+    if (this.keyTarget === 'coro' && this.heldKeys.size) t.port.postMessage({ type: 'hkeys', notes: [...this.heldKeys] });
     this.inGain.connect(t);
     t.connect(this.chain.input);
     this.inGain.disconnect(old);
@@ -263,6 +285,7 @@ class Engine {
     old.port.onmessage = null;
     this.tuner = t;
     this.tunerFmin = fmin;
+    if (this.playing && this.mode === 'file') this.startSeq(this.position());
   }
 
   private pushAll(prev?: TuneSettings | null) {
@@ -319,6 +342,7 @@ class Engine {
       this.src = null;
       this.stopBeat();
       this.moog?.port.postMessage({ type: 'seqStop' });
+      this.tuner?.port.postMessage({ type: 'hseqStop' });
       this.playing = false;
       this.offset = this.buffer ? this.buffer.duration : 0;
       if (this.synthRec) this.finishSynthRec(this.duration);
@@ -369,6 +393,7 @@ class Engine {
   private stopSource() {
     this.stopBeat();
     this.moog?.port.postMessage({ type: 'seqStop' });
+    this.tuner?.port.postMessage({ type: 'hseqStop' });
     if (this.src) {
       const s = this.src;
       this.src = null;
@@ -454,9 +479,15 @@ class Engine {
       const p = this.latencyParts();
       this.recTrim = Math.max(0, Math.round((p.input + p.base + p.output) * this.ctx.sampleRate));
       this.recorder.port.postMessage({ type: 'start', at });
+      // com beat, a tomada começa no início do beat que você ouve (depois da saída de som)
+      this.takeRec = { notes: [], open: new Map(), origin: when + p.base + p.output, target: this.keyTarget };
     } else {
       this.recorder.port.postMessage({ type: 'start' });
+      this.takeRec = { notes: [], open: new Map(), origin: this.ctx.currentTime, target: this.keyTarget };
     }
+    // teclas já seguradas quando a gravação começa entram no início
+    for (const n of this.heldKeys) this.takeRec.open.set(n, 0);
+    this.lastTake = null;
     this.emit();
   }
 
@@ -470,6 +501,12 @@ class Engine {
     });
     this.recDone = null;
     this.recording = false;
+    const k = this.takeRec;
+    this.takeRec = null;
+    if (k) {
+      closeKeys(k, Math.max(0, this.ctx.currentTime - k.origin));
+      this.lastTake = k.notes.length ? { target: k.target, notes: k.notes } : null;
+    }
     if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.emit();
     const all = this.recChunks.reduce((n, c) => n + c.length, 0);
@@ -503,15 +540,37 @@ class Engine {
 
   /** Toca a faixa a partir de `pos` s, no mesmo atraso da voz que sai do autotune. */
   private startSeq(pos: number) {
-    if (!this.moog || !this.ctx) return;
-    if (!this.synthNotes.length || this.synthRec || this.mode !== 'file') { this.moog.port.postMessage({ type: 'seqStop' }); return; }
+    if (!this.ctx) return;
     const sr = this.ctx.sampleRate;
-    this.moog.port.postMessage({
-      type: 'seq', notes: this.synthNotes,
-      start: Math.round((this.ctx.currentTime + this.latency) * sr),
-      pos0: pos, loop: this.loop && this.buffer ? this.buffer.duration : 0,
-    });
+    const loop = this.loop && this.buffer ? this.buffer.duration : 0;
+    const now = Math.round(this.ctx.currentTime * sr);
+    const recT = this.synthRec ? this.synthRec.target : null;
+    if (this.moog) {
+      if (!this.synthNotes.length || recT === 'synth' || this.mode !== 'file') this.moog.port.postMessage({ type: 'seqStop' });
+      else this.moog.port.postMessage({ type: 'seq', notes: this.synthNotes, start: now + Math.round(this.latency * sr), pos0: pos, loop });
+    }
+    if (this.tuner) {
+      // os acordes entram junto com a voz no autotune (ele mesmo compensa o próprio atraso)
+      if (!this.harmNotes.length || recT === 'coro' || this.mode !== 'file') this.tuner.port.postMessage({ type: 'hseqStop' });
+      else this.tuner.port.postMessage({ type: 'hseq', notes: this.harmNotes, start: now, pos0: pos, loop });
+    }
   }
+
+  /** Faixa de acordes do coro (harmonizador no modo Teclado). */
+  setHarmNotes(notes: SynthNote[]) {
+    this.harmNotes = notes;
+    if (this.playing && this.mode === 'file') this.startSeq(this.position());
+  }
+
+  /** O que o teclado toca: o synth ou as notas do coro. Solta tudo ao trocar. */
+  setKeyTarget(t: KeyTarget) {
+    if (t === this.keyTarget) return;
+    this.synthAllOff();
+    this.keyTarget = t;
+  }
+
+  /** Teclas tocadas na última tomada do microfone (null se nenhuma). Lê uma vez só. */
+  takeKeys() { const k = this.lastTake; this.lastTake = null; return k; }
 
   /** Tecla do synth apertada (on = true) ou solta. Ao gravar, vira nota na faixa. */
   async synthKey(n: number, on: boolean) {
@@ -522,28 +581,26 @@ class Engine {
       if (!this.heldKeys.has(n)) return;
       this.heldKeys.delete(n);
     }
+    const target = this.keyTarget;
+    const held = [...this.heldKeys];
     await this.init();
     if (on) await this.ctx!.resume();
-    this.moog?.port.postMessage({ type: on ? 'on' : 'off', n });
+    if (target === 'synth') this.moog?.port.postMessage({ type: on ? 'on' : 'off', n });
+    else this.tuner?.port.postMessage({ type: 'hkeys', notes: held });
     const r = this.synthRec;
-    if (r && this.playing) {
-      // a voz que você ouve agora saiu do autotune `latency` s atrasada
-      const t = Math.max(0, this.position() - this.latency);
-      if (on) r.open.set(n, t);
-      else {
-        const t0 = r.open.get(n);
-        r.open.delete(n);
-        if (t0 !== undefined) r.notes.push({ t: t0, d: Math.max(0.02, t - t0), n });
-      }
-    }
+    // a voz que você ouve agora saiu do autotune `latency` s atrasada
+    if (r && r.target === target && this.playing) markKey(r, n, on, Math.max(0, this.position() - this.latency));
+    const k = this.takeRec;
+    if (k && k.target === target && this.recording && this.ctx) markKey(k, n, on, Math.max(0, this.ctx.currentTime - k.origin));
     this.emit();
   }
 
   /** Solta todas as teclas (ao trocar de aba, perder o foco da janela, etc.). */
   synthAllOff() {
-    if (this.synthRec) for (const n of [...this.heldKeys]) void this.synthKey(n, false);
+    for (const n of [...this.heldKeys]) void this.synthKey(n, false);
     this.heldKeys.clear();
     this.moog?.port.postMessage({ type: 'allOff' });
+    this.tuner?.port.postMessage({ type: 'hkeys', notes: [] });
   }
 
   get synthRecording() { return !!this.synthRec; }
@@ -559,7 +616,7 @@ class Engine {
     if (this.loop) this.setLoop(false);
     let from = this.position();
     if (from >= this.buffer.duration - 0.05) from = 0;
-    this.synthRec = { from, notes: [], open: new Map(), done };
+    this.synthRec = { from, notes: [], open: new Map(), done, target: this.keyTarget };
     await this.play(from);
     this.emit();
   }
@@ -575,9 +632,8 @@ class Engine {
     const r = this.synthRec;
     if (!r) return;
     this.synthRec = null;
-    for (const [n, t0] of r.open) r.notes.push({ t: t0, d: Math.max(0.02, end - t0), n });
-    r.notes.sort((a, b) => a.t - b.t);
-    r.done({ from: r.from, to: Math.max(r.from, end), notes: r.notes });
+    closeKeys(r, end);
+    r.done({ from: r.from, to: Math.max(r.from, end), notes: r.notes, target: r.target });
     this.emit();
   }
 

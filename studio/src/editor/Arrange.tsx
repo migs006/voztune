@@ -21,9 +21,11 @@ interface Props {
   onToggleNote: (pc: number) => void;
   onInfo: (t: string | null) => void;
   synthNotes?: SynthNote[];   // faixa do synth, desenhada como barras no gráfico de notas
+  chordNotes?: SynthNote[];   // faixa de acordes do coro (modo Teclado do harmonizador)
 }
 
 const SYNTH_FILL = 'rgba(232, 160, 48, 0.32)', SYNTH_EDGE = 'rgba(232, 160, 48, 0.95)';
+const CHORD_FILL = 'rgba(96, 150, 255, 0.28)', CHORD_EDGE = 'rgba(96, 150, 255, 0.95)';
 
 const LIVE_SPAN = 8;     // s visíveis no modo microfone
 type Pal = Record<'grid' | 'gridStrong' | 'rowOn' | 'rowRoot' | 'text' | 'text2' | 'text3' | 'text4' | 'accent' | 'accentDim' | 'accentLive'
@@ -118,9 +120,10 @@ export function Arrange(p: Props) {
     const c = p.curve;
     let lo = 48, hi = 72;
     if (p.mode === 'file' && c && isFinite(c.min) && isFinite(c.max)) { lo = Math.floor(c.min) - 2; hi = Math.ceil(c.max) + 2; }
-    const sn = p.synthNotes;
-    if (p.mode === 'file' && sn && sn.length) {
-      for (const n of sn) { if (n.n - 1 < lo) lo = n.n - 1; if (n.n + 1 > hi) hi = n.n + 1; }
+    if (p.mode === 'file') {
+      for (const list of [p.synthNotes, p.chordNotes]) {
+        if (list) for (const n of list) { if (n.n - 1 < lo) lo = n.n - 1; if (n.n + 1 > hi) hi = n.n + 1; }
+      }
     }
     if (p.mode === 'mic') { lo = 40; hi = 76; }
     if (hi - lo < 14) { const mid = (lo + hi) / 2; lo = Math.floor(mid - 7); hi = lo + 14; }
@@ -227,18 +230,18 @@ export function Arrange(p: Props) {
         g.fillStyle = C.tint;
         g.fillRect(GUTTER, mid, plotW, 1);
       }
-      // faixa do synth
-      const sn = p.synthNotes;
-      if (sn && sn.length) {
+      // faixas do teclado: synth em laranja, acordes do coro em azul
+      for (const [list, fill, edge] of [[p.chordNotes, CHORD_FILL, CHORD_EDGE], [p.synthNotes, SYNTH_FILL, SYNTH_EDGE]] as const) {
+        if (!list || !list.length) continue;
         g.save();
         g.beginPath(); g.rect(GUTTER, RULER, plotW, graphH); g.clip();
         const h = Math.max(3, rowH - 2);
-        for (const n of sn) {
+        for (const n of list) {
           const x0 = GUTTER + (n.t - v.start) * v.pps, x1 = GUTTER + (n.t + n.d - v.start) * v.pps;
           if (x1 < GUTTER || x0 > GUTTER + plotW) continue;
           const y = yOf(n.n) - h / 2, w = Math.max(2, x1 - x0);
-          g.fillStyle = SYNTH_FILL; g.fillRect(x0, y, w, h);
-          g.fillStyle = SYNTH_EDGE; g.fillRect(x0, y, Math.min(2, w), h);
+          g.fillStyle = fill; g.fillRect(x0, y, w, h);
+          g.fillStyle = edge; g.fillRect(x0, y, Math.min(2, w), h);
           g.fillRect(x0, y, w, 1); g.fillRect(x0, y + h - 1, w, 1);
         }
         g.restore();
@@ -268,7 +271,7 @@ export function Arrange(p: Props) {
         if (p.autotuneOn) drawCurve(c.out, C.accent, 2.2);
       }
     }
-  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, p.synthNotes, graphH, plotW, range.lo, range.hi, rowH, yOf, theme]);
+  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, p.synthNotes, p.chordNotes, graphH, plotW, range.lo, range.hi, rowH, yOf, theme]);
 
   // ------------------------------------------------------------ microfone: guarda os quadros recentes
   useEffect(() => {

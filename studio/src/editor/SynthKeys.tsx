@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { confirmDialog } from '../components/Dialogs';
 import { Icon } from '../components/Icon';
-import { engine } from '../engine/engine';
+import { engine, type KeyTarget } from '../engine/engine';
 import { KEYMAP } from '../lib/synth';
 import { cx } from '../lib/util';
 
@@ -15,6 +15,7 @@ const BLACK_AFTER: Record<number, number> = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; /
 const OCTS = 2;
 
 interface Props {
+  target: KeyTarget;       // synth (aba Synth) ou coro (harmonizador no modo Teclado)
   canRecord: boolean;
   recordHint: string;
   recording: boolean;
@@ -27,7 +28,7 @@ interface Props {
 
 const noteLabel = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 
-export function SynthKeys({ canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo }: Props) {
+export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo }: Props) {
   const [base, setBase] = useState(48); // Dó 3
   const [down, setDown] = useState<Set<number>>(new Set());
   const baseRef = useRef(base);
@@ -110,8 +111,11 @@ export function SynthKeys({ canRecord, recordHint, recording, onRecord, onStop, 
   for (let o = 0; o < OCTS; o++) for (const [pc, wi] of Object.entries(BLACK_AFTER)) blacks.push({ n: base + 12 * o + Number(pc), left: (o * 7 + wi + 1) / W });
 
   return (
-    <div className="synth-keys" onMouseEnter={() => onInfo('Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
+    <div className={cx('synth-keys', target === 'coro' && 'sk-coro')} onMouseEnter={() => onInfo(target === 'coro'
+      ? 'Teclado do coro: segure as notas do acorde (até 4) e cante. Cada nota vira uma cópia da sua voz, como o harmonizador da Imogen Heap em Hide and Seek. Sem tecla segurada, só sai a sua voz. Use o teclado do computador (A = Dó, W = Dó#… até Ç; Z e X mudam a oitava). No Microfone, os acordes tocados durante a gravação entram junto; no Arquivo, use "Gravar acordes".'
+      : 'Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
       <div className="sk-side">
+        <span className="sk-title">{target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}</span>
         <div className="sk-oct" role="group" aria-label="Oitava do teclado">
           <button type="button" className="icon-btn" aria-label="Oitava abaixo (Z)" title="Oitava abaixo (Z)" disabled={base <= 24} onClick={() => setBase((b) => b - 12)}><Icon name="chevronLeft" size={16} /></button>
           <span className="mono sk-oct-label">{noteLabel(base)}</span>
@@ -120,18 +124,18 @@ export function SynthKeys({ canRecord, recordHint, recording, onRecord, onStop, 
         {recording ? (
           <button type="button" className="btn btn-sm sk-rec on" onClick={onStop}><Icon name="stop" size={13} /> Parar</button>
         ) : (
-          <button type="button" className="btn btn-sm sk-rec" disabled={!canRecord} title={recordHint} onClick={onRecord}><Icon name="record" size={13} /> Gravar faixa</button>
+          <button type="button" className="btn btn-sm sk-rec" disabled={!canRecord} title={recordHint} onClick={onRecord}><Icon name="record" size={13} /> {target === 'coro' ? 'Gravar acordes' : 'Gravar faixa'}</button>
         )}
         <div className="sk-track">
           <span className="sk-count">{notes ? `${notes} ${notes === 1 ? 'nota' : 'notas'} na faixa` : 'Faixa vazia'}</span>
           {notes > 0 && !recording && (
             <button type="button" className="link-btn" onClick={async () => {
-              if (await confirmDialog('Apagar a faixa do synth?', `As ${notes} notas gravadas serão apagadas. Ctrl+Z desfaz.`, 'Apagar', true)) onClear();
+              if (await confirmDialog(target === 'coro' ? 'Apagar os acordes do coro?' : 'Apagar a faixa do synth?', `As ${notes} notas gravadas serão apagadas. Ctrl+Z desfaz.`, 'Apagar', true)) onClear();
             }}>Apagar</button>
           )}
         </div>
       </div>
-      <div className="sk-piano" role="group" aria-label="Teclado do synth">
+      <div className="sk-piano" role="group" aria-label={target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}>
         {whites.map((n) => (
           <button key={n} type="button" tabIndex={-1} className={cx('sk-w', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
             onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)}>

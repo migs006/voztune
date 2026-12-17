@@ -52,6 +52,20 @@ do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço
    desligue para baixar só o vocal. A música pronta tem o comprimento do beat e é abaixada
    automaticamente se passar de 0 dBFS.
 
+## Coro tocado pelo teclado (Hide and Seek)
+
+Em *Hide and Seek*, a Imogen Heap tocava os acordes num teclado e um harmonizador fazia cópias da voz
+dela em cada nota. No VozTune, escolha o preset **Imogen Heap** ou, no Harmonizador, **Vozes: Teclado**.
+Aparece o **teclado do coro** embaixo do gráfico:
+
+- Segure as notas do acorde (até 4) na tela ou nas letras **A W S E D F T G Y H U J K O L P Ç**
+  (Z e X mudam a oitava) e cante. Cada nota vira uma cópia da sua voz, exatamente naquela nota;
+  sem tecla segurada sai só a sua voz. O acorde pode mudar mesmo com você segurando a mesma nota.
+- **Microfone**: os acordes que você tocar enquanto grava a voz viram a faixa de acordes, junto
+  com a tomada.
+- **Arquivo**: **Gravar acordes** toca o áudio a partir do cursor e grava o que você tocar.
+  A faixa aparece em azul no gráfico, toca junto e entra na exportação.
+
 ## Synth (estilo Minimoog)
 
 A aba **Synth** do editor tem um sintetizador monofônico inspirado no Minimoog:
@@ -117,7 +131,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Mix | Proporção entre voz afinada e voz original. |
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
 | Distorção | Distorce a voz já afinada, com o volume igual. Estilos: **Leve** (válvula, aquece), **Rádio** (megafone/telefone) e **Fuzz** (voz virando guitarra, como no final de Runaway). Diferente da Saturação dos Efeitos, funciona mesmo com os Efeitos desligados. |
-| Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, todas travadas na escala, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral (duas abaixo e duas acima). |
+| Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
@@ -196,8 +210,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 160 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, distorção, synth, nível, CPU)
-npm run test:e2e     # 92 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 170 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, nível, CPU)
+npm run test:e2e     # 96 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

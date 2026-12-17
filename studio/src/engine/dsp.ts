@@ -71,11 +71,13 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
   return p;
 }
 
-export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>, fmin = 70): AudioWorkletNode {
+/** `hseq`: faixa de acordes do coro já carregada (renderização offline). */
+export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>, fmin = 70,
+  hseq?: { notes: SynthNote[]; start: number; pos0: number }): AudioWorkletNode {
   return new AudioWorkletNode(ctx, 'autotune-processor', {
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
     channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-    processorOptions: params ? { params, fmin } : { fmin },
+    processorOptions: { ...(params ? { params } : {}), fmin, ...(hseq ? { hseq } : {}) },
   });
 }
 

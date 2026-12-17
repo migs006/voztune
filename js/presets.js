@@ -172,16 +172,16 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'imogen', name: 'Imogen Heap (Hide and Seek)', desc: 'Coro de vozes suas em acorde, todas travadas na nota, num salão grande.',
+    id: 'imogen', name: 'Imogen Heap (Hide and Seek)', desc: 'Coro de vozes suas nos acordes que você toca no teclado, todas travadas na nota, num salão grande.',
     basis: 'parcial',
-    sourced: 'Hide and Seek foi feita só com a voz dela passando por um harmonizador da DigiTech (linha Vocalist): ela tocava os acordes num teclado e o aparelho criava cópias da voz em cada nota, com timbre robótico. O modelo exato não é confirmado. No VozTune não há teclado, então o Harmonizador monta o acorde pela escala a partir da nota que você canta (modo Coral: oitava abaixo, quinta abaixo, terça e quinta acima). Retune 0 deixa as vozes travadas como no aparelho. Reverb grande é estimativa.',
+    sourced: 'Hide and Seek foi feita só com a voz dela passando por um harmonizador da DigiTech (linha Vocalist): ela tocava os acordes num teclado e o aparelho criava cópias da voz em cada nota, com timbre robótico. O modelo exato não é confirmado. Por isso o preset usa o Harmonizador no modo Teclado: você segura as notas do acorde no teclado do coro (embaixo do gráfico) e cada nota vira uma cópia da sua voz, como no aparelho. Assim o acorde muda mesmo quando a melodia fica parada, que é o que acontece na música. Retune 0 deixa as vozes travadas. Reverb grande é estimativa.',
     sources: [
       { label: 'MusicRadar: Hide and Seek', url: 'https://www.musicradar.com/artists/imogen-heap-hide-and-seek' },
       { label: 'Ethan Hein: Imogen Heap e a harmonia artificial', url: 'https://ethanhein.substack.com/p/imogen-heap' },
       { label: 'Fórum Renoise: que harmonizador ela usa', url: 'https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340' },
     ],
     settings: {
-      retune: 0, humanize: 0, harm: 100, harmMode: 2,
+      retune: 0, humanize: 0, harm: 100, harmMode: 3,
       hp: 100, body: 0, presence: 1, air: 3, lp: 16000, drive: 0,
       dblAmount: 0, dblDetune: 8, dblWidth: 70,
       delayDiv: '1/4', delayFb: 20, delayTone: 4000, delayMix: 0,
