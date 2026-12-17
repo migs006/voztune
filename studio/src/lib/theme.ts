@@ -10,6 +10,8 @@ export type Theme = 'dark' | 'light';
 const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
 let pref: ThemePref = 'dark';
 let current: Theme = 'dark';
+let applied = false;
+let fadeTimer = 0;
 const listeners = new Set<() => void>();
 
 function resolve(p: ThemePref): Theme {
@@ -20,6 +22,13 @@ function resolve(p: ThemePref): Theme {
 function apply() {
   const t = resolve(pref);
   const root = document.documentElement;
+  // na primeira aplicação (abrir o site) não anima; nas trocas, as cores mudam suavemente
+  if (applied && root.dataset.theme !== t) {
+    root.classList.add('theme-fade');
+    clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), 350);
+  }
+  applied = true;
   root.dataset.theme = t;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', t === 'light' ? '#f3f3f1' : '#0c0c0c');

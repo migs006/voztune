@@ -378,3 +378,11 @@
 .sk-coro .sk-w.down { background: linear-gradient(#d6e4ff, #a9c4ff); }
 .sk-coro .sk-b.down { background: linear-gradient(#3e6fd8, #2a4fa8); }
 .harm-hint { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; color: var(--text-3); line-height: 1.45; }
+
+/* ------------------------------------------------------------------ animações leves */
+@keyframes soft-in { from { opacity: 0; transform: translateY(4px); } }
+.rack-scroll > .module { animation: soft-in 0.2s var(--ease) backwards; }
+.synth-keys { animation: soft-in 0.22s var(--ease) backwards; }
+.harm-hint { animation: fade 0.2s var(--ease); }
+.rack-tab { transition: color 0.18s, border-color 0.22s var(--ease), background 0.18s; }
+.sk-w, .sk-b { transition: background 0.08s; }

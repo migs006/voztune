@@ -15,7 +15,8 @@ export function App() {
   const ui = useUI();
   return (
     <div className={'app' + (route.page === 'editor' ? ' in-editor' : '')}>
-      {route.page !== 'editor' && <Sidebar />}
+      {/* a barra lateral fica montada e recolhe no editor (com animação) */}
+      <div className="side-wrap"><Sidebar /></div>
       <main className="main" id="main">
         {route.page === 'home' && <Home />}
         {route.page === 'projects' && <Projects />}

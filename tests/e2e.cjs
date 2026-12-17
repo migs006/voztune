@@ -83,7 +83,9 @@ function parseWav(buf) {
   check('áudio de exemplo na biblioteca', s.data.audio.length === 1 && s.data.audio[0].kind === 'demo');
   check('projeto novo é rascunho (não aparece em Meus projetos)', proj.saved === false && await page.locator('.ed-meta .unsaved').isVisible()
     && !s.data.projects.some((p) => p.saved !== false));
-  check('editor sem barra lateral, só a logo no canto', await page.locator('.sidebar').count() === 0 && await page.locator('.ed-head .ed-logo .logo').isVisible());
+  await page.waitForTimeout(400);
+  check('editor sem barra lateral, só a logo no canto', !(await page.locator('.sidebar').isVisible()) && await page.locator('.ed-head .ed-logo .logo').isVisible()
+    && await page.locator('.side-wrap').evaluate((e) => e.getBoundingClientRect().width) < 1);
   await page.keyboard.press('Control+s');
   await page.locator('#prompt-input').fill('Exemplo: melodia em Lá menor');
   await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click();

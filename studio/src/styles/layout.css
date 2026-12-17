@@ -1,8 +1,16 @@
 /* ------------------------------------------------------------------ casca */
-.app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100%; }
+.app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100%; transition: grid-template-columns 0.32s var(--ease); }
 .main { overflow: auto; position: relative; background: var(--bg); }
 .in-editor .main { overflow: hidden; }
-.app.in-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+/* no editor a coluna da barra lateral encolhe até 0 e a barra some deslizando para a esquerda */
+.app.in-editor { grid-template-columns: 0px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.side-wrap { display: flex; min-width: 0; overflow: hidden; }
+.side-wrap > .sidebar { width: var(--sidebar); flex: none; transition: opacity 0.22s var(--ease), transform 0.32s var(--ease); }
+.in-editor .side-wrap > .sidebar { opacity: 0; transform: translateX(-16px); visibility: hidden; transition: opacity 0.18s, transform 0.32s var(--ease), visibility 0s 0.32s; }
+
+/* entrada das páginas: aparece e sobe um pouquinho */
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+.page, .editor { animation: page-in 0.24s var(--ease) backwards; }
 
 /* ------------------------------------------------------------------ barra lateral */
 .sidebar {
@@ -77,9 +85,12 @@
   .page { padding: 32px 28px 56px; }
 }
 @media (max-width: 720px) {
-  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .sidebar {
-    grid-row: 2; flex-direction: row; justify-content: space-around; align-items: center;
+  .app, .app.in-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .app.in-editor { grid-template-rows: minmax(0, 1fr); }
+  .side-wrap { grid-row: 2; display: block; overflow: visible; }
+  .side-wrap > .sidebar { width: auto; }
+  .in-editor .side-wrap { display: none; }
+  .sidebar { flex-direction: row; justify-content: space-around; align-items: center;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); overflow: visible;
   }
   .brand { display: none; }
