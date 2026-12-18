@@ -1,0 +1,49 @@
+/* ------------------------------------------------------------------ seção Música */
+.mu-page { gap: 18px; padding-top: 24px; }
+.mu-head { display: flex; align-items: center; gap: 10px; }
+.mu-title { flex: 1; display: grid; min-width: 0; }
+.mu-title .ed-name { font-size: 20px; }
+
+.mu-player { display: grid; gap: 12px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-1); }
+.mu-transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mu-compare { margin-left: 8px; }
+.mu-vol { margin-left: auto; }
+.mu-seek-row { display: flex; align-items: center; gap: 12px; }
+.mu-time { flex: none; min-width: 118px; font-size: 13px; }
+.mu-seek { position: relative; flex: 1; height: 44px; cursor: pointer; touch-action: none; border-radius: var(--r-1); outline: none; }
+.mu-seek:focus-visible { box-shadow: 0 0 0 2px var(--accent-line); }
+.mu-seek canvas { position: absolute; left: 0; top: 0; display: block; }
+.mu-seek-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; overflow: hidden; pointer-events: none; border-right: 2px solid var(--text); }
+.mu-spectrum { width: 100%; height: 150px; display: block; border-radius: var(--r-2); background: var(--well); box-shadow: var(--well-shadow); }
+
+.mu-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.mu-preset { display: grid; gap: 3px; align-content: start; text-align: left; padding: 10px 12px; border-radius: var(--r-2); border: 1px solid var(--line); background: var(--bg-1); color: var(--text); transition: border-color 0.14s, background 0.14s; }
+.mu-preset strong { font-size: 13px; font-weight: 600; }
+.mu-preset span { font-size: 11.5px; color: var(--text-3); line-height: 1.35; }
+.mu-preset:hover { border-color: var(--line-3); background: var(--bg-3); }
+.mu-preset.on { border-color: var(--accent-line); background: var(--accent-soft); }
+.mu-preset.on strong { color: var(--accent); }
+
+.mu-info { min-height: 38px; margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+.warn-text { color: var(--warn); }
+
+.mu-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mu-module { display: grid; align-content: start; gap: 16px; padding: 14px 16px 18px; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-1); }
+.mu-module h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.mu-wide { grid-column: 1 / -1; }
+.mu-knobs { display: flex; align-items: flex-end; justify-content: space-around; gap: 8px; flex-wrap: wrap; }
+.mu-knobs-4 { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); justify-items: center; }
+.mu-eq { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; justify-items: center; padding-top: 12px; border-top: 1px solid var(--line); }
+.mu-eq .knob-label { font-size: 11px; }
+.mu-eq .knob-value { font-size: 10.5px; min-width: 0; }
+.mu-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+@media (max-width: 1100px) {
+  .mu-rack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mu-knobs-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
+}
+@media (max-width: 700px) {
+  .mu-rack { grid-template-columns: minmax(0, 1fr); }
+  .mu-vol { margin-left: 0; }
+  .mu-time { min-width: 0; }
+}

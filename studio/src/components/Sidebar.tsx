@@ -5,9 +5,10 @@ import { useTheme } from '../lib/theme';
 import { actions, isSaved, useStore } from '../store/store';
 import { Icon, Logo, type IconName } from './Icon';
 
-const NAV: { page: 'home' | 'projects' | 'library'; label: string; icon: IconName }[] = [
+const NAV: { page: 'home' | 'projects' | 'music' | 'library'; label: string; icon: IconName }[] = [
   { page: 'home', label: 'Início', icon: 'home' },
   { page: 'projects', label: 'Meus projetos', icon: 'folder' },
+  { page: 'music', label: 'Música', icon: 'music' },
   { page: 'library', label: 'Biblioteca', icon: 'library' },
 ];
 
@@ -16,7 +17,8 @@ export function Sidebar() {
   const name = useStore((s) => s.prefs.userName);
   const theme = useTheme();
   const count = useStore((s) => s.data.projects.filter(isSaved).length);
-  const active = route.page === 'editor' ? 'projects' : route.page;
+  const musicCount = useStore((s) => s.data.music.length);
+  const active = route.page === 'editor' ? 'projects' : route.page === 'musicEditor' ? 'music' : route.page;
   return (
     <aside className="sidebar">
       <a className="brand" href="#/" aria-label="VozTune, início">
@@ -36,6 +38,7 @@ export function Sidebar() {
             <Icon name={n.icon} size={18} />
             <span className="nav-text">{n.label}</span>
             {n.page === 'projects' && count > 0 && <span className="nav-count mono">{count}</span>}
+            {n.page === 'music' && musicCount > 0 && <span className="nav-count mono">{musicCount}</span>}
           </a>
         ))}
         <button type="button" className="nav-item" onClick={() => setUI({ settings: true })} title="Configurações">

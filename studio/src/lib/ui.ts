@@ -75,3 +75,39 @@ export function startFromMic() {
   setUI({ newProject: false });
   go({ page: 'editor', id: p.id });
 }
+
+// ------------------------------------------------------------------ seção Música
+function nextMusicName(base: string): string {
+  const names = new Set(getState().data.music.map((m) => m.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Importa músicas para a seção Música; abre a primeira. */
+export async function startMusicFromFiles(files: FileList | File[]) {
+  const audio = Array.from(files).filter(isAudioFile);
+  if (!audio.length) { toast('Nenhum arquivo de áudio encontrado. Use WAV, MP3, M4A, OGG ou FLAC.', 'error'); return; }
+  if (ui.importing) return;
+  let first: string | null = null;
+  for (const f of audio) {
+    setUI({ importing: f.name });
+    try {
+      const item = await importFile(f, 'music');
+      const m = actions.createMusic(nextMusicName(item.name), item.id);
+      if (!first) first = m.id;
+    } catch (e) {
+      toast((e as Error).message, 'error', 6000);
+    }
+  }
+  setUI({ importing: null });
+  if (audio.length > 1 && first) toast(`${audio.length} músicas adicionadas. Abrindo a primeira.`, 'info');
+  if (first) go({ page: 'musicEditor', id: first });
+}
+
+/** Abre um áudio da Biblioteca na seção Música. */
+export function startMusicFromAudio(audioId: string) {
+  const a = getState().data.audio.find((x) => x.id === audioId);
+  if (!a) return;
+  const m = actions.createMusic(nextMusicName(a.name), a.id);
+  go({ page: 'musicEditor', id: m.id });
+}

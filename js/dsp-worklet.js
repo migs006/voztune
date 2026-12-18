@@ -10,6 +10,7 @@
  *   - 'recorder-processor': captura a saída final para exportar WAV
  *   - 'clean-processor': noise gate e de-esser da cadeia de efeitos
  *   - 'moog-processor': synth estilo Minimoog tocado pelo teclado (e a faixa gravada)
+ *   - 'music-processor' e 'music-master': efeitos da seção Música (música inteira, estéreo)
  */
 function autotuneWorkletSource() {
   'use strict';
@@ -2019,11 +2020,441 @@ function autotuneWorkletSource() {
     }
   }
 
+  // ================================================================ música (seção Música)
+  // Efeitos para uma música inteira (estéreo). Dois estágios com o reverb (reverb-processor)
+  // no meio, por envio:
+  //   'music-processor' (principal): tom (Signalsmith) -> corte de subgrave -> grave -> agudo
+  //     -> EQ de 5 faixas -> saturação -> compressor -> largura -> 8D -> eco
+  //   'music-master': volume -> limitador (limpo, teto −1 dBFS) ou clipper (estourado, teto 0 dBFS)
+  // Os dois têm atraso fixo (MU_PITCH_LAT e MU_LOOK) e o mesmo código roda ao vivo e na exportação.
+  // "Original" (comparar) passa o áudio sem efeito, com o mesmo atraso.
+  const MU_EQ = [60, 250, 1000, 4000, 12000];
+  const MU_LIM_CEIL = Math.pow(10, -1 / 20);    // teto do limitador: −1 dBFS
+  const MU_LOOK = 0.005;                         // s de antecipação do limitador
+  const MU_PITCH_BLOCK = 0.12;                   // s de janela do Signalsmith (o atraso do tom)
+
+  /** Coeficientes RBJ (biquad) para passa-altas, sino e prateleiras. */
+  function rbj(type, fs, f0, Q, dB) {
+    const A = Math.pow(10, dB / 40), w0 = 2 * Math.PI * Math.min(f0, fs * 0.45) / fs;
+    const cs = Math.cos(w0), sn = Math.sin(w0), al = sn / (2 * Q);
+    let b0, b1, b2, a0, a1, a2;
+    if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+    else if (type === 'peak') { b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
+    else {
+      const sq = 2 * Math.sqrt(A) * al, sgn = type === 'low' ? -1 : 1;
+      b0 = A * ((A + 1) + sgn * (A - 1) * cs + sq);
+      b1 = -2 * sgn * A * ((A - 1) + sgn * (A + 1) * cs);
+      b2 = A * ((A + 1) + sgn * (A - 1) * cs - sq);
+      a0 = (A + 1) - sgn * (A - 1) * cs + sq;
+      a1 = 2 * sgn * ((A - 1) - sgn * (A + 1) * cs);
+      a2 = (A + 1) - sgn * (A - 1) * cs - sq;
+    }
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  }
+
+  /** Biquad estéreo (forma transposta II); `on` = false passa direto. */
+  class StereoBiquad {
+    constructor() { this.c = [1, 0, 0, 0, 0]; this.z = new Float64Array(4); this.on = false; this.key = ''; }
+    set(type, fs, f0, Q, dB) {
+      const key = type + f0.toFixed(2) + '|' + dB.toFixed(3);
+      if (key === this.key) return;
+      this.key = key;
+      if (type !== 'hp' && Math.abs(dB) < 0.005) { this.on = false; this.z.fill(0); return; }
+      this.c = rbj(type, fs, f0, Q, dB);
+      this.on = true;
+    }
+    run(L, R, n) {
+      if (!this.on) return;
+      const [b0, b1, b2, a1, a2] = this.c, z = this.z;
+      let z0 = z[0], z1 = z[1], z2 = z[2], z3 = z[3];
+      for (let i = 0; i < n; i++) {
+        const xl = L[i], yl = b0 * xl + z0;
+        z0 = b1 * xl - a1 * yl + z1; z1 = b2 * xl - a2 * yl; L[i] = yl;
+        const xr = R[i], yr = b0 * xr + z2;
+        z2 = b1 * xr - a1 * yr + z3; z3 = b2 * xr - a2 * yr; R[i] = yr;
+      }
+      z[0] = z0; z[1] = z1; z[2] = z2; z[3] = z3;
+    }
+  }
+
+  /** log(cosh(x)) sem estourar para |x| grande (integral de tanh, para a saturação sem serrilhado). */
+  function lncosh(x) { const a = Math.abs(x); return a + Math.log1p(Math.exp(-2 * a)) - Math.LN2; }
+
+  const MU_DEFAULTS = {
+    semis: 0, bass: 0, bassFreq: 60, treble: 0, eq: [0, 0, 0, 0, 0], drive: 0, comp: 0,
+    width: 100, eightD: 0, eightRate: 0.12, echoMix: 0, echoTime: 350, echoFb: 35,
+  };
+
+  class MusicProcessor extends AudioWorkletProcessor {
+    constructor(options) {
+      super();
+      const sr = sampleRate;
+      this.sr = sr;
+      this.p = Object.assign({}, MU_DEFAULTS);
+      this.bypass = false;
+      this.wz = 1;                 // 1 = com efeitos, 0 = original (transição de 20 ms)
+      // corte abaixo de 16 Hz, só com o grave aumentado (o reforço não gasta volume com o que não se ouve)
+      this.hp = new StereoBiquad();
+      this.hp.set('hp', sr, 16, 0.707, 0);
+      this.hp.on = false;
+      this.bass = new StereoBiquad();
+      this.treble = new StereoBiquad();
+      this.eq = MU_EQ.map(() => new StereoBiquad());
+      this.cs = { drive: 0, comp: 0, width: 1, eightD: 0 };  // valores suavizados
+      this.adL = 0; this.adR = 0; // entrada anterior da saturação (ADAA)
+      this.env = 0;              // detector do compressor (potência)
+      this.gr = 0;               // redução de ganho atual (dB)
+      this.lpL = 0; this.lpR = 0; // filtro do 8D (som "atrás")
+      // eco ping-pong
+      let n = 1;
+      while (n < 2.1 * sr) n <<= 1;
+      this.eL = new Float32Array(n); this.eR = new Float32Array(n); this.eM = n - 1; this.ew = 0;
+      this.eT = 0.35 * sr; this.efl = 0; this.efr = 0;
+      // 8D: hora na música (s de saída) = (quadro - start) / sr + pos0
+      this.start = 0; this.pos0 = 0;
+      // tom: linha de atraso fixa (o original e o tom 0 saem com o mesmo atraso do Signalsmith)
+      const B = Math.round(MU_PITCH_BLOCK * sr);
+      this.lat = B;
+      let m = 1;
+      while (m < B + 256) m <<= 1;
+      this.dL = new Float32Array(m); this.dR = new Float32Array(m); this.dM = m - 1; this.dw = 0;
+      this.pz = 0; this.ss = null; this.ssIdle = true; this.ssWarm = 0; this.ssSemis = NaN;
+      this.YL = new Float32Array(128); this.YR = new Float32Array(128);
+      this.XL = new Float32Array(128); this.XR = new Float32Array(128);
+      this.frame = 0;
+      this.port.onmessage = (e) => this.onMsg(e.data);
+      const o = options && options.processorOptions;
+      if (o && o.params) this.setParams(o.params);
+      if (o && o.pos) { this.start = o.pos.start || 0; this.pos0 = o.pos.pos0 || 0; }
+      if (o && o.bypass) { this.bypass = true; this.wz = 0; }
+      // começa já nos valores pedidos (a exportação não pode começar com uma transição)
+      const cs = this.cs, p = this.p;
+      cs.drive = p.drive; cs.comp = p.comp; cs.width = p.width / 100; cs.eightD = p.eightD / 100;
+      this.loadPitch(B);
+    }
+
+    loadPitch(B) {
+      const fail = (e) => this.port.postMessage({ type: 'ready', ok: false, latency: this.lat, err: String(e || '') });
+      if (typeof SignalsmithStretch !== 'function') { fail('sem Signalsmith'); return; }
+      SignalsmithStretch().then((m) => {
+        m._main();
+        m._configure(2, B, Math.floor(B / 4), false);
+        m._reset();
+        const ptr = m._setBuffers(2, 128) >> 2;
+        const lat = m._inputLatency() + m._outputLatency();
+        if (lat !== B) { fail('atraso ' + lat); return; }
+        this.ss = { m, ptr, h: null };
+        this.port.postMessage({ type: 'ready', ok: true, latency: this.lat });
+      }, fail);
+    }
+
+    onMsg(d) {
+      if (!d) return;
+      if (d.type === 'params') this.setParams(d);
+      else if (d.type === 'bypass') this.bypass = !!d.on;
+      else if (d.type === 'pos') { this.start = d.start; this.pos0 = d.pos0; }
+    }
+
+    setParams(d) {
+      const p = this.p;
+      for (const k of Object.keys(MU_DEFAULTS)) if (d[k] !== undefined) p[k] = k === 'eq' ? d.eq.slice(0, 5) : d[k];
+      const sr = this.sr;
+      this.bass.set('peak', sr, clamp(p.bassFreq, 20, 200), 0.7, clamp(p.bass, -24, 24));
+      if ((p.bass > 0) !== this.hp.on) { this.hp.on = p.bass > 0; this.hp.z.fill(0); }
+      this.treble.set('high', sr, 7000, 0.707, clamp(p.treble, -24, 24));
+      for (let k = 0; k < 5; k++) this.eq[k].set('peak', sr, MU_EQ[k], k === 0 ? 0.8 : 1, clamp(p.eq[k] || 0, -24, 24));
+    }
+
+    /** Passa n amostras estéreo pelo Signalsmith (buffers de 128). */
+    ssRun(L, R, n) {
+      const s = this.ss, m = s.m;
+      let h = s.h;
+      if (!h || h.buffer !== m.HEAP8.buffer) h = s.h = new Float32Array(m.HEAP8.buffer);
+      const P = s.ptr;
+      for (let i = 0; i < n; i++) { h[P + i] = L[i]; h[P + 128 + i] = R[i]; }
+      m._process(n, n);
+      if (h.buffer !== m.HEAP8.buffer) h = s.h = new Float32Array(m.HEAP8.buffer);
+      for (let i = 0; i < n; i++) { this.YL[i] = h[P + 256 + i]; this.YR[i] = h[P + 384 + i]; }
+    }
+
+    process(inputs, outputs) {
+      const out = outputs[0];
+      if (!out || out.length === 0) return true;
+      const oL = out[0], oR = out[1] || out[0];
+      const n = oL.length;
+      const inp = inputs[0];
+      const iL = inp && inp.length ? inp[0] : null, iR = inp && inp.length > 1 ? inp[1] : iL;
+      const sr = this.sr, p = this.p;
+      const XL = this.XL, XR = this.XR;
+      // ---- linha de atraso fixa (original e tom 0)
+      const dL = this.dL, dR = this.dR, dM = this.dM, lat = this.lat;
+      let w = this.dw;
+      for (let i = 0; i < n; i++) {
+        const l = iL ? iL[i] : 0, r = iR ? iR[i] : 0;
+        dL[w] = l; dR[w] = r;
+        XL[i] = dL[(w - lat) & dM]; XR[i] = dR[(w - lat) & dM];
+        w = (w + 1) & dM;
+      }
+      this.dw = w;
+      const dryL = oL, dryR = oR;   // o original atrasado fica na saída até o fim
+      dryL.set(XL); if (oR !== oL) dryR.set(XR);
+      // ---- tom (troca suave entre a linha de atraso e o Signalsmith)
+      const semis = this.bypass ? 0 : p.semis;
+      if (this.ss && (semis !== 0 || this.pz > 0)) {
+        const s = this.ss;
+        if (this.ssIdle) { s.m._reset(); this.ssIdle = false; this.ssWarm = 0; this.ssSemis = NaN; }
+        if (semis !== 0 && semis !== this.ssSemis) { s.m._setTransposeSemitones(semis, 0); this.ssSemis = semis; }
+        const sL = this.tL || (this.tL = new Float32Array(128)), sR = this.tR || (this.tR = new Float32Array(128));
+        let r = (this.dw - n) & dM;
+        for (let i = 0; i < n; i++) { sL[i] = dL[r]; sR[i] = dR[r]; r = (r + 1) & dM; }
+        this.ssRun(sL, sR, n);
+        this.ssWarm += n;
+        const tgt = semis !== 0 && this.ssWarm >= 2 * lat ? 1 : 0;
+        const dz = 1 / (0.02 * sr);
+        let z = this.pz;
+        for (let i = 0; i < n; i++) {
+          z = tgt > z ? Math.min(tgt, z + dz) : Math.max(tgt, z - dz);
+          XL[i] += z * (this.YL[i] - XL[i]); XR[i] += z * (this.YR[i] - XR[i]);
+        }
+        this.pz = z;
+        if (z === 0 && semis === 0) this.ssIdle = true;
+      }
+      // ---- equalização
+      this.hp.run(XL, XR, n);
+      this.bass.run(XL, XR, n);
+      this.treble.run(XL, XR, n);
+      for (const f of this.eq) f.run(XL, XR, n);
+      // ---- parâmetros suavizados por bloco (~20 ms)
+      const cs = this.cs, a = 1 - Math.exp(-n / (0.02 * sr));
+      cs.drive += (p.drive - cs.drive) * a; if (Math.abs(p.drive - cs.drive) < 1e-3) cs.drive = p.drive;
+      cs.comp += (p.comp - cs.comp) * a; if (Math.abs(p.comp - cs.comp) < 1e-3) cs.comp = p.comp;
+      cs.width += (p.width / 100 - cs.width) * a; if (Math.abs(p.width / 100 - cs.width) < 1e-4) cs.width = p.width / 100;
+      cs.eightD += (p.eightD / 100 - cs.eightD) * a; if (Math.abs(p.eightD / 100 - cs.eightD) < 1e-4) cs.eightD = p.eightD / 100;
+      // ---- saturação: tanh com o ganho de entrada k; o nível de −12 dBFS continua igual
+      if (cs.drive > 0) {
+        const k = 1 + cs.drive / 100 * 9, c = 0.25 * k / Math.tanh(0.25 * k) / k;
+        let xl0 = this.adL, xr0 = this.adR;
+        for (let i = 0; i < n; i++) {
+          const ul = k * XL[i], ur = k * XR[i], dl = ul - xl0, dr = ur - xr0;
+          // antiderivada (ADAA): média de tanh entre a amostra anterior e a atual, menos serrilhado
+          const yl = Math.abs(dl) > 1e-5 ? (lncosh(ul) - lncosh(xl0)) / dl : Math.tanh((ul + xl0) / 2);
+          const yr = Math.abs(dr) > 1e-5 ? (lncosh(ur) - lncosh(xr0)) / dr : Math.tanh((ur + xr0) / 2);
+          xl0 = ul; xr0 = ur;
+          XL[i] = yl * c; XR[i] = yr * c;
+        }
+        this.adL = xl0; this.adR = xr0;
+      } else { this.adL = 0; this.adR = 0; }
+      // ---- compressor estéreo (um ganho para os dois lados)
+      if (cs.comp > 0 || Math.abs(this.gr) > 0.01) {
+        const q = cs.comp / 100;
+        const T = -6 - 24 * q, Rt = 1.5 + 4.5 * q, knee = 6, mk = -T * (1 - 1 / Rt) * 0.45;
+        const at = Math.exp(-1 / (0.01 * sr)), rl = Math.exp(-1 / (0.15 * sr));
+        let env = this.env, gr = this.gr;
+        for (let i = 0; i < n; i++) {
+          const pw = Math.max(XL[i] * XL[i], XR[i] * XR[i]);
+          env = pw > env ? at * env + (1 - at) * pw : rl * env + (1 - rl) * pw;
+          const lv = 10 * Math.log10(env + 1e-12);
+          let tg = 0;
+          if (q > 0) {
+            const o = lv - T;
+            if (o > knee / 2) tg = -o * (1 - 1 / Rt);
+            else if (o > -knee / 2) tg = -(1 - 1 / Rt) * (o + knee / 2) * (o + knee / 2) / (2 * knee);
+            tg += mk * Math.min(1, q * 4);
+          }
+          gr += (tg - gr) * 0.002;
+          const g = Math.pow(10, gr / 20);
+          XL[i] *= g; XR[i] *= g;
+        }
+        this.env = env; this.gr = gr;
+      }
+      // ---- largura (meio/lados)
+      if (cs.width !== 1) {
+        const wd = cs.width;
+        for (let i = 0; i < n; i++) {
+          const m = (XL[i] + XR[i]) * 0.5, sd = (XL[i] - XR[i]) * 0.5 * wd;
+          XL[i] = m + sd; XR[i] = m - sd;
+        }
+      }
+      // ---- 8D: o som gira em volta da cabeça (posição pela hora da música: igual ao vivo e na exportação)
+      const fr = typeof currentFrame === 'number' ? currentFrame : this.frame;
+      if (cs.eightD > 0) {
+        const amt = cs.eightD, rate = clamp(p.eightRate, 0.02, 2);
+        const t0 = (fr - lat - this.start) / sr + this.pos0;
+        const lpA = Math.exp(-2 * Math.PI * 3500 / sr);
+        let ll = this.lpL, lr = this.lpR;
+        for (let i = 0; i < n; i++) {
+          const th = 2 * Math.PI * rate * (t0 + i / sr);
+          const pan = Math.sin(th), back = Math.max(0, -Math.cos(th));
+          const m = (XL[i] + XR[i]) * 0.5;
+          const ang = (pan + 1) * Math.PI / 4;
+          let l = XL[i] * (1 - amt) + amt * Math.SQRT2 * Math.cos(ang) * m;
+          let r = XR[i] * (1 - amt) + amt * Math.SQRT2 * Math.sin(ang) * m;
+          // atrás da cabeça o som fica mais abafado
+          ll = lpA * ll + (1 - lpA) * l; lr = lpA * lr + (1 - lpA) * r;
+          const b = amt * back * 0.6;
+          XL[i] = l + b * (ll - l); XR[i] = r + b * (lr - r);
+        }
+        this.lpL = ll; this.lpR = lr;
+      }
+      // ---- eco ping-pong
+      const em = p.echoMix / 100;
+      if (em > 0 || this.efl !== 0 || this.efr !== 0) {
+        const eL = this.eL, eR = this.eR, eM = this.eM, fb = clamp(p.echoFb / 100, 0, 0.9);
+        const tgt = clamp(p.echoTime, 20, 2000) / 1000 * sr;
+        const lpA = Math.exp(-2 * Math.PI * 5000 / sr);
+        let ew = this.ew, T = this.eT, fl = this.efl, fr2 = this.efr, quiet = true;
+        for (let i = 0; i < n; i++) {
+          T += (tgt - T) * 0.0005;
+          const rp = ew - T, i0 = Math.floor(rp), f = rp - i0;
+          const yl = eL[i0 & eM] + f * (eL[(i0 + 1) & eM] - eL[i0 & eM]);
+          const yr = eR[i0 & eM] + f * (eR[(i0 + 1) & eM] - eR[i0 & eM]);
+          fl = lpA * fl + (1 - lpA) * yl; fr2 = lpA * fr2 + (1 - lpA) * yr;
+          const send = (XL[i] + XR[i]) * 0.5 * em;
+          eL[ew] = send + fb * fr2;     // esquerda recebe a direita: o eco pula de um lado para o outro
+          eR[ew] = fb * fl;
+          XL[i] += yl; XR[i] += yr;
+          if (Math.abs(yl) > 1e-6 || Math.abs(yr) > 1e-6 || send !== 0) quiet = false;
+          ew = (ew + 1) & eM;
+        }
+        this.ew = ew; this.eT = T;
+        if (quiet && em === 0) { fl = 0; fr2 = 0; }
+        this.efl = fl; this.efr = fr2;
+      }
+      // ---- original x efeitos (transição de 20 ms)
+      const tz = this.bypass ? 0 : 1, dz = 1 / (0.02 * sr);
+      let z = this.wz;
+      if (z === 1 && tz === 1) { oL.set(XL); if (oR !== oL) oR.set(XR); }
+      else if (!(z === 0 && tz === 0)) {
+        for (let i = 0; i < n; i++) {
+          z = tz > z ? Math.min(tz, z + dz) : Math.max(tz, z - dz);
+          oL[i] = dryL[i] + z * (XL[i] - dryL[i]);
+          if (oR !== oL) oR[i] = dryR[i] + z * (XR[i] - dryR[i]);
+        }
+      }
+      this.wz = z;
+      this.frame += n;
+      return true;
+    }
+  }
+
+  /** Clipper do modo estourado: linear até 0,85 e depois satura até no máximo 1 (0 dBFS). */
+  function muClip(v) {
+    const av = Math.abs(v);
+    return av <= 0.85 ? v : (v < 0 ? -1 : 1) * (0.85 + 0.15 * Math.tanh((av - 0.85) / 0.15));
+  }
+
+  // coeficientes de interpolação para 1/4, 1/2 e 3/4 entre os pontos 3 e 4 de 8 (Lanczos a=4)
+  const MU_ISP = [0.25, 0.5, 0.75].map((fr) => {
+    const k = new Float64Array(8);
+    let s = 0;
+    for (let j = 0; j < 8; j++) {
+      const x = j - 3 - fr;
+      const sc = (v) => (Math.abs(v) < 1e-9 ? 1 : Math.sin(Math.PI * v) / (Math.PI * v));
+      k[j] = sc(x) * sc(x / 4);
+      s += k[j];
+    }
+    for (let j = 0; j < 8; j++) k[j] /= s;
+    return k;
+  });
+
+  class MusicMaster extends AudioWorkletProcessor {
+    constructor(options) {
+      super();
+      const sr = sampleRate;
+      this.sr = sr;
+      this.W = Math.max(1, Math.round(MU_LOOK * sr));
+      let m = 1;
+      while (m < this.W + 256) m <<= 1;
+      this.bL = new Float32Array(m); this.bR = new Float32Array(m); this.bM = m - 1; this.bw = 0;
+      // limitador: ganho pedido -> mínimo na janela de antecipação -> média na mesma janela
+      this.req = new Float32Array(m);
+      this.mq = new Int32Array(m); this.mh = 0; this.mt = 0;    // fila do mínimo (índices)
+      this.avg = new Float32Array(m); this.sum = this.W;        // média móvel (começa em 1)
+      for (let i = 0; i < m; i++) { this.req[i] = 1; this.avg[i] = 1; }
+      this.n = 0;
+      this.g = 1;
+      this.vol = 1; this.volT = 1;
+      this.mode = 'limit'; this.mz = 0;   // 0 = limitador, 1 = clipper
+      this.bypass = false; this.wz = 1;
+      this.rel = Math.exp(-1 / (0.08 * sr));
+      this.port.onmessage = (e) => this.onMsg(e.data);
+      const o = options && options.processorOptions;
+      if (o && o.params) this.onMsg(Object.assign({ type: 'params' }, o.params));
+      if (o && o.bypass) { this.bypass = true; this.wz = 0; }
+      this.vol = this.volT; this.mz = this.mode === 'clip' ? 1 : 0;
+    }
+
+    onMsg(d) {
+      if (!d) return;
+      if (d.type === 'params') {
+        if (d.volume !== undefined) this.volT = Math.pow(10, clamp(d.volume, -30, 30) / 20);
+        if (d.loud !== undefined) this.mode = d.loud === 'clip' ? 'clip' : 'limit';
+      } else if (d.type === 'bypass') this.bypass = !!d.on;
+    }
+
+    process(inputs, outputs) {
+      const out = outputs[0];
+      if (!out || out.length === 0) return true;
+      const oL = out[0], oR = out[1] || out[0];
+      const n = oL.length;
+      const inp = inputs[0];
+      const iL = inp && inp.length ? inp[0] : null, iR = inp && inp.length > 1 ? inp[1] : iL;
+      const W = this.W, M = this.bM, bL = this.bL, bR = this.bR, req = this.req, mq = this.mq, avg = this.avg;
+      const dz = 1 / (0.02 * this.sr), va = 1 - Math.exp(-1 / (0.02 * this.sr));
+      const mt = this.mode === 'clip' ? 1 : 0, bt = this.bypass ? 0 : 1;
+      let w = this.bw, g = this.g, vol = this.vol, mz = this.mz, wz = this.wz, mh = this.mh, mtl = this.mt, sum = this.sum, cnt = this.n;
+      for (let i = 0; i < n; i++) {
+        vol += (this.volT - vol) * va;
+        const xl = iL ? iL[i] : 0, xr = iR ? iR[i] : 0;
+        bL[w] = xl; bR[w] = xr;
+        // ganho que este quadro pede para não passar do teto
+        // pico entre amostras: interpola 1/4, 1/2 e 3/4 entre os quadros w-4 e w-3 (seno
+        // cardinal com janela, 8 pontos), para o pico real depois da conversão também
+        // ficar abaixo do teto
+        let pk = Math.max(Math.abs(xl), Math.abs(xr));
+        for (let f = 0; f < 3; f++) {
+          const k = MU_ISP[f];
+          let sl = 0, sr2 = 0;
+          for (let j = 0; j < 8; j++) { const q = (w - 7 + j) & M; sl += k[j] * bL[q]; sr2 += k[j] * bR[q]; }
+          const a2 = Math.max(Math.abs(sl), Math.abs(sr2));
+          if (a2 * 1.06 > pk) pk = a2 * 1.06;   // folga para o erro da interpolação curta
+        }
+        pk *= vol;
+        const rq = pk > MU_LIM_CEIL ? MU_LIM_CEIL / pk : 1;
+        req[w] = rq;
+        while (mtl !== mh && req[mq[(mtl - 1) & M]] >= rq) mtl = (mtl - 1) & M;
+        mq[mtl] = w; mtl = (mtl + 1) & M;
+        while (((w - mq[mh]) & M) >= W) mh = (mh + 1) & M;
+        const mn = req[mq[mh]];
+        // média das últimas W saídas do mínimo: nunca passa do ganho pedido por nenhum quadro da janela
+        sum += mn - avg[(w - W) & M];
+        avg[w] = mn;
+        const a = Math.min(1, sum / W);
+        g = a < g ? a : a + (g - a) * this.rel;
+        const r = (w - W + 1) & M;     // quadro que sai agora (W - 1 de atraso... alinhado com a média)
+        const dl = bL[r], dr = bR[r];
+        let yl = dl * vol, yr = dr * vol;
+        const ll = yl * g, lr = yr * g;
+        mz = mt > mz ? Math.min(mt, mz + dz) : Math.max(mt, mz - dz);
+        if (mz > 0) { yl = ll + mz * (muClip(yl) - ll); yr = lr + mz * (muClip(yr) - lr); } else { yl = ll; yr = lr; }
+        wz = bt > wz ? Math.min(bt, wz + dz) : Math.max(bt, wz - dz);
+        oL[i] = dl + wz * (yl - dl);
+        if (oR !== oL) oR[i] = dr + wz * (yr - dr);
+        w = (w + 1) & M;
+        cnt++;
+      }
+      this.bw = w; this.g = g; this.vol = vol; this.mz = mz; this.wz = wz; this.mh = mh; this.mt = mtl; this.sum = sum; this.n = cnt;
+      return true;
+    }
+  }
+
   registerProcessor('autotune-processor', AutotuneProcessor);
   registerProcessor('recorder-processor', RecorderProcessor);
   registerProcessor('moog-processor', MoogProcessor);
   registerProcessor('reverb-processor', ReverbProcessor);
   registerProcessor('clean-processor', CleanProcessor);
+  registerProcessor('music-processor', MusicProcessor);
+  registerProcessor('music-master', MusicMaster);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

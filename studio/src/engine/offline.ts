@@ -104,14 +104,14 @@ export interface RenderOptions {
   signal?: AbortSignal;   // cancela a renderização (erro com name 'AbortError')
 }
 
-function abortError(): Error {
+export function abortError(): Error {
   const e = new Error('Exportação cancelada.');
   e.name = 'AbortError';
   return e;
 }
 
 /** Espera `p`, mas desiste na hora se o sinal for cancelado. */
-function raceAbort<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+export function raceAbort<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return p;
   if (signal.aborted) return Promise.reject(abortError());
   return new Promise<T>((resolve, reject) => {
@@ -120,6 +120,27 @@ function raceAbort<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
     p.then((v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
       (e) => { signal.removeEventListener('abort', onAbort); reject(e); });
   });
+}
+
+/**
+ * Pausa a renderização em alguns pontos para avisar o progresso e, se o sinal for cancelado,
+ * deixa o contexto parado ali (não renderiza mais nada e é descartado).
+ */
+export function trackProgress(ctx: OfflineAudioContext, frames: number, sr: number, o: { onProgress?: (f: number) => void; signal?: AbortSignal }) {
+  if (!o.onProgress && !o.signal) return;
+  const dur = frames / sr;
+  const steps = Math.min(40, Math.max(4, Math.floor(dur)));
+  // suspend() num contexto offline não existe em navegadores antigos (Firefox antes da versão 128):
+  // sem ele a barra só pula para 100% no fim e cancelar só descarta o resultado
+  if (typeof ctx.suspend !== 'function') return;
+  for (let i = 1; i < steps; i++) {
+    const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
+    ctx.suspend(t).then(() => {
+      if (o.signal?.aborted) return;
+      o.onProgress?.(i / steps);
+      return ctx.resume();
+    }).catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
+  }
 }
 
 export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
@@ -166,23 +187,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
     m.connect(ctx.destination);
   }
 
-  if (o.onProgress || o.signal) {
-    const dur = frames / sr;
-    const steps = Math.min(40, Math.max(4, Math.floor(dur)));
-    // suspend() num contexto offline não existe em navegadores antigos (Firefox antes da versão 128):
-    // sem ele a barra só pula para 100% no fim e cancelar só descarta o resultado
-    if (typeof ctx.suspend === 'function') {
-      for (let i = 1; i < steps; i++) {
-        const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
-        ctx.suspend(t).then(() => {
-          // cancelado: o contexto fica parado aqui (não renderiza mais nada) e é descartado
-          if (o.signal?.aborted) return;
-          o.onProgress?.(i / steps);
-          return ctx.resume();
-        }).catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
-      }
-    }
-  }
+  trackProgress(ctx, frames, sr, o);
   await raceAbort(hqReady, o.signal);
   const out = await raceAbort(ctx.startRendering(), o.signal);
   o.onProgress?.(1);

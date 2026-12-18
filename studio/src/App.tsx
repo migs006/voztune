@@ -9,6 +9,8 @@ import { useUI } from './lib/ui';
 import { Editor } from './editor/Editor';
 import { Home } from './pages/Home';
 import { Library } from './pages/Library';
+import { Music } from './pages/Music';
+import { MusicEditor } from './music/MusicEditor';
 import { Projects } from './pages/Projects';
 
 export function App() {
@@ -22,6 +24,8 @@ export function App() {
         {route.page === 'home' && <Home />}
         {route.page === 'projects' && <Projects />}
         {route.page === 'library' && <Library />}
+        {route.page === 'music' && <Music />}
+        {route.page === 'musicEditor' && <MusicEditor key={route.id} id={route.id} />}
         {route.page === 'editor' && <Editor key={route.id} id={route.id} />}
       </main>
       {ui.settings && <SettingsModal />}

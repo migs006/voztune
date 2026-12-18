@@ -37,7 +37,7 @@ export interface NoteEdit {
   to: number;
 }
 
-export type AudioKind = 'import' | 'take' | 'demo' | 'beat';
+export type AudioKind = 'import' | 'take' | 'demo' | 'beat' | 'music';
 
 export interface AudioItem {
   id: string;
@@ -52,6 +52,39 @@ export interface AudioItem {
   updatedAt?: number;      // renomeado (para juntar com outra aba aberta)
   peaks: number[];         // ~120 valores 0..1 para miniaturas
   bpm?: number;            // andamento detectado (só beats)
+}
+
+/** Ajustes de uma música na seção Música (lib/music.ts tem os padrões e os presets). */
+export interface MusicSettings {
+  bass: number;            // dB de reforço do grave (sino em bassFreq)
+  bassFreq: number;        // Hz
+  treble: number;          // dB acima de 7 kHz
+  eq: number[];            // 5 faixas (60, 250, 1k, 4k, 12k Hz), dB
+  drive: number;           // saturação 0..100
+  comp: number;            // compressão 0..100
+  volume: number;          // dB antes do teto
+  loud: 'limit' | 'clip';  // teto: limitador limpo (−1 dBFS) ou estourado (clipper, 0 dBFS)
+  speed: number;           // 0,5..1,5 (1 = normal)
+  semis: number;           // tom, semitons
+  keepPitch: boolean;      // velocidade sem mudar o tom
+  revMix: number;          // reverb 0..100
+  revSize: number;         // s
+  echoMix: number;         // eco 0..100
+  echoTime: number;        // ms
+  echoFb: number;          // repetições 0..90
+  width: number;           // largura estéreo 0..200 (%)
+  eightD: number;          // 8D 0..100
+  eightRate: number;       // voltas por segundo
+}
+
+export interface MusicProject {
+  id: string;              // 'm_…'
+  name: string;
+  audioId: string | null;
+  preset: string;          // id do preset de origem ('' = personalizado)
+  settings: MusicSettings;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface HistoryItem {

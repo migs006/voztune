@@ -5,7 +5,8 @@ import { toast } from '../components/Toasts';
 import { renderMix } from '../engine/offline';
 import { normalizeSynth } from '../lib/synth';
 import type { Project } from '../lib/types';
-import { downloadBlob, fmtBytes, fmtClock, safeFileName } from '../lib/util';
+import { saveExport } from '../lib/exportFile';
+import { downloadBlob, fmtBytes, fmtClock } from '../lib/util';
 import { actions, presetName, useStore } from '../store/store';
 
 type Stage = { kind: 'idle' } | { kind: 'work'; label: string; p: number } | { kind: 'done'; blob: Blob; name: string; kept: boolean } | { kind: 'error'; msg: string };
@@ -46,27 +47,11 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
         noteEdits: project.noteEdits || null, signal,
         onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
       });
-      let blob: Blob;
-      if (format === 'mp3') {
-        setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 });
-        blob = await encodeMp3(mix.L, mix.R, mix.sampleRate, (f) => setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 + f * 0.5 }), signal);
-      } else {
-        blob = encodeWav(mix.L, mix.R, mix.sampleRate);
-      }
-      if (signal.aborted) throw Object.assign(new Error('Exportação cancelada.'), { name: 'AbortError' });
-      const file = safeFileName(name) + '.' + format;
-      // o arquivo baixa primeiro: se não couber no histórico (navegador sem espaço), a exportação não se perde
-      downloadBlob(blob, file);
-      let kept = true;
-      try {
-        await actions.addHistory(blob, {
-          projectId: project.id, projectName: project.name, fileName: file, format,
-          duration: mix.L.length / mix.sampleRate, preset,
-        });
-      } catch (e) {
-        kept = false;
-        console.error('VozTune: a exportação não foi guardada em Arquivos processados', e);
-      }
+      if (format === 'mp3') setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 });
+      const { blob, file, kept } = await saveExport(mix, {
+        format, name, projectId: project.id, projectName: project.name, preset, signal,
+        onEncode: (f) => setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 + f * 0.5 }),
+      });
       setStage({ kind: 'done', blob, name: file, kept });
       if (kept) toast(`${file} exportado.`);
       else toast(`${file} foi baixado, mas não coube em Arquivos processados (o navegador está sem espaço).`, 'info', 7000);

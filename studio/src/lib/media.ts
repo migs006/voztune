@@ -24,7 +24,7 @@ export function isAudioFile(f: File): boolean {
   return f.type.startsWith('audio/') || f.type === 'video/webm' || /\.(wav|mp3|m4a|aac|ogg|oga|flac|webm|opus)$/i.test(f.name);
 }
 
-export async function importFile(file: File, kind: 'import' | 'beat' = 'import'): Promise<AudioItem> {
+export async function importFile(file: File, kind: 'import' | 'beat' | 'music' = 'import'): Promise<AudioItem> {
   if (!isAudioFile(file)) throw new Error(`"${file.name}" não é um arquivo de áudio.`);
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" passa de 200 MB.`);
   let buf: AudioBuffer;

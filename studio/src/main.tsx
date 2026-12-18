@@ -6,8 +6,10 @@ import './styles/controls.css';
 import './styles/layout.css';
 import './styles/pages.css';
 import './styles/editor.css';
+import './styles/music.css';
 
 import { engine } from './engine/engine';
+import { musicPlayer } from './engine/music';
 import { actions, checkStorage, flushSave, getSaveStatus, getState, storageReady, subscribe } from './store/store';
 import { blobs } from './store/idb';
 import { setThemePref } from './lib/theme';
@@ -17,7 +19,7 @@ setThemePref(getState().prefs.theme);
 subscribe(() => setThemePref(getState().prefs.theme));
 
 // usado pelos testes automáticos (tests/e2e.cjs)
-(window as unknown as { __voztune: unknown }).__voztune = { engine, getState, actions, checkStorage, flushSave, getSaveStatus, storageReady, blobs };
+(window as unknown as { __voztune: unknown }).__voztune = { engine, musicPlayer, getState, actions, checkStorage, flushSave, getSaveStatus, storageReady, blobs };
 
 // cópia antiga do motor em cache (o navegador não pegou os js/*.js novos): pede para recarregar
 if (typeof (DEFAULT_SETTINGS as unknown as Record<string, unknown>).vibDepth !== 'number') {

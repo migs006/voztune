@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import type { AudioItem, HistoryItem, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
+import { MUSIC_DEFAULTS, normalizeMusic } from '../lib/music';
+import type { AudioItem, HistoryItem, MusicProject, MusicSettings, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
 import { uid } from '../lib/util';
 import { blobs } from './idb';
 import { addTombstones, mergeList, mergePrefs, mergeTombstones, pruneTombstones, same, type Tombstones } from './merge';
@@ -13,6 +14,8 @@ export interface Data {
   audio: AudioItem[];
   history: HistoryItem[];
   userPresets: UserPreset[];
+  /** Músicas da seção Música (efeitos na música inteira). */
+  music: MusicProject[];
   /** Itens apagados (id → hora), para outra aba aberta não trazê-los de volta (merge.ts). */
   deleted: Tombstones;
 }
@@ -66,6 +69,7 @@ function normalizeData(d: Partial<Data>): Data {
     audio: Array.isArray(d.audio) ? d.audio : [],
     history: Array.isArray(d.history) ? d.history : [],
     userPresets: Array.isArray(d.userPresets) ? d.userPresets : [],
+    music: Array.isArray(d.music) ? d.music.map((m) => ({ ...m, settings: normalizeMusic(m.settings) })) : [],
     deleted: pruneTombstones(d.deleted && typeof d.deleted === 'object' ? d.deleted : {}, Date.now()),
   };
   // Presets salvos na versão anterior do site
@@ -204,6 +208,7 @@ function syncFromOtherTab() {
     audio: mergeList(state.data.audio, theirs.data.audio, deleted),
     history: mergeList(state.data.history, theirs.data.history, deleted).slice(0, HISTORY_MAX),
     userPresets: mergeList(state.data.userPresets, theirs.data.userPresets, deleted),
+    music: mergeList(state.data.music, theirs.data.music, deleted),
     deleted,
   };
   const merged: State = { data, prefs: mergePrefs(basePrefs, state.prefs, theirs.prefs) };
@@ -229,7 +234,8 @@ function commit(next: Partial<State>) {
     const b = addTombstones(prev.audio, nd.audio, del, now);
     const c = addTombstones(prev.history, nd.history, del, now);
     const d = addTombstones(prev.userPresets, nd.userPresets, del, now);
-    if (a || b || c || d) next = { ...next, data: { ...nd, deleted: del } };
+    const m = addTombstones(prev.music, nd.music, del, now);
+    if (a || b || c || d || m) next = { ...next, data: { ...nd, deleted: del } };
   }
   state = { ...state, ...next };
   clearTimeout(saveTimer);
@@ -269,6 +275,7 @@ export const actions = {
       audio: d.audio.filter((a) => a.id !== id),
       projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null, updatedAt: Date.now() }
         : p.beatId === id ? { ...p, beatId: null, updatedAt: Date.now() } : p)),
+      music: d.music.map((m) => (m.audioId === id ? { ...m, audioId: null, updatedAt: Date.now() } : m)),
     }));
     await deleteBlob(id);
   },
@@ -311,7 +318,7 @@ export const actions = {
     if (!p || isSaved(p)) return;
     const rest = state.data.projects.filter((x) => x.id !== id);
     const orphan = (aid: string | null | undefined) => {
-      if (!aid || rest.some((x) => x.audioId === aid || x.beatId === aid)) return null;
+      if (!aid || rest.some((x) => x.audioId === aid || x.beatId === aid) || state.data.music.some((m) => m.audioId === aid)) return null;
       const a = state.data.audio.find((x) => x.id === aid);
       return a && (a.kind === 'take' || a.kind === 'import') ? a.id : null;
     };
@@ -355,6 +362,27 @@ export const actions = {
     setData((d) => ({ userPresets: d.userPresets.filter((p) => p.id !== id) }));
   },
 
+  createMusic(name: string, audioId: string | null, preset = 'original', settings: MusicSettings = { ...MUSIC_DEFAULTS }): MusicProject {
+    const now = Date.now();
+    const m: MusicProject = { id: 'm_' + uid(), name, audioId, preset, settings: normalizeMusic(settings), createdAt: now, updatedAt: now };
+    setData((d) => ({ music: [m, ...d.music] }));
+    return m;
+  },
+  updateMusic(id: string, patch: Partial<MusicProject>) {
+    setData((d) => ({ music: d.music.map((m) => (m.id === id ? { ...m, ...patch, updatedAt: Date.now() } : m)) }));
+  },
+  duplicateMusic(id: string): MusicProject | null {
+    const src = state.data.music.find((m) => m.id === id);
+    if (!src) return null;
+    const now = Date.now();
+    const m: MusicProject = { ...src, id: 'm_' + uid(), name: src.name + ' (cópia)', createdAt: now, updatedAt: now, settings: normalizeMusic(src.settings) };
+    setData((d) => ({ music: [m, ...d.music] }));
+    return m;
+  },
+  deleteMusic(id: string) {
+    setData((d) => ({ music: d.music.filter((m) => m.id !== id) }));
+  },
+
   /** Apaga tudo. Devolve false se os arquivos de áudio não puderam ser apagados agora. */
   async clearAll(): Promise<boolean> {
     let ok = true;
@@ -363,7 +391,7 @@ export const actions = {
       console.error('VozTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
     }
     hasBackup = false;
-    commit({ data: { projects: [], audio: [], history: [], userPresets: [], deleted: state.data.deleted }, prefs: { ...DEFAULT_PREFS } });
+    commit({ data: { projects: [], audio: [], history: [], userPresets: [], music: [], deleted: state.data.deleted }, prefs: { ...DEFAULT_PREFS } });
     saveNow();
     return ok;
   },

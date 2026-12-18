@@ -228,6 +228,37 @@ da música. Para o delay ficar no tempo da batida, coloque o **BPM** da música.
 
 Os seus próprios presets ficam salvos no navegador (menu de presets → **Salvar ajustes atuais como preset…**).
 
+## Música (grave, agudo e efeitos numa música pronta)
+
+A página **Música** (na barra lateral) serve para mexer numa música inteira, não só na voz.
+Arraste um MP3/WAV/M4A/OGG/FLAC para a página (ou use um áudio da Biblioteca); a música abre
+num editor próprio, com o player, o espectro (graves à esquerda) e os controles. O arquivo
+original não muda: o botão **Exportar** gera uma cópia em WAV ou MP3.
+
+Presets:
+- **Grave estourado**: grave +14 dB em 40 Hz, compressão leve e o volume no talo com o teto
+  **Estourado** (o som é cortado em 0 dB e distorce de propósito, como os remixes "bass boosted").
+  Foi calibrado com a música de referência: o grave abaixo de 90 Hz fica cerca de 10,5 dB acima
+  da faixa de 90 a 250 Hz e ~18 dB acima de 1 kHz, o volume fica perto de −4 LUFS e uns 30% das
+  amostras encostam no teto. A calibração foi feita com músicas de trap de teste com equalização
+  típica de música lançada; numa música que já vem com muito grave, abaixe o **Grave** um pouco.
+- **Grave pesado limpo**: grave +11 dB em 45 Hz e o teto **Limpo** (limitador em −1 dB, inclusive
+  entre amostras): grave forte sem distorcer.
+- **Slowed + reverb**, **Acelerada** (nightcore), **Áudio 8D** e **Original** (sem efeitos).
+
+Controles:
+- **Grave e agudo:** Grave (−12 a +24 dB) e onde ele fica (25 a 150 Hz), Agudo e um equalizador
+  de 5 faixas (60, 250, 1k, 4k e 12k Hz).
+- **Volume e força:** Volume final, Compressão, Saturação e o **Teto** (Limpo ou Estourado).
+- **Velocidade e tom:** Velocidade (50 a 150%; como num toca-discos, mais lento fica mais grave),
+  Tom (±12 semitons) e **Manter o tom** (muda só a velocidade).
+- **Espaço:** Reverb e o tamanho dele, Eco (ping-pong) com tempo e repetições, Largura do estéreo
+  e 8D (o som gira em volta da cabeça) com o tempo de cada volta.
+
+**Original / Com efeitos** (ou a tecla **B**) compara com a música sem nada. Espaço toca e pausa.
+O que você ouve é o mesmo que sai no arquivo exportado (o mesmo processamento roda ao vivo e na
+exportação). As músicas ficam na Biblioteca com o tipo **Música**.
+
 ## Exportação e gravações
 
 O botão **Exportar** do editor gera o arquivo processado:
@@ -266,11 +297,12 @@ importa ali: o beat e as faixas são atrasados junto.
 studio/                código-fonte da interface (React + TypeScript)
   src/engine/          ligação com o motor de áudio (tempo real e processamento offline)
   src/editor/          editor: forma de onda, curva de pitch, transporte, controles, synth
-  src/pages/           Início, Projetos, Biblioteca
+  src/pages/           Início, Projetos, Música, Biblioteca
+  src/music/           editor da seção Música (player, espectro, controles, exportação)
   src/components/      botões, knobs, sliders, modais, barra lateral
   src/styles/          CSS
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
-js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA) e o synth (Moog), roda no AudioWorklet
+js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA), o synth (Moog) e os efeitos da seção Música, roda no AudioWorklet
 js/effects.js          cadeia de efeitos (Web Audio); gate, de-esser e reverb rodam no AudioWorklet (dsp-worklet.js)
 js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
@@ -288,9 +320,11 @@ npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 302 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 27 testes de robustez: limite de 4 GB do WAV, MP3 longo, caminhos do servidor de desenvolvimento
+npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
 npm run test:e2e     # 117 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
+                     # + 43 da seção Música: importar, presets, tocar, comparar, exportar WAV/MP3, cancelar
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

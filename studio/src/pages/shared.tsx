@@ -107,7 +107,7 @@ export function HistoryList({ items, limit }: { items: HistoryItem[]; limit?: nu
             <Icon name="download" size={17} />
           </button>
           <MenuButton className="icon-btn" label={`Mais ações para ${h.fileName}`} items={[
-            { label: 'Abrir projeto', icon: 'sliders', onSelect: () => go({ page: 'editor', id: h.projectId }) },
+            { label: 'Abrir projeto', icon: 'sliders', onSelect: () => go(h.projectId.startsWith('m_') ? { page: 'musicEditor', id: h.projectId } : { page: 'editor', id: h.projectId }) },
             { label: 'Remover do histórico', icon: 'trash', danger: true, onSelect: () => actions.deleteHistory(h.id) },
           ]}>
             <Icon name="more" size={18} />

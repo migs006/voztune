@@ -8,8 +8,8 @@
     "build": "tsc --noEmit && node scripts/clean-build.mjs && vite build",
     "typecheck": "tsc --noEmit",
     "start": "python3 -m http.server 8000",
-    "test": "node tests/dsp.test.cjs && node tests/robustez.test.cjs",
-    "test:e2e": "node tests/e2e.cjs && node tests/robustez.e2e.cjs"
+    "test": "node tests/dsp.test.cjs && node tests/robustez.test.cjs && node tests/musica.test.cjs",
+    "test:e2e": "node tests/e2e.cjs && node tests/robustez.e2e.cjs && node tests/musica.e2e.cjs"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
