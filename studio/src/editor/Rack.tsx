@@ -220,6 +220,7 @@ function s_keyName(s: TuneSettings) {
 // ------------------------------------------------------------------ efeitos
 const FX: { title: string; keys: NumKey[]; cols: number }[] = [
   { title: 'Timbre', keys: ['hp', 'body', 'presence', 'air', 'lp', 'drive'], cols: 3 },
+  { title: 'Limpeza', keys: ['gate', 'deess'], cols: 3 },
   { title: 'Dobra de voz', keys: ['dblAmount', 'dblDetune', 'dblWidth'], cols: 3 },
   { title: 'Delay', keys: ['delayFb', 'delayTone', 'delayMix'], cols: 3 },
   { title: 'Reverb', keys: ['revSize', 'revDamp', 'revPredelay', 'revMix'], cols: 4 },

@@ -12,6 +12,7 @@ declare global {
     transpose: number; formant: number; octave: number;
     harm: number; harmMode: number; dist: number; distStyle: number;
     hp: number; body: number; presence: number; air: number; lp: number; drive: number;
+    gate: number; deess: number;
     dblAmount: number; dblDetune: number; dblWidth: number;
     delayDiv: DelayDivision; delayFb: number; delayTone: number; delayMix: number;
     revSize: number; revDamp: number; revPredelay: number; revMix: number;
@@ -48,6 +49,7 @@ declare global {
     out: AudioNode;
     setEQ(v: Partial<Pick<EngineSettings, 'hp' | 'body' | 'presence' | 'air' | 'lp'>>): void;
     setDrive(drive: number): void;
+    setClean(v: { gate: number; deess: number }): void;
     setDoubler(v: { amount?: number; detune?: number; width?: number }): void;
     setDelay(v: { time?: number; feedback?: number; tone?: number; mix?: number }): void;
     setReverb(v: { size?: number; damp?: number; predelay?: number; mix?: number }): void;

@@ -78,6 +78,15 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     label: 'Saturação', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
     help: 'Suja a voz e deixa mais agressiva. Um pouco já faz diferença.',
   },
+  gate: {
+    label: 'Noise gate', short: 'Gate', min: -80, max: -20, step: 1,
+    fmt: (v) => (v <= -80 ? 'desligado' : '−' + Math.abs(v) + ' dB'),
+    help: 'Silencia o ruído de fundo (ventilador, chiado, barulho da rua) entre as frases. Tudo abaixo deste volume é cortado. Suba até o ruído sumir nas pausas, sem cortar o fim das palavras: em geral entre −60 e −40 dB.',
+  },
+  deess: {
+    label: 'De-esser', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : v + '%'),
+    help: 'Suaviza os "S", "X" e "CH" que ficam estridentes, principalmente com Brilho ou Presença altos. Só age nesses sons; as vogais não mudam. 30 a 50% costuma bastar.',
+  },
   dblAmount: {
     label: 'Dobra', min: 0, max: 100, step: 1, fmt: (v) => v + '%',
     help: 'Cria cópias da voz cantando junto, como se você tivesse gravado várias vezes. Deixa o vocal largo.',
@@ -135,7 +144,7 @@ export const INFO = {
   voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
   scale: 'Escala: quais notas são permitidas. Na dúvida, Cromática corrige para qualquer semitom; Maior e Menor soam mais musicais quando o tom está certo.',
   power: 'Liga e desliga só o Auto-Tune. Os efeitos continuam.',
-  fxPower: 'Liga e desliga a cadeia de efeitos (timbre, dobra, eco e reverb).',
+  fxPower: 'Liga e desliga a cadeia de efeitos (timbre, limpeza, dobra, eco e reverb).',
   compare: 'Alterna entre a voz original e a processada para comparar (atalho: B).',
   preset: 'Pontos de partida prontos. Depois de escolher, ajuste os controles à vontade.',
   graph: 'Linha cinza: a nota que você cantou. Linha colorida: a nota depois do Auto-Tune. As faixas claras são as notas da escala.',

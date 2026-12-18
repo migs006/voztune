@@ -31,12 +31,13 @@ export function delaySeconds(s: TuneSettings): number {
 }
 
 /** Valores que deixam a cadeia de efeitos transparente. */
-const NEUTRAL = { hp: 20, body: 0, presence: 0, air: 0, lp: 20000, drive: 0, dblAmount: 0, delayMix: 0, revMix: 0 };
+const NEUTRAL = { hp: 20, body: 0, presence: 0, air: 0, lp: 20000, drive: 0, gate: -80, deess: 0, dblAmount: 0, delayMix: 0, revMix: 0 };
 
 export function applyChain(chain: VocalChain, s: TuneSettings, fxOn: boolean, skipIR = false) {
   const v = fxOn ? s : { ...s, ...NEUTRAL };
   chain.setEQ({ hp: v.hp, body: v.body, presence: v.presence, air: v.air, lp: v.lp });
   chain.setDrive(v.drive);
+  chain.setClean({ gate: v.gate ?? -80, deess: v.deess ?? 0 });
   chain.setDoubler({ amount: v.dblAmount, detune: v.dblDetune, width: v.dblWidth });
   chain.setDelay({ time: delaySeconds(s), feedback: v.delayFb, tone: v.delayTone, mix: v.delayMix });
   chain.setReverb(skipIR ? { predelay: v.revPredelay, mix: v.revMix } : { size: v.revSize, damp: v.revDamp, predelay: v.revPredelay, mix: v.revMix });

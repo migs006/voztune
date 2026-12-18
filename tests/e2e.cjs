@@ -237,7 +237,22 @@ function parseWav(buf) {
   const p3 = await page.evaluate(() => window.__voztune.engine.position());
   check('clicar na linha do tempo pula para o ponto', Math.abs(p3 - 6.16) < 0.4, p3.toFixed(2) + ' s');
   await page.getByRole('tab', { name: /Efeitos/ }).click();
-  check('aba Efeitos usa knobs', (await page.locator('.fx-knobs .knob-dial').count()) === 16);
+  check('aba Efeitos usa knobs', (await page.locator('.fx-knobs .knob-dial').count()) === 18);
+  {
+    // noise gate e de-esser chegam ao processador da cadeia
+    await page.locator('#fx-gate').focus();
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp');
+    await page.locator('#fx-deess').focus();
+    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(150);
+    const cl = await page.evaluate(() => { const c = window.__voztune.engine.chain.clean.parameters; return [c.get('gate').value, c.get('deess').value]; });
+    const ps0 = (await st()).data.projects[0].settings;
+    check('noise gate e de-esser ligados pelo painel', ps0.gate === -50 && ps0.deess === 40 && cl[0] === -50 && cl[1] === 40, cl.join(' / '));
+    await page.locator('#fx-gate').dblclick();
+    await page.locator('#fx-deess').dblclick();
+    const ps1 = (await st()).data.projects[0].settings;
+    check('duplo clique desliga o gate e o de-esser', ps1.gate === -80 && ps1.deess === 0);
+  }
   await page.locator('#fx-revMix').focus();
   const rm0 = (await st()).data.projects[0].settings.revMix;
   await page.keyboard.press('ArrowUp');

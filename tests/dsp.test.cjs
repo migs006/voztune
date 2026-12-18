@@ -810,7 +810,86 @@ function reverbTests() {
   }
 }
 
+function cleanTests() {
+  // noise gate e de-esser (clean-processor), em estéreo
+  const run2 = (sr, x, gate, deess) => {
+    const { registry } = loadProcessors(sr);
+    const P = new registry['clean-processor']();
+    const N = Math.floor(x.length / 128) * 128, L = new Float32Array(N), R = new Float32Array(N);
+    const oL = new Float32Array(128), oR = new Float32Array(128);
+    for (let i = 0; i < N; i += 128) {
+      const a = x.subarray(i, i + 128), b = Float32Array.from(a);
+      const pr = { gate: [typeof gate === 'function' ? gate(i / sr) : gate], deess: [typeof deess === 'function' ? deess(i / sr) : deess] };
+      P.process([[a, b]], [[oL, oR]], pr);
+      L.set(oL, i); R.set(oR, i);
+    }
+    return { L, R, P };
+  };
+  let seed = 99;
+  const noise = (n, amp) => { const y = new Float32Array(n); for (let i = 0; i < n; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; y[i] = amp * (seed / 0x7fffffff * 2 - 1); } return y; };
+  // "S": ruído acima de ~5 kHz (passa-altas de 4ª ordem feito com diferenças)
+  const hiss = (n, amp) => { let y = noise(n, 1); for (let k = 0; k < 4; k++) { const z = new Float32Array(n); for (let i = 1; i < n; i++) z[i] = (y[i] - y[i - 1]) * 0.5; y = z; } const r = rms(y, 0, n); return y.map((v) => v * amp / r); };
+  const db = (a, b) => 20 * Math.log10(a / b);
+  for (const sr of [44100, 48000]) {
+    console.log(`\n=== noise gate e de-esser, sampleRate ${sr} ===`);
+    const n = 3 * sr, voice = synthVoice(sr, 3, () => 200);
+    const vr = rms(voice, 0, n);
+    const bg = noise(n, 0.002);                     // ruído de fundo ~ −57 dBFS RMS
+    const x = new Float32Array(n);
+    const fade = Math.round(0.02 * sr);
+    for (let i = 0; i < n; i++) x[i] = bg[i] + (i >= sr && i < 2 * sr ? voice[i] * 0.25 / vr * Math.min(1, (2 * sr - i) / fade) : 0);
+    {
+      const { L, R } = run2(sr, x, -80, 0);
+      let same = true; for (let i = 0; i < L.length; i++) if (L[i] !== x[i] || R[i] !== x[i]) { same = false; break; }
+      check('gate e de-esser desligados: a voz passa intacta', same);
+    }
+    {
+      const { L } = run2(sr, x, -40, 0);
+      const quiet = db(rms(L, Math.round(0.3 * sr), Math.round(0.6 * sr)), rms(x, Math.round(0.3 * sr), Math.round(0.6 * sr)));
+      const after = db(rms(L, Math.round(2.4 * sr), Math.round(0.5 * sr)), rms(x, Math.round(2.4 * sr), Math.round(0.5 * sr)));
+      const sing = db(rms(L, Math.round(1.05 * sr), Math.round(0.9 * sr)), rms(x, Math.round(1.05 * sr), Math.round(0.9 * sr)));
+      check('gate: corta o ruído antes e depois da frase', quiet < -50 && after < -50, `${quiet.toFixed(1)} dB / ${after.toFixed(1)} dB`);
+      check('gate: a voz passa com o mesmo volume', Math.abs(sing) < 0.2, `${sing.toFixed(2)} dB`);
+      // o começo da frase não pode sumir: abre em ~1 ms
+      const on = rms(L, sr + Math.round(0.002 * sr), Math.round(0.01 * sr)) / rms(x, sr + Math.round(0.002 * sr), Math.round(0.01 * sr));
+      check('gate: abre rápido no começo da frase', on > 0.9, `${(100 * on).toFixed(0)}% nos primeiros 10 ms`);
+      // fecha sem estalo: o maior salto de uma amostra para a outra no fim da frase é pequeno
+      let jump = 0, jx = 0;
+      for (let i = 2 * sr - fade; i < 2.3 * sr; i++) { jump = Math.max(jump, Math.abs(L[i] - L[i - 1])); jx = Math.max(jx, Math.abs(x[i] - x[i - 1])); }
+      check('gate: fecha sem estalo', jump <= jx * 1.001, `${jump.toFixed(4)} (sem gate ${jx.toFixed(4)})`);
+    }
+    {
+      // de-esser: "S" alto entre vogais
+      const s = hiss(n, 0.15), v = voice.map((a) => a * 0.15 / vr);
+      const y = new Float32Array(n);
+      for (let i = 0; i < n; i++) y[i] = i >= sr && i < 1.4 * sr ? s[i] : v[i];
+      const res = (amt) => run2(sr, y, -80, amt).L;
+      const sOf = (o) => db(rms(o, Math.round(1.05 * sr), Math.round(0.3 * sr)), rms(y, Math.round(1.05 * sr), Math.round(0.3 * sr)));
+      const vOf = (o) => db(rms(o, Math.round(2 * sr), Math.round(0.8 * sr)), rms(y, Math.round(2 * sr), Math.round(0.8 * sr)));
+      const a50 = res(50), a100 = res(100);
+      check('de-esser: abaixa o "S"', sOf(a50) < -4 && sOf(a100) < -9, `50%: ${sOf(a50).toFixed(1)} dB, 100%: ${sOf(a100).toFixed(1)} dB`);
+      check('de-esser: não mexe nas vogais', Math.abs(vOf(a100)) < 0.1, `${vOf(a100).toFixed(3)} dB`);
+      let ok = true; for (const v2 of a100) if (!isFinite(v2)) ok = false;
+      check('de-esser: sem NaN', ok);
+    }
+    {
+      // mexer nos controles com som passando
+      const { L } = run2(sr, x, (t) => -80 + 60 * (0.5 + 0.5 * Math.sin(t * 7)), (t) => 50 + 50 * Math.sin(t * 5));
+      let ok = true, pk = 0; for (const v of L) { if (!isFinite(v)) ok = false; pk = Math.max(pk, Math.abs(v)); }
+      check('gate/de-esser: mexer nos controles com som passando', ok && pk < 1, pk.toFixed(3));
+    }
+    {
+      const big = synthVoice(sr, 10, (t) => 150 + 60 * Math.sin(t));
+      const t0 = process.hrtime.bigint();
+      run2(sr, big, -40, 60);
+      const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+      check('gate e de-esser em tempo real', secs / 10 < 0.03, `${(100 * secs / 10).toFixed(1)}% de um núcleo`);
+    }
+  }
+}
+
 reverbTests();
+cleanTests();
 hqTests().then(() => {
   console.log(`\n${passes} ok, ${failures} falhas`);
   process.exit(failures ? 1 : 0);

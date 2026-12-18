@@ -8,6 +8,7 @@
  * Processadores registrados:
  *   - 'autotune-processor': detecção de pitch (YIN) + correção/pitch shift (PSOLA)
  *   - 'recorder-processor': captura a saída final para exportar WAV
+ *   - 'clean-processor': noise gate e de-esser da cadeia de efeitos
  *   - 'moog-processor': synth estilo Minimoog tocado pelo teclado (e a faixa gravada)
  */
 function autotuneWorkletSource() {
@@ -782,6 +783,130 @@ function autotuneWorkletSource() {
       this.w = w;
       this.inLp = Math.abs(lp) < 1e-20 ? 0 : lp;
       for (let ch = 2; ch < out.length; ch++) out[ch].set(L);
+      return true;
+    }
+  }
+
+  /*
+   * Limpeza da voz (painel de efeitos, antes da saturação):
+   *   - noise gate: fecha entre as frases e corta o ruído de fundo. Abre em 1 ms quando o
+   *     nível passa do limiar, fica aberto 60 ms depois de cair 6 dB abaixo dele e fecha
+   *     descendo 60 dB em 150 ms. Sem atraso (nada desalinha com o beat ou o synth).
+   *   - de-esser: compara a energia acima de 5 kHz com a do som inteiro. Nos "S", "X" e "CH"
+   *     quase toda a energia está lá em cima; aí os agudos (passa-altas de 1ª ordem em 4 kHz)
+   *     são abaixados. Como o graves + agudos de 1ª ordem somam exatamente o sinal, sem
+   *     redução a voz passa intacta, e as vogais (energia nos graves) não são tocadas.
+   */
+  const GATE_OFF = -79.5;
+  class CleanProcessor extends AudioWorkletProcessor {
+    static get parameterDescriptors() {
+      return [
+        { name: 'gate', defaultValue: -80, minValue: -80, maxValue: 0, automationRate: 'k-rate' },
+        { name: 'deess', defaultValue: 0, minValue: 0, maxValue: 100, automationRate: 'k-rate' },
+      ];
+    }
+
+    constructor() {
+      super();
+      const sr = sampleRate;
+      this.sr = sr;
+      // gate
+      this.gEnv = 0;
+      this.gGain = 1;
+      this.gHold = 0;
+      this.gOpen = true;
+      this.gRel = Math.exp(-1 / (0.01 * sr));            // detector de pico: cai em ~10 ms
+      this.gUp = 1 / (0.001 * sr);                        // abre em 1 ms
+      this.gDown = Math.pow(10, -60 / 20 / (0.15 * sr));  // fecha: −60 dB em 150 ms
+      this.gFloor = Math.pow(10, -60 / 20);
+      this.gHoldN = Math.round(0.06 * sr);
+      // de-esser: detector (passa-altas de 2ª ordem em 5 kHz) e divisão de 1ª ordem em 4 kHz
+      const w = 2 * Math.PI * Math.min(5000, 0.4 * sr) / sr, al = Math.sin(w) / (2 * Math.SQRT1_2), cw = Math.cos(w), a0 = 1 + al;
+      this.dc = [(1 + cw) / 2 / a0, -(1 + cw) / a0, (1 + cw) / 2 / a0, -2 * cw / a0, (1 - al) / a0];
+      this.dz = [0, 0];
+      this.p1 = Math.exp(-2 * Math.PI * Math.min(4000, 0.4 * sr) / sr);
+      this.lp = new Float64Array(64);  // passa-baixas de 1ª ordem: canal c (1º estágio) e c + 32 (2º)
+      this.eH = 0; this.eF = 0;
+      this.eAtt = 1 - Math.exp(-1 / (0.002 * sr));
+      this.eRel = 1 - Math.exp(-1 / (0.04 * sr));
+      this.dGain = 1;
+      this.dAtt = 1 - Math.exp(-1 / (0.001 * sr));
+      this.dRelC = 1 - Math.exp(-1 / (0.03 * sr));
+      this.red = 0;                     // redução atual do de-esser (dB), para os testes
+    }
+
+    process(inputs, outputs, params) {
+      const input = inputs[0], output = outputs[0];
+      if (!input || input.length === 0) {
+        for (const ch of output) ch.fill(0);
+        return true;
+      }
+      const len = output[0].length, nch = Math.min(input.length, output.length);
+      const thr = params.gate[0], amt = Math.min(1, Math.max(0, params.deess[0] / 100));
+      for (let c = 0; c < nch; c++) if (output[c] !== input[c]) output[c].set(input[c]);
+      for (let c = nch; c < output.length; c++) output[c].set(output[0]);
+      const x0 = input[0];
+
+      // ---------- noise gate
+      if (thr > GATE_OFF || this.gGain < 1) {
+        const on = thr > GATE_OFF;
+        const tOpen = Math.pow(10, thr / 20), tClose = tOpen * 0.5;
+        let env = this.gEnv, g = this.gGain, hold = this.gHold, open = this.gOpen;
+        for (let i = 0; i < len; i++) {
+          const a = Math.abs(x0[i]);
+          env = a > env ? a : env * this.gRel;
+          if (!on || env >= tOpen) { open = true; hold = this.gHoldN; }
+          else if (env < tClose) { if (hold > 0) hold--; else open = false; }
+          else if (open) hold = this.gHoldN;
+          if (open) g = Math.min(1, g + this.gUp);
+          else g = Math.max(this.gFloor, g * this.gDown);
+          for (let c = 0; c < output.length; c++) output[c][i] *= g;
+        }
+        this.gEnv = env; this.gGain = g; this.gHold = hold; this.gOpen = open;
+      } else { this.gEnv = 0; this.gOpen = true; this.gHold = 0; }
+
+      // ---------- de-esser
+      if (amt > 0 || this.dGain < 0.99999) {
+        const [b0, b1, b2, a1, a2] = this.dc, p1 = this.p1, lp = this.lp;
+        const T = -2 - 10 * amt, maxRed = amt > 0 ? 6 + 10 * amt : 0;
+        let z1 = this.dz[0], z2 = this.dz[1], eH = this.eH, eF = this.eF, gd = this.dGain, red = 0;
+        const o0 = output[0];
+        for (let i = 0; i < len; i++) {
+          const v = o0[i];
+          // detector: energia acima de 5 kHz contra a energia total
+          const h = b0 * v + z1; z1 = b1 * v - a1 * h + z2; z2 = b2 * v - a2 * h;
+          const ph = h * h, pf = v * v;
+          eH += (ph > eH ? this.eAtt : this.eRel) * (ph - eH);
+          eF += (pf > eF ? this.eAtt : this.eRel) * (pf - eF);
+          red = 0;
+          if (maxRed > 0 && eF > 1e-8) {
+            const rel = 10 * Math.log10((eH + 1e-20) / eF);
+            if (rel > T) red = Math.min(maxRed, (rel - T) * 1.5);
+          }
+          const gt = Math.pow(10, -red / 20);
+          gd += (gt < gd ? this.dAtt : this.dRelC) * (gt - gd);
+          // graves + agudos·g (divisão de 1ª ordem: com g = 1 devolve o sinal exato)
+          // (dois estágios em série: a redução chega a ~14 dB em 8 kHz)
+          for (let c = 0; c < output.length; c++) {
+            let y = output[c][i];
+            lp[c] = (1 - p1) * y + p1 * lp[c];
+            y = lp[c] + gd * (y - lp[c]);
+            lp[c + 32] = (1 - p1) * y + p1 * lp[c + 32];
+            output[c][i] = lp[c + 32] + gd * (y - lp[c + 32]);
+          }
+        }
+        this.dz[0] = Math.abs(z1) < 1e-25 ? 0 : z1; this.dz[1] = Math.abs(z2) < 1e-25 ? 0 : z2;
+        this.eH = eH; this.eF = eF; this.dGain = gd; this.red = red;
+      } else {
+        // continua acompanhando o passa-baixas para ligar sem estalo
+        const p1 = this.p1, lp = this.lp;
+        for (let c = 0; c < output.length; c++) {
+          const o = output[c]; let z = lp[c];
+          for (let i = 0; i < len; i++) z = (1 - p1) * o[i] + p1 * z;
+          lp[c] = lp[c + 32] = Math.abs(z) < 1e-25 ? 0 : z;
+        }
+        this.eH = 0; this.eF = 0;
+      }
       return true;
     }
   }
@@ -1832,6 +1957,7 @@ function autotuneWorkletSource() {
   registerProcessor('recorder-processor', RecorderProcessor);
   registerProcessor('moog-processor', MoogProcessor);
   registerProcessor('reverb-processor', ReverbProcessor);
+  registerProcessor('clean-processor', CleanProcessor);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -1,7 +1,8 @@
 /*
  * Cadeia de efeitos em Web Audio (depois do autotune):
  *
- *  autotune (mono) -> EQ (HP, corpo, presença, ar, LP) -> saturação -> compressor -> voz
+ *  autotune (mono) -> EQ (HP, corpo, presença, ar, LP) -> noise gate e de-esser (worklet)
+ *    -> saturação -> compressor -> voz
  *  voz -> centro ----------------------------\
  *  voz -> dobra (2 cópias moduladas L/R) ------> soma estéreo -> master
  *  soma -> delay ping-pong ------------------/
@@ -33,13 +34,17 @@ class VocalChain {
     this.comp.attack.value = 0.005;
     this.comp.release.value = 0.15;
     this.voice = c.createGain();
+    // noise gate e de-esser: clean-processor em js/dsp-worklet.js (o worklet precisa estar carregado)
+    this.clean = new AudioWorkletNode(c, 'clean-processor', { numberOfInputs: 1, numberOfOutputs: 1 });
+    this._cleanKey = '';
 
     this.input.connect(this.hp);
     this.hp.connect(this.body);
     this.body.connect(this.presence);
     this.presence.connect(this.air);
     this.air.connect(this.lp);
-    this.lp.connect(this.shaper);
+    this.lp.connect(this.clean);
+    this.clean.connect(this.shaper);
     this.shaper.connect(this.driveGain);
     this.driveGain.connect(this.comp);
     this.comp.connect(this.voice);
@@ -174,6 +179,17 @@ class VocalChain {
     if (presence !== undefined) this._set(this.presence.gain, presence);
     if (air !== undefined) this._set(this.air.gain, air);
     if (lp !== undefined) this._set(this.lp.frequency, lp);
+  }
+
+  /** gate: limiar em dB (−80 = desligado); deess: 0..100 */
+  setClean({ gate, deess }) {
+    const key = gate + '|' + deess;
+    if (key === this._cleanKey) return;
+    this._cleanKey = key;
+    // valores aplicados na hora: o processador já suaviza a abertura do gate e o de-esser
+    const t = this.ctx.currentTime;
+    this.clean.parameters.get('gate').setValueAtTime(gate, t);
+    this.clean.parameters.get('deess').setValueAtTime(deess, t);
   }
 
   /** drive 0..100: saturação suave (tanh) com ganho unitário para sinais baixos. */

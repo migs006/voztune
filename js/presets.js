@@ -30,6 +30,9 @@ const DEFAULT_SETTINGS = {
   air: 0,            // dB (10 kHz)
   lp: 20000,         // Hz (corta agudos)
   drive: 0,          // % saturação
+  // Limpeza
+  gate: -80,         // dB, limiar do noise gate (−80 = desligado)
+  deess: 0,          // % de-esser
   // Dobra de voz
   dblAmount: 0,      // %
   dblDetune: 10,     // cents

@@ -157,6 +157,17 @@ O Formant e o Harmonizador têm dois motores, escolhidos sozinhos:
   no synth e no corte da exportação, então nada sai desalinhado. A correção de afinação continua
   a mesma nos dois.
 
+### Limpeza (painel de efeitos)
+
+- **Noise gate**: silencia o que fica abaixo do limiar, para o ruído de fundo (ventilador, chiado)
+  sumir entre as frases. Abre em 1 ms quando você canta e fecha devagar (150 ms) depois que a voz
+  para. Suba até o ruído sumir nas pausas sem cortar o fim das palavras (em geral −60 a −40 dB).
+- **De-esser**: suaviza "S", "X" e "CH" estridentes. Ele compara a energia acima de 5 kHz com a do
+  som inteiro e só abaixa os agudos quando quase tudo está lá em cima, então as vogais não mudam.
+  30 a 50% costuma bastar; ajuda principalmente com **Brilho** ou **Presença** altos.
+
+Os dois ficam depois do EQ e antes da saturação e não somam atraso.
+
 ### Reverb (painel de efeitos)
 
 O reverb da voz é algorítmico: reflexões iniciais que dependem do tamanho da sala, difusão e uma
@@ -228,7 +239,7 @@ studio/                código-fonte da interface (React + TypeScript)
   src/styles/          CSS
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
 js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA) e o synth (Moog), roda no AudioWorklet
-js/effects.js          cadeia de efeitos (Web Audio); o reverb dela roda no AudioWorklet (dsp-worklet.js)
+js/effects.js          cadeia de efeitos (Web Audio); gate, de-esser e reverb rodam no AudioWorklet (dsp-worklet.js)
 js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
 js/wav.js, js/mp3.js   exportação WAV e MP3
@@ -243,8 +254,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 260 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, nível, CPU)
-npm run test:e2e     # 106 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 280 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
+npm run test:e2e     # 108 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
