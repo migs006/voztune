@@ -42,11 +42,14 @@ export function applyChain(chain: VocalChain, s: TuneSettings, fxOn: boolean, sk
   chain.setReverb(skipIR ? { predelay: v.revPredelay, mix: v.revMix } : { size: v.revSize, damp: v.revDamp, predelay: v.revPredelay, mix: v.revMix });
 }
 
-/** Atraso fixo do autotune em amostras (igual ao calculado dentro do worklet). */
-export function tunerLatency(sr: number, fmin = 70): number {
+/**
+ * Atraso fixo do autotune em amostras (igual ao calculado dentro do worklet).
+ * `hq`: modo de alta qualidade (arquivo e exportação), que soma 0,12 s do Signalsmith.
+ */
+export function tunerLatency(sr: number, fmin = 70, hq = false): number {
   const Tmax = Math.ceil(sr / fmin);
   const lead = 1.5 * Tmax + 4;
-  return Math.ceil(lead + Tmax) + 2;
+  return Math.ceil(lead + Tmax) + 2 + (hq ? 2 * Math.round(0.06 * sr) : 0);
 }
 
 const moduleCache = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -56,7 +59,14 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
   let p = moduleCache.get(ctx);
   if (!p) {
     p = (async () => {
-      const src = '(' + autotuneWorkletSource.toString() + ')();';
+      // a biblioteca de pitch shift de alta qualidade vai junto, no mesmo módulo
+      let lib = '';
+      try {
+        lib = (await import('../../../js/vendor/signalsmith-stretch.js?raw')).default + '\n';
+      } catch {
+        lib = ''; // sem ela o modo de alta qualidade usa o PSOLA
+      }
+      const src = lib + '(' + autotuneWorkletSource.toString() + ')();';
       const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
       try {
         await ctx.audioWorklet.addModule(url);
@@ -71,13 +81,30 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
   return p;
 }
 
-/** `hseq`: faixa de acordes do coro já carregada (renderização offline). */
+/**
+ * `hseq`: faixa de acordes do coro já carregada (renderização offline).
+ * `hq`: coro e Formant em alta qualidade (Signalsmith), com mais 0,12 s de atraso.
+ */
 export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>, fmin = 70,
-  hseq?: { notes: SynthNote[]; start: number; pos0: number }): AudioWorkletNode {
+  hseq?: { notes: SynthNote[]; start: number; pos0: number }, hq = false): AudioWorkletNode {
   return new AudioWorkletNode(ctx, 'autotune-processor', {
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
     channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-    processorOptions: { ...(params ? { params } : {}), fmin, ...(hseq ? { hseq } : {}) },
+    processorOptions: { ...(params ? { params } : {}), fmin, ...(hseq ? { hseq } : {}), hq },
+  });
+}
+
+/**
+ * Espera o modo de alta qualidade ficar pronto (o WASM carrega em segundo plano).
+ * Usado antes de renderizar offline, para o começo da música já sair com ele.
+ * Devolve false se não carregou (aí o som sai do PSOLA, com o mesmo atraso).
+ */
+export function waitHq(node: AudioWorkletNode, ms = 8000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { node.port.onmessage = null; resolve(false); }, ms);
+    node.port.onmessage = (e) => {
+      if (e.data && e.data.type === 'hqready') { clearTimeout(t); node.port.onmessage = null; resolve(!!e.data.ok); }
+    };
   });
 }
 

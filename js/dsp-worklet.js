@@ -13,6 +13,19 @@
 function autotuneWorkletSource() {
   'use strict';
 
+  // Com o coro, o total fica com a mesma potência da voz sozinha (as vozes somam
+  // ~0,64·harm² da potência da principal) e um limitador suave segura os picos
+  // de quando os pulsos de várias vozes coincidem.
+  function harmLimit(wet, harm, hNorm) {
+    if (harm <= 0) return wet;
+    wet *= hNorm;
+    const aw = Math.abs(wet);
+    if (aw > 0.8) wet = (wet < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((aw - 0.8) / 0.2));
+    return wet;
+  }
+
+  // graus da escala de cada modo do coro (terça; acorde; coral)
+  const HARM_MODES = [[2], [2, 4], [-7, -3, 2, 4]];
   const YIN_THRESHOLD = 0.3;   // limiar do YIN (0.3: aceita voz rouca/soprosa de verdade)
   const NOTE_HYSTERESIS = 0.1; // semitons: evita a nota-alvo ficar pulando na fronteira
   const GATE_DB = -55;         // abaixo disso consideramos silêncio
@@ -595,13 +608,20 @@ function autotuneWorkletSource() {
       // grão escreva numa amostra que já foi enviada ao alto-falante. A meia-largura
       // dos grãos é limitada a Tmax (ver grainHalf), então basta lead + Tmax.
       this.lead = 1.5 * this.Tmax + 4;
-      this.latency = Math.ceil(this.lead + this.Tmax) + 2;
+      this.pLat = Math.ceil(this.lead + this.Tmax) + 2;
+
+      // Alta qualidade (modo arquivo e exportação): o coro e o Formant passam pelo
+      // Signalsmith Stretch (deslocamento de pitch no domínio da frequência), que
+      // atrasa mais 0,12 s. Ao vivo fica só o PSOLA, que atrasa pouco.
+      this.hq = !!po.hq;
+      this.hqLat = this.hq ? 2 * Math.round(0.06 * sr) : 0;
+      this.latency = this.pLat + this.hqLat;
 
       // Período usado em trechos sem pitch (consoantes, respiração): 6 ms
       this.Tuv = Math.max(32, Math.round(sr * 0.006));
 
       let size = 1;
-      while (size < 8 * (this.latency + 2 * this.Tmax)) size <<= 1;
+      while (size < 8 * (this.pLat + 2 * this.Tmax) + 2 * this.hqLat) size <<= 1;
       this.SIZE = size;
       this.MASK = size - 1;
       this.inBuf = new Float32Array(size);
@@ -621,6 +641,10 @@ function autotuneWorkletSource() {
       this.hOm = [0, 0, 0, 0];
       // leve desafinação fixa por voz (cents): soa como pessoas diferentes, sem batimento
       this.hDet = [-6, 5, -4, 7];
+      // cada voz com o "tamanho de garganta" um pouco diferente (semitons de formant)
+      // e uma afinação que oscila devagar (±4 cents), como cantores diferentes
+      this.hForm = [-0.4, 0.35, -0.25, 0.45];
+      this.hRate = [0.23, 0.31, 0.17, 0.27];
 
       // Distorção da voz (3 estilos), com 2x de sobreamostragem no estágio não linear
       this.dsStyle = -1;
@@ -721,7 +745,7 @@ function autotuneWorkletSource() {
       this.sy = new MoogVoice(sr);
       this.syBuf = new Float32Array(128);
       this.syQ = [];
-      this.syDelay = Math.max(0, Math.round((this.Tmax + 130) / 128));
+      this.syDelay = Math.max(0, Math.round((this.Tmax + 130 + this.hqLat) / 128));
       this.syNote = -1;
       this.syG = 0;
 
@@ -739,7 +763,153 @@ function autotuneWorkletSource() {
       if (init) this.onMessage(Object.assign({}, init, { type: 'params' }));
 
       this.port.onmessage = (e) => this.onMessage(e.data);
-      this.port.postMessage({ type: 'ready', latency: this.latency, sampleRate: sr });
+      this.port.postMessage({ type: 'ready', latency: this.latency, alat: this.pLat, sampleRate: sr, hq: this.hq });
+      if (this.hq) this.hqSetup();
+    }
+
+    // ------------------------------------------------------- alta qualidade
+    /**
+     * Prepara o caminho de alta qualidade. Até as 5 instâncias do Signalsmith ficarem
+     * prontas (o WASM carrega em segundo plano), tudo sai do PSOLA pela linha de
+     * atraso, com o mesmo atraso total. Avisa com 'hqready' (ok: false se não deu).
+     */
+    hqSetup() {
+      const sr = this.sr, L = this.hqLat;
+      let n = 1;
+      while (n < L + 256) n <<= 1;
+      this.hqD = new Float32Array(n); this.hqDM = n - 1; this.hqW = 0;
+      this.hqPre = new Float32Array(128); this.hqIn = new Float32Array(128);
+      this.hqX = new Float32Array(128); this.hqY = new Float32Array(128); this.hqAcc = new Float32Array(128);
+      this.hqOn = false;
+      this.fz = 0;
+      // fila que leva os intervalos do coro da análise até a saída do PSOLA
+      const qd = Math.max(0, Math.round((this.pLat - this.lead) / 128));
+      this.hqQ = [];
+      for (let i = 0; i <= qd; i++) this.hqQ.push({ v: false, c: 0, s: new Float64Array(4) });
+      this.hqQi = 0;
+      // volume do coro de hqLat atrás (o coro do Signalsmith sai com esse atraso)
+      this.hqHarm = new Float32Array(Math.max(1, Math.round(L / 128)) + 1);
+      this.hqHi = 0;
+      this.hqN = 1;
+      const fail = () => { if (!this.hqOn) this.port.postMessage({ type: 'hqready', ok: false }); };
+      if (typeof SignalsmithStretch !== 'function') { fail(); return; }
+      const one = () => SignalsmithStretch().then((m) => {
+        m._main();
+        m._configure(1, L, Math.floor(L / 4), false);
+        m._reset();
+        const ptr = m._setBuffers(1, 128);
+        return { m, inP: ptr >> 2, outP: (ptr >> 2) + 128, lat: m._inputLatency() + m._outputLatency(),
+          h: null, idle: true, g: 0, quiet: 0, semis: NaN, form: NaN, warm: 0 };
+      });
+      Promise.all([one(), one(), one(), one(), one()]).then((all) => {
+        if (all.some((x) => x.lat !== L)) { fail(); return; }
+        this.ssF = all[0];
+        this.ssH = all.slice(1);
+        this.hqOn = true;
+        this.port.postMessage({ type: 'hqready', ok: true });
+      }, fail);
+    }
+
+    /** Passa len amostras de x pela instância s e escreve em y. */
+    ssRun(s, x, y, len) {
+      const m = s.m;
+      let h = s.h;
+      if (!h || h.buffer !== m.HEAP8.buffer) h = s.h = new Float32Array(m.HEAP8.buffer);
+      // os buffers da instância têm 128 amostras
+      for (let o = 0; o < len; o += 128) {
+        const n = Math.min(128, len - o);
+        for (let i = 0; i < n; i++) h[s.inP + i] = x[o + i];
+        m._process(n, n);
+        if (h.buffer !== m.HEAP8.buffer) h = s.h = new Float32Array(m.HEAP8.buffer);
+        for (let i = 0; i < n; i++) y[o + i] = h[s.outP + i];
+      }
+    }
+
+    /** Intervalos do coro (em relação à voz já afinada) para o bloco analisado agora. */
+    hqSnap() {
+      const Q = this.hqQ, e = Q[this.hqQi];
+      this.hqQi = (this.hqQi + 1) % Q.length;
+      // a entrada que sai agora da fila é a mais antiga (a próxima a ser sobrescrita)
+      const p = this.p, keys = p.harmMode === 3;
+      const steps = keys ? this.hChord : (HARM_MODES[p.harmMode] || HARM_MODES[2]);
+      e.v = this.voiced && p.harm > 0 && steps.length > 0;
+      e.c = e.v ? Math.min(4, steps.length) : 0;
+      const outMidi = this.midiOut;
+      for (let k = 0; k < e.c; k++) {
+        let semis;
+        if (keys) {
+          let h = steps[k];
+          while (h - outMidi > 15) h -= 12;
+          while (h - outMidi < -21) h += 12;
+          semis = h - outMidi;
+        } else semis = this.harmStep(Math.round(outMidi), steps[k]);
+        e.s[k] = semis + this.hDrift(k, this.n);
+      }
+      return Q[this.hqQi];
+    }
+
+    /**
+     * Saída de alta qualidade: `pre` (voz principal + oitava, já com o ganho) passa pela
+     * linha de atraso ou pelo Signalsmith com o Formant; `hin` (voz principal) alimenta
+     * as vozes do coro. Escreve em `wet` a soma, alinhada com o atraso total.
+     */
+    hqProcess(pre, hin, wet, len, snap) {
+      const Dl = this.hqD, DM = this.hqDM, L = this.hqLat;
+      let w = this.hqW;
+      for (let i = 0; i < len; i++) { Dl[w] = pre[i]; wet[i] = Dl[(w - L) & DM]; w = (w + 1) & DM; }
+      this.hqW = w;
+      if (!this.hqOn) return;
+      const p = this.p, Y = this.hqY;
+      // Formant: troca suave entre a linha de atraso e o Signalsmith
+      const F = this.ssF, form = p.formant;
+      if (form !== 0 || this.fz > 0) {
+        if (F.idle) { F.m._reset(); F.idle = false; F.warm = 0; F.form = NaN; }
+        if (form !== 0 && form !== F.form) { F.m._setFormantSemitones(form, 0); F.m._setFormantBase(0); F.form = form; }
+        this.ssRun(F, pre, Y, len);
+        F.warm += len;
+        // só entra depois de encher: a saída dele começa L amostras depois e a janela
+        // de análise (L de largura) ainda precisa cobrir som de verdade
+        const tgt = form !== 0 && F.warm >= 2 * L ? 1 : 0;
+        // transição de 20 ms (as duas versões não têm a mesma fase)
+        const dz = 1 / (0.02 * this.sr);
+        let z = this.fz;
+        for (let i = 0; i < len; i++) {
+          z = tgt > z ? Math.min(tgt, z + dz) : Math.max(tgt, z - dz);
+          wet[i] += z * (Y[i] - wet[i]);
+        }
+        this.fz = z;
+        if (z === 0 && form === 0) F.idle = true;
+      }
+      // coro: cada voz é uma instância transpondo a voz principal
+      const acc = this.hqAcc, X = this.hqX;
+      acc.fill(0, 0, len);
+      // o volume do coro entra aqui, na entrada: o rabo de cada voz some sozinho
+      const g0 = snap.c > 0 ? p.harm * 0.8 / Math.sqrt(snap.c) : 0;
+      let any = false;
+      for (let k = 0; k < 4; k++) {
+        const s = this.ssH[k];
+        const gT = k < snap.c ? g0 : 0;
+        if (gT === 0 && s.g === 0) {
+          if (s.idle) continue;
+          s.quiet += len;
+          if (s.quiet > L + 256) { s.idle = true; continue; } // o rabo já saiu
+        } else s.quiet = 0;
+        if (s.idle) { s.m._reset(); s.idle = false; s.semis = NaN; s.form = NaN; }
+        if (k < snap.c && Math.abs(snap.s[k] - s.semis) > 0.003 || s.semis !== s.semis) {
+          s.semis = k < snap.c ? snap.s[k] : 0;
+          s.m._setTransposeSemitones(s.semis, 8000 / this.sr);
+        }
+        const fk = form + this.hForm[k];
+        if (fk !== s.form) { s.form = fk; s.m._setFormantSemitones(fk, 1); s.m._setFormantBase(0); }
+        const g1 = s.g, dg = (gT - g1) / len;
+        let g = g1;
+        for (let i = 0; i < len; i++) { g += dg; X[i] = hin[i] * g; }
+        s.g = gT;
+        this.ssRun(s, X, Y, len);
+        for (let i = 0; i < len; i++) acc[i] += Y[i];
+        any = true;
+      }
+      if (any) for (let i = 0; i < len; i++) wet[i] += acc[i];
     }
 
     onMessage(d) {
@@ -991,7 +1161,7 @@ function autotuneWorkletSource() {
     }
 
     synthesize() {
-      const phi = Math.pow(2, clamp(this.p.formant, -5, 5) / 12);
+      const phi = this.hqOn ? 1 : Math.pow(2, clamp(this.p.formant, -5, 5) / 12);
       while (this.om + this.lead <= this.n) {
         let im, H, T1, gain;
         if (this.voiced) {
@@ -1043,11 +1213,11 @@ function autotuneWorkletSource() {
      * terça = +2; acorde = +2 e +4; coral = oitava abaixo, quinta abaixo, terça e quinta acima.
      */
     synthesizeHarmony(phi) {
-      const MODES = [[2], [2, 4], [-7, -3, 2, 4]];
       const keys = this.p.harmMode === 3;
-      const steps = keys ? this.hChord : (MODES[this.p.harmMode] || MODES[2]);
+      const steps = keys ? this.hChord : (HARM_MODES[this.p.harmMode] || HARM_MODES[2]);
       const hOm = this.hOm;
-      if (this.p.harm <= 0 || !steps.length) {
+      // alta qualidade: o coro sai do Signalsmith (ver hqProcess)
+      if (this.p.harm <= 0 || !steps.length || this.hqOn) {
         for (let k = 0; k < 4; k++) if (hOm[k] + this.lead <= this.n) hOm[k] = this.om;
         return;
       }
@@ -1065,24 +1235,30 @@ function autotuneWorkletSource() {
             let h = steps[k];
             while (h - outMidi > 15) h -= 12;
             while (h - outMidi < -21) h += 12;
-            semis = this.shift + (h - outMidi) + this.hDet[k] / 100;
+            semis = this.shift + (h - outMidi) + this.hDrift(k, hOm[k]);
           } else {
-            semis = this.shift + this.harmStep(Math.round(outMidi), steps[k]) + this.hDet[k] / 100;
+            semis = this.shift + this.harmStep(Math.round(outMidi), steps[k]) + this.hDrift(k, hOm[k]);
           }
           const T1 = T0 / Math.pow(2, semis / 12);
           const im = this.epochNear(hOm[k], T0);
-          const H = Math.min(T0 / phi, this.Tmax);
+          const phiK = phi * Math.pow(2, this.hForm[k] / 12);
+          const H = Math.min(T0 / phiK, this.Tmax);
           if (T1 > T0) {
             // voz mais grave: grão curto no pulso (como a camada de oitava), sem a
             // cauda do ciclo anterior, para a altura original não aparecer
-            this.addGrainAsym(im, hOm[k], H * 0.25, H, phi, g0 * clamp(Math.sqrt(T1 / (0.625 * H)), 0.5, 2), this.outBufH);
+            this.addGrainAsym(im, hOm[k], H * 0.25, H, phiK, g0 * clamp(Math.sqrt(T1 / (0.625 * H)), 0.5, 2), this.outBufH);
           } else {
-            this.addGrain(im, hOm[k], H, phi, g0 * clamp(Math.sqrt(T1 / H), 0.5, 1.6), this.outBufH);
+            this.addGrain(im, hOm[k], H, phiK, g0 * clamp(Math.sqrt(T1 / H), 0.5, 1.6), this.outBufH);
           }
           hOm[k] += T1;
         }
       }
       for (let k = steps.length; k < 4; k++) hOm[k] = this.om;
+    }
+
+    /** Desafinação da voz k do coro no instante t (amostras), em semitons. */
+    hDrift(k, t) {
+      return (this.hDet[k] + 4 * Math.sin(2 * Math.PI * this.hRate[k] * t / this.sr + 1.7 * k)) / 100;
     }
 
     /** Semitons até `steps` graus da escala a partir da nota n (negativo = para baixo). */
@@ -1288,10 +1464,17 @@ function autotuneWorkletSource() {
       this.updateChord(len);
       this.synthesize();
 
-      // Saída atrasada de `latency` amostras; o sinal seco usa o mesmo atraso
-      // para que o dry/wet fique em fase.
+      // Saída do PSOLA atrasada de `pLat` amostras (no modo de alta qualidade passa
+      // ainda pelo Signalsmith/linha de atraso: mais `hqLat`). O sinal seco usa o
+      // atraso total para que o dry/wet fique em fase.
       const ob = this.outBuf;
-      const base = this.n - len - this.latency;
+      const base = this.n - len - this.pLat;
+      const baseDry = base - this.hqLat;
+      const hq = this.hq;
+      if (hq && this.hqPre.length < len) {
+        for (const k of ['hqPre', 'hqIn', 'hqX', 'hqY', 'hqAcc']) this[k] = new Float32Array(len);
+      }
+      const snap = hq ? this.hqSnap() : null;
       let sd = 0, sw = 0;
       for (let i = 0; i < len; i++) {
         const idx = (base + i) & M;
@@ -1313,26 +1496,52 @@ function autotuneWorkletSource() {
       const oa = this.octA, og = this.octMakeup;
       const step = (mixT - mix) / len, gStep = (agcT - agc) / len;
       const obH = this.outBufH, harm = this.p.harm;
-      // com o coro, o total fica com a mesma potência da voz sozinha (as vozes somam
-      // ~0,64·harm² da potência da principal) e um limitador suave segura os picos
-      // de quando os pulsos de várias vozes coincidem
       const hNorm = 1 / Math.sqrt(1 + 0.64 * harm * harm);
-      for (let i = 0; i < len; i++) {
-        const idx = (base + i) & M;
-        mix += step;
-        agc += gStep;
-        oz = (1 - oa) * ob2[idx] + oa * oz;
-        let wet = (ob[idx] + oct * og * oz + harm * obH[idx]) * agc;
-        if (harm > 0) {
-          wet *= hNorm;
-          const aw = Math.abs(wet);
-          if (aw > 0.8) wet = (wet < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((aw - 0.8) / 0.2));
+      if (hq) {
+        const pre = this.hqPre, hin = this.hqIn, hOn = this.hqOn;
+        for (let i = 0; i < len; i++) {
+          const idx = (base + i) & M;
+          agc += gStep;
+          oz = (1 - oa) * ob2[idx] + oa * oz;
+          const v = ob[idx] * agc;
+          // antes do Signalsmith ficar pronto, o coro do PSOLA vai junto pela linha de atraso
+          pre[i] = v + oct * og * oz * agc + (hOn ? 0 : harm * obH[idx] * agc);
+          hin[i] = v;
+          ob[idx] = 0; ob2[idx] = 0; obH[idx] = 0;
         }
-        ob[idx] = 0;
-        ob2[idx] = 0;
-        obH[idx] = 0;
-        const dry = ib[idx];
-        out[i] = dry + mix * (wet - dry);
+        // o volume do coro e a compensação dele valem com o atraso da alta qualidade
+        const HQ = this.hqHarm;
+        HQ[this.hqHi] = harm;
+        this.hqHi = (this.hqHi + 1) % HQ.length;
+        const hd = HQ[this.hqHi], n0 = this.hqN, n1 = 1 / Math.sqrt(1 + 0.64 * hd * hd);
+        this.hqProcess(pre, hin, out, len, snap);
+        for (let i = 0; i < len; i++) {
+          mix += step;
+          const dry = ib[(baseDry + i) & M];
+          // compensação do volume do coro, mudando aos poucos dentro do bloco
+          const hn = n0 + (n1 - n0) * (i + 1) / len;
+          let wet = out[i];
+          if (hn < 0.99999) {
+            wet *= hn;
+            const aw = Math.abs(wet);
+            if (aw > 0.8) wet = (wet < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((aw - 0.8) / 0.2));
+          }
+          out[i] = dry + mix * (wet - dry);
+        }
+        this.hqN = n1;
+      } else {
+        for (let i = 0; i < len; i++) {
+          const idx = (base + i) & M;
+          mix += step;
+          agc += gStep;
+          oz = (1 - oa) * ob2[idx] + oa * oz;
+          const wet = harmLimit((ob[idx] + oct * og * oz + harm * obH[idx]) * agc, harm, hNorm);
+          ob[idx] = 0;
+          ob2[idx] = 0;
+          obH[idx] = 0;
+          const dry = ib[idx];
+          out[i] = dry + mix * (wet - dry);
+        }
       }
       if (!this.p.bypass && (this.p.dist > 0 || this.dsAmt > 0)) this.distort(out, len);
       else { this.dsAmt = 0; this.dsPrev = 0; this.dsPin = 0; this.dsPout = 0; this.dsAgc = 1; }

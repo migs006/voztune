@@ -6,7 +6,7 @@
  */
 import { synthTail, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { TuneSettings } from '../lib/types';
-import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage } from './dsp';
+import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage, waitHq } from './dsp';
 
 export interface PitchCurve {
   hop: number;            // s entre pontos
@@ -101,7 +101,8 @@ export interface RenderOptions {
 
 export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
   const sr = buffer.sampleRate;
-  const lat = tunerLatency(sr, fminOf(s));
+  // exportação em alta qualidade (coro e Formant pelo Signalsmith)
+  const lat = tunerLatency(sr, fminOf(s), true);
   const tail = Math.round(o.tail * sr);
   // com beat, o arquivo vai até o fim do beat (ou da voz, se ela for mais longa)
   let body = o.beat ? Math.max(buffer.length, Math.round(o.beat.buffer.duration * sr) - tail) : buffer.length;
@@ -115,7 +116,8 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
   const chords = s.harmMode === 3 && o.harmNotes && o.harmNotes.length ? o.harmNotes : null;
-  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined);
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined, true);
+  const hqReady = waitHq(tuner);
   const chain = new VocalChain(ctx);
   applyChain(chain, s, o.fx);
   chain.setOutput(0);
@@ -149,6 +151,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
       ctx.suspend(t).then(() => { o.onProgress!(i / steps); ctx.resume(); }).catch(() => undefined);
     }
   }
+  await hqReady;
   const out = await ctx.startRendering();
   o.onProgress?.(1);
   // remove o atraso fixo do autotune do começo

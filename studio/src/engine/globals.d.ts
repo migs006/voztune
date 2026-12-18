@@ -54,3 +54,4 @@ declare global {
     setOutput(db: number): void;
   }
 }
+

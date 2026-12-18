@@ -12,15 +12,21 @@ function loadProcessors(sr) {
     }
   };
   global.registerProcessor = (name, cls) => { registry[name] = cls; };
+  // biblioteca de pitch shift de alta qualidade (no navegador vem junto com o worklet)
+  if (!global.SignalsmithStretch) {
+    const src = require('fs').readFileSync(path.join(__dirname, '../js/vendor/signalsmith-stretch.js'), 'utf8');
+    global.SignalsmithStretch = new Function(src + '\nreturn SignalsmithStretch;')();
+  }
   delete require.cache[require.resolve(path.join(__dirname, '../js/dsp-worklet.js'))];
   const { autotuneWorkletSource } = require('../js/dsp-worklet.js');
   autotuneWorkletSource();
   return { registry, messages };
 }
 
-function createAutotune(sr, params, fmin) {
+function createAutotune(sr, params, fmin, extra) {
   const { registry, messages } = loadProcessors(sr);
-  const proc = new registry['autotune-processor'](fmin ? { processorOptions: { fmin } } : undefined);
+  const po = Object.assign(fmin ? { fmin } : {}, extra || {});
+  const proc = new registry['autotune-processor'](Object.keys(po).length ? { processorOptions: po } : undefined);
   if (params) proc.port.onmessage({ data: Object.assign({ type: 'params' }, params) });
   return { proc, messages };
 }
@@ -110,4 +116,11 @@ function rms(x, start, len) {
 const cents = (f, ref) => 1200 * Math.log2(f / ref);
 const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-module.exports = { loadProcessors, createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz };
+// Autotune no modo de alta qualidade, já com o Signalsmith carregado.
+async function createAutotuneHQ(sr, params, fmin) {
+  const r = createAutotune(sr, params, fmin, { hq: true });
+  for (let i = 0; i < 200 && !r.messages.some((m) => m.type === 'hqready'); i++) await new Promise((ok) => setTimeout(ok, 5));
+  return r;
+}
+
+module.exports = { loadProcessors, createAutotune, createAutotuneHQ, run, synthVoice, measurePitch, rms, cents, midiToHz };

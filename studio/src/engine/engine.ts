@@ -58,6 +58,9 @@ class Engine {
   loop = false;
   mode: Mode = 'file';
   latency = 0;
+  /** Atraso da análise de pitch (sem a parte da alta qualidade). */
+  private pitchLatency = 0;
+  private tunerHq = false;
 
   private stream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
@@ -127,7 +130,8 @@ class Engine {
       await loadWorklet(ctx);
       this.inGain = ctx.createGain();
       this.tunerFmin = this.settings ? fminOf(this.settings) : 70;
-      this.tuner = makeTuner(ctx, undefined, this.tunerFmin);
+      this.tunerHq = this.mode === 'file';
+      this.tuner = makeTuner(ctx, undefined, this.tunerFmin, undefined, this.tunerHq);
       this.chain = new VocalChain(ctx);
       this.monitor = ctx.createGain();
       this.analyser = ctx.createAnalyser();
@@ -273,11 +277,17 @@ class Engine {
   /** Segundos desde que o beat começou (modo microfone). */
   beatPosition() { return this.beatPlaying && this.ctx ? this.ctx.currentTime - this.beatStartedAt : 0; }
 
-  /** Troca o nó do autotune (a faixa da voz muda o tamanho dos buffers e o atraso). */
+  /**
+   * Troca o nó do autotune (a faixa da voz muda o tamanho dos buffers e o atraso).
+   * No modo arquivo o coro e o Formant saem em alta qualidade (mais 0,12 s de
+   * atraso, compensado no beat e nas faixas); no microfone, o atraso menor.
+   */
   private rebuildTuner(fmin: number) {
     if (!this.ctx || !this.tuner || !this.inGain || !this.chain) return;
     const old = this.tuner;
-    const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn, this.synth) : undefined, fmin);
+    const hq = this.mode === 'file';
+    const t = makeTuner(this.ctx, this.settings ? tunerMessage(this.settings, this.compare || !this.autotuneOn, this.synth) : undefined, fmin, undefined, hq);
+    this.tunerHq = hq;
     t.port.onmessage = (e) => this.onTuner(e.data);
     if (this.keyTarget === 'coro' && this.heldKeys.size) t.port.postMessage({ type: 'hkeys', notes: [...this.heldKeys] });
     this.inGain.connect(t);
@@ -420,6 +430,7 @@ class Engine {
     this.beatPlaying = false;
     this.synthAllOff();
     this.mode = mode;
+    if ((mode === 'file') !== this.tunerHq) this.rebuildTuner(this.tunerFmin);
     this.applyMonitor();
     this.emit();
   }
@@ -700,9 +711,16 @@ class Engine {
   // ---------------------------------------------------------------- mensagens
   private onTuner(m: { type: string; [k: string]: unknown }) {
     if (!m) return;
-    if (m.type === 'ready') { this.latency = (m.latency as number) / (m.sampleRate as number); this.applyMonitor(); return; }
+    if (m.type === 'ready') {
+      const sr = m.sampleRate as number;
+      this.latency = (m.latency as number) / sr;
+      this.pitchLatency = ((m.alat as number) || (m.latency as number)) / sr;
+      this.applyMonitor();
+      return;
+    }
     if (m.type !== 'pitch') return;
-    const t = this.mode === 'file' ? Math.max(0, this.position() - this.latency) : (this.ctx ? this.ctx.currentTime : 0);
+    // a análise do pitch não espera o Signalsmith: usa só o atraso do PSOLA
+    const t = this.mode === 'file' ? Math.max(0, this.position() - this.pitchLatency) : (this.ctx ? this.ctx.currentTime : 0);
     const f: PitchFrame = {
       t, voiced: !!m.voiced, midiIn: m.midiIn as number, midiOut: m.midiOut as number,
       target: m.target as number, level: m.level as number,

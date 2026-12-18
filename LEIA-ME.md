@@ -144,6 +144,18 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
+### Qualidade do coro e do Formant
+
+O Formant e o Harmonizador têm dois motores, escolhidos sozinhos:
+
+- **Ao vivo (microfone):** PSOLA, que atrasa pouco. Cada voz do coro tem o timbre um pouco
+  diferente e uma afinação que oscila devagar (±4 cents), para soar como cantores diferentes.
+- **Arquivo e exportação:** [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/),
+  que muda a altura no domínio da frequência e mantém o timbre (vozes do coro mais limpas,
+  principalmente as graves, e Formant sem chiado). Ele soma 0,12 s de atraso, compensado no beat,
+  no synth e no corte da exportação, então nada sai desalinhado. A correção de afinação continua
+  a mesma nos dois.
+
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
 
 1. **Retune speed = 0 ms** e **Humanize = 0%**. São os dois controles que mais mudam o efeito.
@@ -193,7 +205,9 @@ para ver de onde vem cada parte. Ele tem duas partes:
   - feche outros programas de áudio e abas que tocam som;
   - com interface de áudio, escolha um buffer pequeno (64 ou 128) no driver dela.
 
-A gravação e a exportação não são afetadas: saem com tudo alinhado.
+A gravação e a exportação não são afetadas: saem com tudo alinhado. No modo arquivo o
+Auto-Tune atrasa mais 0,12 s (o motor de alta qualidade do coro e do Formant), o que não
+importa ali: o beat e as faixas são atrasados junto.
 
 ## Arquivos
 
@@ -211,6 +225,7 @@ js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
 js/wav.js, js/mp3.js   exportação WAV e MP3
 js/vendor/lame.min.js  codificador MP3 lamejs (LGPL-3.0)
+js/vendor/signalsmith-stretch.js  pitch shift de alta qualidade (MIT), roda dentro do AudioWorklet
 tests/                 testes automáticos
 ```
 
@@ -220,8 +235,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 196 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, nível, CPU)
-npm run test:e2e     # 104 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 228 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, nível, CPU)
+npm run test:e2e     # 105 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
@@ -236,3 +251,6 @@ Firefox e Safari recentes suportam as mesmas APIs, mas não foram testados.
 
 A exportação MP3 usa o [lamejs](https://github.com/zhuker/lamejs), uma versão em JavaScript do
 [LAME](https://lame.sourceforge.io/), sob a licença LGPL-3.0 (ver `js/vendor/LAMEJS-LICENSE.txt`).
+
+O coro e o Formant do modo arquivo usam o [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/)
+de Geraint Luff, sob a licença MIT (texto no começo de `js/vendor/signalsmith-stretch.js`).

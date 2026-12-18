@@ -1,6 +1,6 @@
 // Testes do DSP do autotune: node tests/dsp.test.js
 'use strict';
-const { loadProcessors, createAutotune, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness.cjs');
+const { loadProcessors, createAutotune, createAutotuneHQ, run, synthVoice, measurePitch, rms, cents, midiToHz } = require('./harness.cjs');
 
 let failures = 0, passes = 0;
 function check(name, cond, detail) {
@@ -610,5 +610,133 @@ for (const sr of [44100, 48000]) {
   }
 }
 
-console.log(`\n${passes} ok, ${failures} falhas`);
-process.exit(failures ? 1 : 0);
+// 11) Alta qualidade (modo arquivo e exportação): coro e Formant pelo Signalsmith Stretch
+async function hqTests() {
+  // amplitude de uma senoide de frequência f em y[st .. st+N) (janela de Hann)
+  const tone = (y, sr, f, st, N = 16384) => {
+    let re = 0, im = 0;
+    for (let i = 0; i < N; i++) {
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N), v = y[st + i] * w, a = 2 * Math.PI * f * (st + i) / sr;
+      re += v * Math.cos(a); im += v * Math.sin(a);
+    }
+    return Math.hypot(re, im);
+  };
+  // centro do espectro (Hz) medido nos harmônicos de f0
+  const centroid = (y, sr, f0, st) => {
+    let a = 0, b = 0;
+    for (let k = 1; k * f0 < 4000; k++) { const m = tone(y, sr, k * f0, st, 8192); a += k * f0 * m; b += m; }
+    return a / b;
+  };
+  for (const sr of [44100, 48000]) {
+    console.log(`\n=== alta qualidade, sampleRate ${sr} ===`);
+    const st = Math.round(1.2 * sr);
+    {
+      const { proc, messages } = await createAutotuneHQ(sr, { allowed: ALL, mix: 0 });
+      const rd = messages.find((m) => m.type === 'ready'), ok = messages.find((m) => m.type === 'hqready');
+      const Tmax = Math.ceil(sr / 70), expect = Math.ceil(1.5 * Tmax + 4 + Tmax) + 2 + 2 * Math.round(0.06 * sr);
+      check('alta qualidade carrega o Signalsmith', ok && ok.ok === true);
+      check('atraso = PSOLA + 0,12 s (igual ao tunerLatency do app)', rd.latency === expect && rd.alat === expect - 2 * Math.round(0.06 * sr), `${rd.latency} amostras, ${(rd.latency / sr * 1000).toFixed(1)} ms`);
+      const x = synthVoice(sr, 1.5, () => 220);
+      const y = run(proc, x);
+      let e = 0;
+      for (let i = rd.latency; i < x.length - 128; i++) e = Math.max(e, Math.abs(y[i] - x[i - rd.latency]));
+      check('alta qualidade: mix 0 = seco atrasado exatamente', e === 0);
+    }
+    {
+      // corrige igual ao modo normal, no mesmo atraso e no mesmo volume
+      const fin = 220 * Math.pow(2, 38 / 1200);
+      const x = synthVoice(sr, 2, () => fin, { noise: 0.002 });
+      const { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0, humanize: 0 });
+      const y = run(proc, x);
+      const r = pitchSpread(y, sr, 220, 0.6, 1.8);
+      check('alta qualidade corrige a nota', Math.abs(r.lo) < 6 && Math.abs(r.hi) < 6, `${r.lo.toFixed(1)}..${r.hi.toFixed(1)} cents`);
+      const g = rms(y, st, 8000) / rms(x, st, 8000);
+      check('alta qualidade mantém o volume', g > 0.85 && g < 1.15, g.toFixed(3));
+    }
+    {
+      // Formant: o pitch fica, o espectro sobe (+) ou desce (-)
+      const x = synthVoice(sr, 2, () => 220);
+      const c = {};
+      for (const f of [-3, 0, 3]) {
+        const { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 1000, humanize: 100, formant: f });
+        const y = run(proc, x);
+        c[f] = centroid(y, sr, 220, st);
+        const p = measurePitch(y, sr, st, 4096, 220);
+        check(`alta qualidade: Formant ${f > 0 ? '+' : ''}${f} não muda a nota`, Math.abs(cents(p.f, 220)) < 5, `${cents(p.f, 220).toFixed(1)} cents`);
+      }
+      check('alta qualidade: Formant + sobe e - desce o timbre', c[3] > c[0] * 1.08 && c[-3] < c[0] / 1.08, `${c[-3].toFixed(0)} / ${c[0].toFixed(0)} / ${c[3].toFixed(0)} Hz`);
+    }
+    {
+      // coro: terça (+4 st na escala cromática) e coral (inclui a oitava abaixo)
+      const x = synthVoice(sr, 2, () => 220);
+      let { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0, harm: 100, harmMode: 0 });
+      let y = run(proc, x);
+      const f3 = 220 * Math.pow(2, 4 / 12);
+      const a0 = tone(y, sr, 220, st), a3 = tone(y, sr, f3, st), gap = tone(y, sr, 247, st);
+      check('alta qualidade: coro canta a terça', a3 > 0.4 * a0 && gap < 0.02 * a0, `fund ${a0.toFixed(0)} terça ${a3.toFixed(0)} entre ${gap.toFixed(1)}`);
+      let pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v));
+      check('alta qualidade: coro sem estourar', pk < 0.95, pk.toFixed(3));
+      ({ proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0, harm: 100, harmMode: 2 }));
+      y = run(proc, x);
+      const b0 = tone(y, sr, 220, st), b12 = tone(y, sr, 110, st);
+      check('alta qualidade: coral tem a oitava abaixo', b12 > 0.15 * b0, `110 Hz ${b12.toFixed(0)} / 220 Hz ${b0.toFixed(0)}`);
+    }
+    {
+      // teclado: a voz do coro vai para a nota da faixa de acordes (Mi, 64 = 329,6 Hz)
+      const x = synthVoice(sr, 2, () => 220);
+      const { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0, harm: 100, harmMode: 3 });
+      proc.onMessage({ type: 'hseq', notes: [{ t: 0, d: 10, n: 64 }], start: 0, pos0: 0 });
+      const y = run(proc, x);
+      const a = tone(y, sr, midiToHz(64), st), b = tone(y, sr, midiToHz(65), st);
+      check('alta qualidade: coro no teclado toca a nota', a > 20 * b && a > 50, `Mi ${a.toFixed(0)} Fá ${b.toFixed(1)}`);
+    }
+    {
+      // ligar e desligar o Formant e o coro no meio não faz estalo nem silêncio
+      const x = synthVoice(sr, 3, () => 200);
+      const { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0 });
+      const B = 128, y = new Float32Array(x.length), out = new Float32Array(B);
+      for (let i = 0; i + B <= x.length; i += B) {
+        if (i === sr * 0.8 - (sr * 0.8) % B) proc.onMessage({ type: 'params', formant: 3, harm: 80 });
+        if (i === sr * 1.6 - (sr * 1.6) % B) proc.onMessage({ type: 'params', formant: 0, harm: 0 });
+        proc.process([[x.subarray(i, i + B)]], [[out]]);
+        y.set(out, i);
+      }
+      // (depois do começo: lá a voz de teste começa de repente)
+      let jump = 0, lo = Infinity, hi = 0, bad = false;
+      for (let i = 1; i < y.length; i++) if (!isFinite(y[i])) bad = true;
+      for (let i = Math.round(0.4 * sr); i < Math.round(2.9 * sr); i++) jump = Math.max(jump, Math.abs(y[i] - y[i - 1]));
+      for (let t = 0.4; t < 2.85; t += 0.05) { const v = rms(y, Math.round(t * sr), Math.round(0.05 * sr)); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      let jx = 0; for (let i = 1; i < x.length; i++) jx = Math.max(jx, Math.abs(x[i] - x[i - 1]));
+      check('alta qualidade: trocar Formant/coro no meio sem estalo', !bad && jump < 2 * jx && lo > 0.7 * hi, `salto ${jump.toFixed(3)} (entrada ${jx.toFixed(3)}), nível ${lo.toFixed(3)}..${hi.toFixed(3)}`);
+    }
+    {
+      // antes do WASM carregar: PSOLA pela linha de atraso, no mesmo atraso total
+      const x = synthVoice(sr, 1.5, () => 220);
+      const { proc, messages } = createAutotune(sr, { allowed: ALL, retune: 1000, humanize: 100, harm: 100, harmMode: 0 }, undefined, { hq: true });
+      const lat = messages.find((m) => m.type === 'ready').latency;
+      const y = run(proc, x);
+      const hasHq = messages.some((m) => m.type === 'hqready' && m.ok);
+      let best = 0, bv = -1;
+      for (let d = lat - 40; d <= lat + 40; d++) {
+        let a = 0, c = 0; for (let i = st - sr / 2; i < st; i++) { a += y[i] * x[i - d]; c += y[i] * y[i]; }
+        if (a / Math.sqrt(c) > bv) { bv = a / Math.sqrt(c); best = d - lat; }
+      }
+      const a0 = tone(y, sr, 220, Math.round(0.6 * sr), 8192), a3 = tone(y, sr, 220 * Math.pow(2, 4 / 12), Math.round(0.6 * sr), 8192);
+      check('alta qualidade antes de carregar: PSOLA com o mesmo atraso', !hasHq && Math.abs(best) <= 24 && a3 > 0.3 * a0, `desvio ${best} amostras, terça ${(a3 / a0).toFixed(2)}`);
+    }
+    {
+      // desempenho: coral de 4 vozes + Formant + oitava
+      const x = synthVoice(sr, 5, (t) => 160 + 50 * Math.sin(t * 2));
+      const { proc } = await createAutotuneHQ(sr, { allowed: ALL, harm: 100, harmMode: 2, formant: 3, octave: 50 });
+      const t0 = process.hrtime.bigint();
+      run(proc, x);
+      const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+      check('alta qualidade em tempo real (pior caso)', secs / 5 < 0.4, `${(100 * secs / 5).toFixed(1)}% de um núcleo`);
+    }
+  }
+}
+
+hqTests().then(() => {
+  console.log(`\n${passes} ok, ${failures} falhas`);
+  process.exit(failures ? 1 : 0);
+}, (e) => { console.error(e); process.exit(1); });

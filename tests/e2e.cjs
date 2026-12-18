@@ -53,6 +53,22 @@ function parseWav(buf) {
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   await ctx.grantPermissions(['microphone']);
+  // registra quando o motor de alta qualidade (Signalsmith) fica pronto em cada autotune
+  await ctx.addInitScript(() => {
+    window.__hq = [];
+    const A = window.AudioWorkletNode;
+    if (!A) return;
+    window.AudioWorkletNode = class extends A {
+      constructor(c, n, o) {
+        super(c, n, o);
+        if (n !== 'autotune-processor') return;
+        const off = typeof OfflineAudioContext !== 'undefined' && c instanceof OfflineAudioContext;
+        this.port.addEventListener('message', (e) => {
+          if (e.data && e.data.type === 'hqready') window.__hq.push({ ok: !!e.data.ok, off });
+        });
+      }
+    };
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -259,6 +275,10 @@ function parseWav(buf) {
     worst = Math.max(worst, Math.abs(cents(m.f, midiToHz(57))));
   }
   check('áudio exportado está afinado (A3)', worst < 8, `pior erro ${worst.toFixed(1)} cents`);
+  {
+    const hq = await page.evaluate(() => window.__hq);
+    check('coro/Formant em alta qualidade no arquivo e na exportação', hq.some((h) => h.ok && !h.off) && hq.some((h) => h.ok && h.off) && !hq.some((h) => !h.ok), JSON.stringify(hq));
+  }
   await shot('07-exportado');
   await page.getByRole('button', { name: 'Concluir' }).click();
   await page.getByRole('button', { name: 'Exportar' }).click();
