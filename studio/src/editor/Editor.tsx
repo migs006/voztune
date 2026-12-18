@@ -37,7 +37,8 @@ function sameSound(a: TuneSettings, b: TuneSettings) {
 const NO_NOTES: SynthNote[] = [];
 
 /** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
-interface Snap { settings: TuneSettings; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[] }
+// o preset escolhido entra no desfazer: sem ele, desfazer a troca de preset voltava o som mas não o nome
+interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[] }
 
 function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
 
@@ -87,7 +88,7 @@ export function Editor({ id }: { id: string }) {
   // (duplo clique, preset, tom) sempre viram um passo próprio.
   const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
-  const snap = (p: Snap): Snap => ({ settings: p.settings, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes });
+  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes });
 
   const record = useCallback((group: string) => {
     if (!project) return;

@@ -298,10 +298,17 @@ class Engine {
     const fx = this.fxOn && !this.compare;
     applyChain(this.chain, s, fx, true);
     // a resposta ao impulso do reverb é cara: só refaz quando tamanho/escurecimento mudam
-    const key = s.revSize.toFixed(2) + '|' + s.revDamp.toFixed(0);
-    if (key !== this.irKey) {
-      clearTimeout(this.irTimer);
-      const apply = () => { this.irKey = key; this.chain?.setReverb({ size: s.revSize, damp: s.revDamp }); };
+    // (o timer lê os ajustes da hora em que dispara: trocar de preset e voltar em menos de 150 ms
+    // não pode deixar o reverb do preset do meio)
+    const irKeyOf = (x: TuneSettings) => x.revSize.toFixed(2) + '|' + x.revDamp.toFixed(0);
+    clearTimeout(this.irTimer);
+    if (irKeyOf(s) !== this.irKey) {
+      const apply = () => {
+        const c = this.settings;
+        if (!c || !this.chain) return;
+        this.irKey = irKeyOf(c);
+        this.chain.setReverb({ size: c.revSize, damp: c.revDamp });
+      };
       if (!prev || !this.irKey) apply(); else this.irTimer = window.setTimeout(apply, 150);
     }
     this.applyMonitor();

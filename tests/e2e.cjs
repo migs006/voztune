@@ -121,6 +121,24 @@ function parseWav(buf) {
   await page.getByRole('button', { name: 'De onde vêm esses valores?' }).click();
   check('janela de fontes do preset abre', await page.getByRole('dialog').isVisible());
   await page.keyboard.press('Escape');
+  {
+    // desfazer a troca de preset volta o som E o nome do preset (antes voltava só o som)
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Don Toliver/ }).click();
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    let p1 = (await st()).data.projects[0];
+    const eng = () => page.evaluate(() => { const e = window.__voztune.engine; return { rev: e.settings && e.settings.revSize, ir: e.irKey }; });
+    check('Ctrl+Z depois de trocar de preset volta o nome e o som juntos', p1.preset === 'don' && p1.settings.revSize === 1.8
+      && /Don Toliver/.test(await page.locator('.preset-btn').getAttribute('aria-label')) && (await eng()).rev === 1.8, `${p1.preset}, reverb ${p1.settings.revSize} s`);
+    await page.keyboard.press('Control+Shift+z');
+    await page.waitForTimeout(300);
+    p1 = (await st()).data.projects[0];
+    const e2 = await eng();
+    check('refazer volta para o Travis com o reverb grande', p1.preset === 'travis' && p1.settings.revSize === 3.5 && e2.rev === 3.5 && (!e2.ir || e2.ir === '3.50|70'), JSON.stringify(e2));
+  }
   await page.locator('.preset-btn').click();
   await page.getByRole('menuitemradio', { name: /Hide and Seek/ }).click();
   s = await st();
@@ -541,7 +559,7 @@ function parseWav(buf) {
 
   // sons de músicas famosas: menu, fonte e recursos novos (poli, arpejador)
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  check('menu de sons tem as músicas famosas', await page.getByText('Músicas famosas').isVisible() && await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).isVisible());
+  check('menu de sons tem as músicas famosas', await page.getByText('Músicas famosas', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).isVisible());
   await page.getByRole('menuitemradio', { name: /^Jump/ }).click();
   {
     const sy = (await syProj()).synth;
