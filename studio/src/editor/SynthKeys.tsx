@@ -13,6 +13,10 @@ import { cx } from '../lib/util';
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
 const BLACK_AFTER: Record<number, number> = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // pc -> índice da branca à esquerda
 const OCTS = 2;
+// letra impressa na tecla do computador que toca cada nota (a partir do Dó da esquerda)
+const PC_LABEL: Record<number, string> = Object.fromEntries(
+  Object.entries(KEYMAP).map(([code, off]) => [off, code === 'Semicolon' ? 'Ç' : code.replace('Key', '')]),
+);
 
 interface Props {
   target: KeyTarget;       // synth (aba Synth) ou coro (harmonizador no modo Teclado)
@@ -117,9 +121,11 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
       <div className="sk-side">
         <span className="sk-title">{target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}</span>
         <div className="sk-oct" role="group" aria-label="Oitava do teclado">
+          <kbd className="sk-kbd" aria-hidden="true">Z</kbd>
           <button type="button" className="icon-btn" aria-label="Oitava abaixo (Z)" title="Oitava abaixo (Z)" disabled={base <= 24} onClick={() => setBase((b) => b - 12)}><Icon name="chevronLeft" size={16} /></button>
           <span className="mono sk-oct-label">{noteLabel(base)}</span>
           <button type="button" className="icon-btn" aria-label="Oitava acima (X)" title="Oitava acima (X)" disabled={base >= 84} onClick={() => setBase((b) => b + 12)}><Icon name="chevronRight" size={16} /></button>
+          <kbd className="sk-kbd" aria-hidden="true">X</kbd>
         </div>
         {recording ? (
           <button type="button" className="btn btn-sm sk-rec on" onClick={onStop}><Icon name="stop" size={13} /> Parar</button>
@@ -139,13 +145,16 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
         {whites.map((n) => (
           <button key={n} type="button" tabIndex={-1} className={cx('sk-w', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
             onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)}>
+            {PC_LABEL[n - base] !== undefined && <kbd className="sk-k" aria-hidden="true">{PC_LABEL[n - base]}</kbd>}
             {n % 12 === 0 && <span>{noteLabel(n)}</span>}
           </button>
         ))}
         {blacks.map(({ n, left }) => (
           <button key={n} type="button" tabIndex={-1} className={cx('sk-b', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
             style={{ left: `calc(${left * 100}% - ${0.32 * 100 / W}%)`, width: `${0.64 * 100 / W}%` }}
-            onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)} />
+            onPointerDown={keyDown(n)} onPointerEnter={keyEnter(n)}>
+            {PC_LABEL[n - base] !== undefined && <kbd className="sk-k" aria-hidden="true">{PC_LABEL[n - base]}</kbd>}
+          </button>
         ))}
       </div>
     </div>

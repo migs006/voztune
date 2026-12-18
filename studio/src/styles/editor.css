@@ -362,6 +362,20 @@
 .sk-w:last-child { margin-right: 0; }
 .sk-w span { font: 500 9.5px var(--mono); color: #6b7069; margin-bottom: 5px; pointer-events: none; }
 .sk-w.down { background: linear-gradient(#cfeedd, #9fd9b8); }
+/* letra do teclado do computador que toca a tecla */
+.sk-w { flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
+.sk-w .sk-k, .sk-b .sk-k {
+  pointer-events: none; font: 600 10px var(--mono); line-height: 1; padding: 2px 4px; border-radius: 3px;
+}
+.sk-w .sk-k { color: #4a4f49; background: rgba(0, 0, 0, 0.07); border: 1px solid rgba(0, 0, 0, 0.14); margin-bottom: 1px; }
+.sk-w:not(:has(span)) .sk-k { margin-bottom: 6px; }
+.sk-b { display: flex; align-items: flex-end; justify-content: center; }
+.sk-b .sk-k { color: #e4e6e1; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); margin-bottom: 5px; }
+.sk-kbd {
+  font: 600 10px var(--mono); line-height: 1; padding: 3px 5px; border-radius: 3px;
+  color: var(--text-3); border: 1px solid var(--line-2); background: var(--bg-2);
+}
+@media (hover: none) { .sk-k, .sk-kbd { display: none; } }
 .sk-b {
   position: absolute; top: 0; height: 58%; z-index: 1; padding: 0; cursor: pointer;
   border: 1px solid #0b0c0b; border-top: 0; border-radius: 0 0 4px 4px;

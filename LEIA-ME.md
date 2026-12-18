@@ -98,6 +98,7 @@ selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde
 - **Teclado**: volume do synth tocado à mão. Com a aba Synth aberta aparece um piano embaixo da
   linha do tempo: clique (ou arraste) nas teclas, ou use o teclado do computador como nas DAWs:
   **A W S E D F T G Y H U J K O L P Ç** (A = Dó, W = Dó#…); **Z** e **X** descem e sobem uma oitava.
+  Cada tecla do piano mostra a letra correspondente (as letras somem em telas de toque).
   Como no Minimoog, tocando ligado (sem soltar a tecla anterior) os envelopes não recomeçam e o glide aparece.
 
 **Faixa do synth:** no modo **Arquivo**, clique em **Gravar faixa**. O áudio do projeto toca a
@@ -243,7 +244,7 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 260 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, nível, CPU)
-npm run test:e2e     # 105 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm run test:e2e     # 106 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

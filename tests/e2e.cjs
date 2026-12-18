@@ -496,6 +496,11 @@ function parseWav(buf) {
   await page.getByRole('group', { name: 'Fonte do áudio' }).getByRole('button', { name: /Arquivo/ }).click();
   await page.getByRole('tab', { name: /Synth/ }).click();
   check('aba Synth mostra o painel e o teclado', await page.locator('#sy-cut').isVisible() && await page.locator('.synth-keys').isVisible());
+  {
+    const labels = await page.locator('.synth-keys .sk-k').allInnerTexts();
+    check('teclas mostram a letra do teclado do computador', labels.length === 17 && labels.includes('A') && labels.includes('Ç') && labels.includes('W'), labels.join(' '));
+    await page.locator('.synth-keys').screenshot({ path: SHOTS ? path.join(SHOTS, 'teclado-letras.png') : '/dev/null' }).catch(() => undefined);
+  }
   await page.getByRole('button', { name: /^Som do synth/ }).click();
   await page.getByRole('menuitemradio', { name: /^Baixo Moog/ }).click();
   const syProj = async () => (await st()).data.projects.find((p) => p.beatId);
