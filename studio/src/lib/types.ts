@@ -49,6 +49,7 @@ export interface AudioItem {
   sampleRate: number;
   channels: number;
   createdAt: number;
+  updatedAt?: number;      // renomeado (para juntar com outra aba aberta)
   peaks: number[];         // ~120 valores 0..1 para miniaturas
   bpm?: number;            // andamento detectado (só beats)
 }
@@ -77,6 +78,7 @@ export interface Prefs {
   userName: string;
   deviceId: string;
   monitor: boolean;        // ouvir o microfone no fone
+  monitorVol: number;      // dB da voz no fone ao vivo (não afeta gravação nem chamadas)
   inputGain: number;       // dB
   volume: number;          // dB do retorno (não afeta exportação)
   defaultPreset: string;

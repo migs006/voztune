@@ -23,6 +23,11 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
 4. Use **A/B** para comparar com o original e **Exportar** para baixar em WAV ou MP3.
 5. Para gravar: troque o editor para **Microfone**, ponha **fone de ouvido**, ligue o microfone e
    clique no botão de gravar. A gravação vira um projeto e pode ser reprocessada depois.
+   - **Ganho de entrada** (o quadro verde ao lado do botão de gravar): quanto a sua voz é
+     amplificada na gravação. Cante e ajuste até a dica embaixo dizer "Nível bom"; se disser
+     "Alto demais", abaixe. É o mesmo ajuste de Configurações → Ganho do microfone.
+   - **Ouvir no fone** liga o retorno da sua voz com o Auto-Tune, e **Volume do fone** ao lado
+     controla o quanto você se ouve. Esse volume não muda a gravação nem o que vai para chamadas.
 
 Dentro do editor a barra lateral some para sobrar espaço; a logo no canto superior esquerdo volta
 para a Início.
@@ -46,6 +51,10 @@ o botão **Tentar de novo** salva assim que houver espaço. Uma exportação que
 Arquivos processados é baixada do mesmo jeito, e uma gravação que não couber na Biblioteca é
 baixada como WAV para não se perder. Arquivos processados guarda as 200 exportações mais
 novas; as mais antigas saem com o arquivo junto.
+
+Dá para usar o VozTune em duas abas ao mesmo tempo: o que muda numa aba aparece na outra, e
+nenhuma apaga o trabalho da outra ao salvar (se as duas mexerem no mesmo projeto, fica a edição
+mais recente). Um rascunho aberto numa aba não é descartado quando o site é aberto em outra.
 
 ## Cantar em cima de um beat
 
@@ -225,7 +234,8 @@ O botão **Exportar** do editor gera o arquivo processado:
 - **WAV**: sem perda de qualidade (bom para mixar).
 - **MP3**: 320 kbps, cerca de 4 vezes menor (bom para mandar para alguém).
 
-Dá para exportar com ou sem os efeitos e com a cauda do reverb. Se a mistura (voz, synth e beat)
+Dá para exportar com ou sem os efeitos e com a cauda do reverb. Durante a exportação, o botão
+**Cancelar exportação** (ou fechar a janela) para o trabalho na hora, sem baixar nada. Se a mistura (voz, synth e beat)
 passar de 0 dBFS, o arquivo inteiro é abaixado até o pico ficar em −0,3 dB. Cada exportação fica na
 **Biblioteca → Exportações**, de onde pode ser ouvida ou baixada de novo.
 
@@ -279,7 +289,8 @@ npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 302 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 27 testes de robustez: limite de 4 GB do WAV, MP3 longo, caminhos do servidor de desenvolvimento
 npm run test:e2e     # 117 verificações no Chromium com microfone simulado (precisa do Playwright)
-                     # + 38 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone
+                     # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
+                     #   ganho de entrada, volume do fone, duas abas, cancelar exportação
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

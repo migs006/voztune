@@ -15,7 +15,7 @@ export interface ControlDef {
 
 const signed = (v: number, unit: string) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + unit;
 
-export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDef>> = {
+export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain' | 'monitorVol', ControlDef>> = {
   retune: {
     label: 'Retune Speed', short: 'Retune', min: 0, max: 400, step: 1,
     fmt: (v) => (v === 0 ? '0 ms' : v + ' ms'),
@@ -143,6 +143,10 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
   volume: {
     label: 'Volume', min: -40, max: 6, step: 0.5, fmt: (v) => (v <= -40 ? 'mudo' : signed(v, ' dB')),
     help: 'Volume do que você ouve agora. Não altera o arquivo exportado.',
+  },
+  monitorVol: {
+    label: 'Volume do fone', min: -40, max: 12, step: 0.5, fmt: (v) => (v <= -40 ? 'mudo' : signed(v, ' dB')),
+    help: 'Quão alto você ouve a própria voz no fone enquanto canta. Não muda a gravação nem o que vai para chamadas.',
   },
   inputGain: {
     label: 'Ganho do microfone', min: -12, max: 24, step: 1, fmt: (v) => signed(v, ' dB'),

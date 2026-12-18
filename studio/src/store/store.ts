@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { AudioItem, HistoryItem, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
 import { uid } from '../lib/util';
 import { blobs } from './idb';
+import { addTombstones, mergeList, mergePrefs, mergeTombstones, pruneTombstones, same, type Tombstones } from './merge';
 
 const KEY_DATA = 'voztune.v2.data';
 const KEY_PREFS = 'voztune.v2.prefs';
@@ -12,12 +13,15 @@ export interface Data {
   audio: AudioItem[];
   history: HistoryItem[];
   userPresets: UserPreset[];
+  /** Itens apagados (id → hora), para outra aba aberta não trazê-los de volta (merge.ts). */
+  deleted: Tombstones;
 }
 
 export const DEFAULT_PREFS: Prefs = {
   userName: 'Convidado',
   deviceId: '',
   monitor: false,
+  monitorVol: 0,
   inputGain: 0,
   volume: 0,
   defaultPreset: 'natural',
@@ -49,7 +53,10 @@ function load<T>(key: string, fallback: T): T {
     if (!raw) return fallback;
     const v = JSON.parse(raw);
     return v && typeof v === 'object' ? v : fallback;
-  } catch { return fallback; }
+  } catch (e) {
+    console.error(`VozTune: dados ilegíveis em ${key}`, e);
+    return fallback;
+  }
 }
 
 /** Dados lidos (do localStorage ou da cópia de segurança) no formato atual. */
@@ -59,6 +66,7 @@ function normalizeData(d: Partial<Data>): Data {
     audio: Array.isArray(d.audio) ? d.audio : [],
     history: Array.isArray(d.history) ? d.history : [],
     userPresets: Array.isArray(d.userPresets) ? d.userPresets : [],
+    deleted: pruneTombstones(d.deleted && typeof d.deleted === 'object' ? d.deleted : {}, Date.now()),
   };
   // Presets salvos na versão anterior do site
   if (!d.userPresets) {
@@ -89,6 +97,8 @@ let state: State = { data: normalizeData(loaded), prefs: { ...DEFAULT_PREFS, ...
 const listeners = new Set<() => void>();
 let saveTimer = 0;
 let changedSinceLoad = false;
+/** Preferências que esta aba sabe que estão no localStorage (base da junção das preferências). */
+let basePrefs: Prefs = state.prefs;
 
 // ------------------------------------------------------------------ salvamento
 /*
@@ -133,6 +143,7 @@ function saveNow(): boolean {
   try {
     localStorage.setItem(KEY_DATA, JSON.stringify({ ...state.data, savedAt }));
     localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
+    basePrefs = state.prefs;
   } catch (e) {
     const problem = storageProblem(e);
     console.error('VozTune: não foi possível salvar no localStorage', e);
@@ -178,10 +189,48 @@ export async function flushSave(): Promise<'saved' | 'backup' | 'failed'> {
 }
 
 window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+
+/*
+ * Outra aba salvou: junta os dados dela com os desta aba (merge.ts), em vez de uma sobrescrever
+ * a outra no próximo salvamento. Só salva de novo se esta aba tinha algo que a outra ainda não
+ * tem (a junção dá o mesmo resultado nas duas, então elas param de salvar quando concordam).
+ */
+function syncFromOtherTab() {
+  const raw = load<Partial<Data> & { savedAt?: number }>(KEY_DATA, {});
+  const theirs: State = { data: normalizeData(raw), prefs: { ...DEFAULT_PREFS, ...load<Partial<Prefs>>(KEY_PREFS, {}) } };
+  const deleted = mergeTombstones(state.data.deleted, theirs.data.deleted);
+  const data: Data = {
+    projects: mergeList(state.data.projects, theirs.data.projects, deleted),
+    audio: mergeList(state.data.audio, theirs.data.audio, deleted),
+    history: mergeList(state.data.history, theirs.data.history, deleted).slice(0, HISTORY_MAX),
+    userPresets: mergeList(state.data.userPresets, theirs.data.userPresets, deleted),
+    deleted,
+  };
+  const merged: State = { data, prefs: mergePrefs(basePrefs, state.prefs, theirs.prefs) };
+  basePrefs = theirs.prefs;
+  state = merged;
+  if (!same(merged.data, theirs.data) || !same(merged.prefs, theirs.prefs)) {
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(saveNow, 250);
+  }
+  listeners.forEach((l) => l());
+}
+window.addEventListener('storage', (e) => {
+  if (e.storageArea === localStorage && (e.key === KEY_DATA || e.key === KEY_PREFS)) syncFromOtherTab();
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); });
 
 function commit(next: Partial<State>) {
   changedSinceLoad = true;
+  if (next.data && next.data !== state.data) {
+    // o que saiu de uma lista ganha marca de exclusão (para outra aba aberta não trazer de volta)
+    const prev = state.data, nd = next.data, del = { ...nd.deleted }, now = Date.now();
+    const a = addTombstones(prev.projects, nd.projects, del, now);
+    const b = addTombstones(prev.audio, nd.audio, del, now);
+    const c = addTombstones(prev.history, nd.history, del, now);
+    const d = addTombstones(prev.userPresets, nd.userPresets, del, now);
+    if (a || b || c || d) next = { ...next, data: { ...nd, deleted: del } };
+  }
   state = { ...state, ...next };
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 250);
@@ -212,13 +261,14 @@ export const actions = {
     return item;
   },
   renameAudio(id: string, name: string) {
-    setData((d) => ({ audio: d.audio.map((a) => (a.id === id ? { ...a, name } : a)) }));
+    setData((d) => ({ audio: d.audio.map((a) => (a.id === id ? { ...a, name, updatedAt: Date.now() } : a)) }));
   },
   async deleteAudio(id: string) {
     // primeiro some da lista; se o arquivo não for apagado agora, a limpeza da próxima visita apaga
     setData((d) => ({
       audio: d.audio.filter((a) => a.id !== id),
-      projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null } : p.beatId === id ? { ...p, beatId: null } : p)),
+      projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null, updatedAt: Date.now() }
+        : p.beatId === id ? { ...p, beatId: null, updatedAt: Date.now() } : p)),
     }));
     await deleteBlob(id);
   },
@@ -313,7 +363,7 @@ export const actions = {
       console.error('VozTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
     }
     hasBackup = false;
-    commit({ data: { projects: [], audio: [], history: [], userPresets: [] }, prefs: { ...DEFAULT_PREFS } });
+    commit({ data: { projects: [], audio: [], history: [], userPresets: [], deleted: state.data.deleted }, prefs: { ...DEFAULT_PREFS } });
     saveNow();
     return ok;
   },
@@ -388,6 +438,28 @@ async function recoverBackup(): Promise<'none' | 'recovered' | 'skipped'> {
   return 'recovered';
 }
 
+const OPEN_LOCK = 'voztune-open:';
+/**
+ * Marca o projeto como aberto nesta aba enquanto o editor estiver na tela, para outra aba
+ * que abrir o site não descartar o rascunho. Devolve a função que solta a marca.
+ */
+export function holdOpen(id: string): () => void {
+  const locks = navigator.locks;
+  if (!locks) return () => undefined;
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((r) => { release = r; });
+  locks.request(OPEN_LOCK + id, () => held).catch((e) => console.warn('VozTune: não deu para marcar o projeto como aberto', e));
+  return () => release();
+}
+
+/** Projetos abertos em outras abas agora (null = o navegador não tem a API de travas). */
+async function openInTabs(): Promise<Set<string> | null> {
+  if (!navigator.locks?.query) return null;
+  const q = await navigator.locks.query();
+  return new Set([...(q.held || []), ...(q.pending || [])]
+    .map((l) => l.name || '').filter((n) => n.startsWith(OPEN_LOCK)).map((n) => n.slice(OPEN_LOCK.length)));
+}
+
 /**
  * Ao abrir o site: recupera a cópia de segurança, descarta rascunhos de visitas anteriores
  * (o que está aberto agora no editor fica: a página pode ter sido só recarregada) e confere
@@ -401,7 +473,11 @@ export const storageReady: Promise<void> = (async () => {
   }
   const m = location.hash.match(/^#\/editor\/([^/?]+)/);
   const open = m ? decodeURIComponent(m[1]) : '';
-  for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open) await actions.discardDraft(p.id);
+  let elsewhere: Set<string> | null = null;
+  try { elsewhere = await openInTabs(); } catch (e) { console.warn('VozTune: não deu para ver os projetos abertos em outras abas', e); }
+  // sem saber o que está aberto em outras abas, só descarta rascunhos parados há mais de 12 horas
+  const stale = (p: Project) => (elsewhere ? !elsewhere.has(p.id) : Date.now() - (p.updatedAt || 0) > 12 * 3600e3);
+  for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open && stale(p)) await actions.discardDraft(p.id);
   if (rec === 'skipped' || rec === 'error') return;
   try {
     const r = await checkStorage();

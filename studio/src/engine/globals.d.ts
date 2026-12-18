@@ -42,7 +42,7 @@ declare global {
 
   function autotuneWorkletSource(): void;
   function encodeWav(left: Float32Array, right: Float32Array, sampleRate: number): Blob;
-  function encodeMp3(L: Float32Array, R: Float32Array, sampleRate: number, onProgress?: (f: number) => void): Promise<Blob>;
+  function encodeMp3(L: Float32Array, R: Float32Array, sampleRate: number, onProgress?: (f: number) => void, signal?: AbortSignal): Promise<Blob>;
 
   class VocalChain {
     constructor(ctx: BaseAudioContext);

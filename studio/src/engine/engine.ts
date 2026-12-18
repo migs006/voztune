@@ -108,6 +108,8 @@ class Engine {
   private compare = false;     // A/B: true = original
   private volumeDb = 0;
   private monitorMic = false;
+  private monitorDb = 0;
+  private inputDb = 0;
   private irKey = '';
 
   last: PitchFrame | null = null;
@@ -145,6 +147,7 @@ class Engine {
   private async build(ctx: AudioContext) {
       await loadWorklet(ctx);
       this.inGain = ctx.createGain();
+      this.inGain.gain.value = Math.pow(10, this.inputDb / 20);
       this.tunerFmin = this.settings ? fminOf(this.settings) : 70;
       this.tunerHq = this.mode === 'file';
       this.tuner = makeTuner(ctx, undefined, this.tunerFmin, undefined, this.tunerHq);
@@ -237,14 +240,18 @@ class Engine {
     this.applyMonitor();
   }
   setMonitorMic(on: boolean) { this.monitorMic = on; this.applyMonitor(); }
+  /** Volume da voz no fone ao vivo (dB). Só o retorno: gravação e chamadas não mudam. */
+  setMonitorVolume(db: number) { this.monitorDb = db; this.applyMonitor(); }
   setInputGain(db: number) {
+    this.inputDb = db;   // guardado: vale também se o áudio ainda não foi iniciado
     if (this.inGain && this.ctx) this.inGain.gain.setTargetAtTime(Math.pow(10, db / 20), this.ctx.currentTime, 0.01);
   }
 
   private applyMonitor() {
     if (!this.monitor || !this.ctx) return;
-    const audible = this.mode === 'file' || this.monitorMic;
-    const g = audible && this.volumeDb > -40 ? Math.pow(10, this.volumeDb / 20) : 0;
+    // arquivo: volume da reprodução; microfone: volume do fone (só com "Ouvir no fone" ligado)
+    const db = this.mode === 'file' ? this.volumeDb : this.monitorMic ? this.monitorDb : -Infinity;
+    const g = db > -40 ? Math.pow(10, db / 20) : 0;
     this.monitor.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
     if (this.beatOut) {
       const b = this.volumeDb > -40 && this.beatVolDb > -40 ? Math.pow(10, (this.volumeDb + this.beatVolDb) / 20) : 0;

@@ -43,9 +43,10 @@ function floatToInt16(x) {
  * @param {Float32Array} R  canal direito
  * @param {number} sampleRate
  * @param {(fraction:number)=>void} [onProgress]
+ * @param {AbortSignal} [signal]  cancela entre um pedaço e outro (erro com name 'AbortError')
  * @returns {Promise<Blob>} audio/mpeg
  */
-async function encodeMp3(L, R, sampleRate, onProgress) {
+async function encodeMp3(L, R, sampleRate, onProgress, signal) {
   if (typeof lamejs === 'undefined' || !lamejs.Mp3Encoder) {
     throw new Error('codificador MP3 não carregou (js/vendor/lame.min.js)');
   }
@@ -60,6 +61,11 @@ async function encodeMp3(L, R, sampleRate, onProgress) {
   // em vez de duas cópias inteiras do áudio (economiza 4 bytes por amostra estéreo)
   const l16 = new Int16Array(FRAME), r16 = new Int16Array(FRAME);
   for (let start = 0; start < total; start += SLICE) {
+    if (signal && signal.aborted) {
+      const e = new Error('Exportação cancelada.');
+      e.name = 'AbortError';
+      throw e;
+    }
     const end = Math.min(total, start + SLICE);
     for (let i = start; i < end; i += FRAME) {
       const n = Math.min(end, i + FRAME) - i;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Seg, Switch } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
@@ -26,26 +26,34 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
   const [name, setName] = useState(`${project.name} (${preset})`);
   const [stage, setStage] = useState<Stage>({ kind: 'idle' });
   const working = stage.kind === 'work';
+  const abort = useRef<AbortController | null>(null);
+  // fechar a janela (ou sair do editor) no meio da exportação cancela o trabalho
+  useEffect(() => () => abort.current?.abort(), []);
+  const cancel = () => abort.current?.abort();
   const tailS = tail && fx ? Math.min(3, Math.max(0.5, project.settings.revSize * 0.6)) : 0.05;
 
   const run = async () => {
     actions.setPrefs({ exportFormat: format, reverbTail: tail });
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    const signal = ctrl.signal;
     try {
       setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: 0 });
       const mix = await renderMix(buffer, project.settings, {
         autotune: project.autotuneOn, fx, tail: tailS,
         beat: withBeat && beat ? { buffer: beat, db: project.beatVol ?? -6 } : null,
         synth, synthNotes: withSynth && hasTrack ? notes : null, harmNotes: project.harmNotes || null,
-        noteEdits: project.noteEdits || null,
+        noteEdits: project.noteEdits || null, signal,
         onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
       });
       let blob: Blob;
       if (format === 'mp3') {
         setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 });
-        blob = await encodeMp3(mix.L, mix.R, mix.sampleRate, (f) => setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 + f * 0.5 }));
+        blob = await encodeMp3(mix.L, mix.R, mix.sampleRate, (f) => setStage({ kind: 'work', label: 'Gerando MP3 (320 kbps)', p: 0.5 + f * 0.5 }), signal);
       } else {
         blob = encodeWav(mix.L, mix.R, mix.sampleRate);
       }
+      if (signal.aborted) throw Object.assign(new Error('Exportação cancelada.'), { name: 'AbortError' });
       const file = safeFileName(name) + '.' + format;
       // o arquivo baixa primeiro: se não couber no histórico (navegador sem espaço), a exportação não se perde
       downloadBlob(blob, file);
@@ -63,14 +71,20 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
       if (kept) toast(`${file} exportado.`);
       else toast(`${file} foi baixado, mas não coube em Arquivos processados (o navegador está sem espaço).`, 'info', 7000);
     } catch (e) {
+      if ((e as Error).name === 'AbortError') {
+        if (abort.current === ctrl) { setStage({ kind: 'idle' }); toast('Exportação cancelada.', 'info'); }
+        return;
+      }
       console.error(e);
       setStage({ kind: 'error', msg: (e as Error).message || String(e) });
+    } finally {
+      if (abort.current === ctrl) abort.current = null;
     }
   };
 
   const pct = stage.kind === 'work' ? Math.round(stage.p * 100) : 0;
   return (
-    <Modal title={music ? 'Exportar música' : 'Exportar vocal'} onClose={() => { if (!working) onClose(); }}
+    <Modal title={music ? 'Exportar música' : 'Exportar vocal'} onClose={() => { cancel(); onClose(); }}
       footer={stage.kind === 'done' ? (
         <>
           <button type="button" className="btn btn-ghost" onClick={() => downloadBlob(stage.blob, stage.name)}><Icon name="download" size={16} /> Baixar de novo</button>
@@ -78,7 +92,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
         </>
       ) : (
         <>
-          <button type="button" className="btn btn-ghost" disabled={working} onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn-ghost" onClick={working ? cancel : onClose}>{working ? 'Cancelar exportação' : 'Cancelar'}</button>
           <button type="button" className="btn btn-primary" disabled={working || !name.trim()} onClick={run}>
             {working ? <span className="spinner" /> : <Icon name="download" size={16} />} Exportar {format.toUpperCase()}
           </button>

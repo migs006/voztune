@@ -22,14 +22,40 @@ function open(): Promise<IDBDatabase> {
   return dbp;
 }
 
+/**
+ * Erros do IndexedDB vêm em inglês e variam por navegador: os de falta de espaço viram uma
+ * mensagem em português (o nome QuotaExceededError fica, para quem precisar distinguir).
+ */
+export function storageError(e: unknown): Error {
+  const x = e as { name?: string; message?: string } | null;
+  if (x && (x.name === 'QuotaExceededError' || x.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
+    const err = new Error('O navegador está sem espaço para guardar o arquivo. Apague exportações ou áudios antigos na Biblioteca e tente de novo.');
+    err.name = 'QuotaExceededError';
+    return err;
+  }
+  if (x && x.name === 'InvalidStateError') {
+    const err = new Error('O navegador não deixou guardar o arquivo (janela anônima ou armazenamento bloqueado para este site).');
+    err.name = 'InvalidStateError';
+    return err;
+  }
+  const err = new Error('O navegador não conseguiu acessar os arquivos do site (' + (x?.message || String(e)) + ').');
+  err.name = x?.name || 'Error';
+  return err;
+}
+
 function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return open().then((db) => new Promise<T>((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
-    t.oncomplete = () => resolve(req.result);
-    t.onerror = () => reject(t.error || req.error);
-    t.onabort = () => reject(t.error || new Error('transação abortada'));
-  }));
+    let req: IDBRequest<T>;
+    try {
+      const t = db.transaction(STORE, mode);
+      req = fn(t.objectStore(STORE));
+      t.oncomplete = () => resolve(req.result);
+      t.onerror = () => reject(storageError(t.error || req.error));
+      t.onabort = () => reject(storageError(t.error || new Error('transação abortada')));
+    } catch (e) {
+      reject(storageError(e));
+    }
+  }), (e) => { throw storageError(e); });
 }
 
 export const blobs = {

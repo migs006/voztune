@@ -16,9 +16,10 @@ const check = C.check;
   const srv = await serve();
   const URL = `http://localhost:${srv.address().port}/`;
   const browser = await chromium.launch({
+    env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, // nomes de arquivo com acento
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   await ctx.grantPermissions(['microphone']);
   // falhas sob comando do teste (window.__fail…) e registro de contextos de áudio e fluxos do microfone
   await ctx.addInitScript(() => {
@@ -49,6 +50,9 @@ const check = C.check;
       if (window.__failSource > 0) { window.__failSource--; throw new DOMException('taxa diferente', 'NotSupportedError'); }
       return cms.call(this, s);
     };
+    window.__offs = [];
+    const OAC = window.OfflineAudioContext;
+    window.OfflineAudioContext = class extends OAC { constructor(...a) { super(...a); window.__offs.push(this); } };
     window.__streams = [];
     const gum = MediaDevices.prototype.getUserMedia;
     MediaDevices.prototype.getUserMedia = async function (c) { const s = await gum.call(this, c); window.__streams.push(s); return s; };
@@ -248,6 +252,137 @@ const check = C.check;
   await page.evaluate(() => window.__streams[window.__streams.length - 1].getAudioTracks()[0].dispatchEvent(new Event('ended')));
   await page.waitForTimeout(100);
   check('microfone desconectado (faixa terminou): o site desliga', !(await page.evaluate(() => window.__voztune.engine.micOn)) && await live() === 0);
+
+  console.log('\n== mensagem de falta de espaço em português');
+  const q = await page.evaluate(async () => {
+    window.__failPut = true;
+    let r = null;
+    try { await window.__voztune.actions.addAudio(new Blob(['a']), { name: 'x', kind: 'import', duration: 1, sampleRate: 48000, channels: 1, peaks: [] }); }
+    catch (e) { r = { name: e.name, msg: e.message }; }
+    window.__failPut = false;
+    return r;
+  });
+  check('importar sem espaço: erro em português (e o nome do erro preservado)', q && q.name === 'QuotaExceededError' && /sem espaço/.test(q.msg), JSON.stringify(q));
+
+  console.log('\n== ganho de entrada e volume do fone na tela de gravação');
+  await page.goto(URL + '#/');
+  await page.waitForSelector('.drop');
+  await page.getByRole('button', { name: 'Gravar com microfone' }).click();
+  await page.waitForSelector('.mic-bar');
+  check('ganho de entrada em destaque logo na tela de gravação', await page.locator('.mic-gain').isVisible()
+    && /Ganho de entrada/.test(await page.locator('.mic-gain').innerText()));
+  check('com dica antes de ligar o microfone', /Ligue o microfone/.test(await page.locator('.gain-tip').innerText()));
+  await page.locator('#mic-gain').fill('6');
+  check('mexer no ganho muda a preferência', await page.evaluate(() => window.__voztune.getState().prefs.inputGain) === 6);
+  await page.getByRole('button', { name: 'Ligar microfone' }).click();
+  await page.waitForFunction(() => window.__voztune.engine.micOn);
+  await page.waitForTimeout(1200);
+  const gainNow = await page.evaluate(() => window.__voztune.engine.inGain.gain.value);
+  check('e o ganho do áudio (+6 dB) vale ao ligar o microfone', Math.abs(gainNow - Math.pow(10, 6 / 20)) < 0.02, String(gainNow));
+  await page.locator('#mic-gain').fill('3');
+  await page.waitForTimeout(200);
+  check('mexer com o microfone ligado muda o ganho na hora', Math.abs(await page.evaluate(() => window.__voztune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
+  check('a dica reage à voz', !/Ligue o microfone/.test(await page.locator('.gain-tip').innerText()), await page.locator('.gain-tip').innerText());
+  const monG = () => page.evaluate(() => window.__voztune.engine.monitor.gain.value);
+  check('fone desligado: voz muda no fone', (await monG()) < 0.001);
+  check('controle de volume do fone aparece (apagado com o fone desligado)', await page.locator('.mon-vol.off #mon-vol').isVisible());
+  await page.locator('.mic-monitor .switch').click();
+  await page.waitForTimeout(200);
+  check('fone ligado: volume 0 dB', Math.abs((await monG()) - 1) < 0.02);
+  await page.locator('#mon-vol').fill('-12');
+  await page.waitForTimeout(200);
+  check('volume do fone em −12 dB', Math.abs((await monG()) - Math.pow(10, -12 / 20)) < 0.02 && await page.evaluate(() => window.__voztune.getState().prefs.monitorVol) === -12);
+  check('o volume do fone não mexe no ganho da gravação', Math.abs(await page.evaluate(() => window.__voztune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
+  await page.locator('#mon-vol').fill('-40');
+  await page.waitForTimeout(200);
+  check('volume do fone no mínimo = mudo', (await monG()) < 0.001 && /mudo/.test(await page.locator('.mon-vol output').innerText()));
+  await page.locator('.mic-monitor .switch').click();
+  await page.locator('#mic-gain').fill('0');
+  await page.getByRole('button', { name: 'Desligar microfone' }).click();
+
+  console.log('\n== duas abas abertas');
+  await page.goto(URL + '#/');
+  await page.waitForSelector('.drop');
+  const pageB = await ctx.newPage();
+  pageB.on('pageerror', (e) => errors.push('B: ' + e.message));
+  await pageB.goto(URL + '#/projetos');
+  await pageB.evaluate(() => window.__voztune.storageReady);
+  const mk = (pg, name) => pg.evaluate((n) => { const a = window.__voztune.actions; const p = a.createProject(n, null); a.saveProject(p.id); return p.id; }, name);
+  const idA = await mk(page, 'Projeto da aba A');
+  await page.waitForTimeout(400);
+  const idB = await mk(pageB, 'Projeto da aba B');
+  await page.waitForTimeout(800);
+  const names = (pg) => pg.evaluate(() => window.__voztune.getState().data.projects.map((p) => p.name));
+  const lsNames = await page.evaluate(() => JSON.parse(localStorage.getItem('voztune.v2.data')).projects.map((p) => p.name));
+  check('projeto criado na aba A aparece na aba B', (await names(pageB)).includes('Projeto da aba A'));
+  check('e o da aba B aparece na aba A', (await names(page)).includes('Projeto da aba B'));
+  check('nenhum dos dois se perdeu no salvamento', lsNames.includes('Projeto da aba A') && lsNames.includes('Projeto da aba B'), lsNames.join(', '));
+  check('a lista de Meus projetos da aba B atualiza sozinha', await pageB.getByText('Projeto da aba A').first().isVisible());
+  // as duas mexem ao mesmo tempo, em projetos diferentes, sem esperar a outra salvar
+  await Promise.all([
+    page.evaluate((id) => window.__voztune.actions.updateProject(id, { name: 'A renomeado' }), idA),
+    pageB.evaluate((id) => window.__voztune.actions.updateProject(id, { name: 'B renomeado' }), idB),
+  ]);
+  await page.waitForTimeout(1200);
+  const both = async (pg) => { const n = await names(pg); return n.includes('A renomeado') && n.includes('B renomeado'); };
+  check('mudanças simultâneas nas duas abas: as duas ficam', await both(page) && await both(pageB));
+  check('e o localStorage tem as duas', await page.evaluate(() => { const n = JSON.parse(localStorage.getItem('voztune.v2.data')).projects.map((p) => p.name); return n.includes('A renomeado') && n.includes('B renomeado'); }));
+  await pageB.evaluate((id) => window.__voztune.actions.deleteProject(id), idA);
+  await page.waitForTimeout(800);
+  check('apagar numa aba apaga na outra (não volta)', !(await names(page)).includes('A renomeado')
+    && !(await page.evaluate(() => localStorage.getItem('voztune.v2.data'))).includes('A renomeado'));
+  await page.evaluate(() => window.__voztune.actions.setPrefs({ followPlayhead: false }));
+  await page.waitForTimeout(600);
+  check('preferências também passam de uma aba para a outra', await pageB.evaluate(() => window.__voztune.getState().prefs.followPlayhead) === false);
+  await page.evaluate(() => window.__voztune.actions.setPrefs({ followPlayhead: true }));
+
+  console.log('\n== rascunho aberto em outra aba não é descartado');
+  await page.getByRole('button', { name: 'Gravar com microfone' }).click();
+  await page.waitForSelector('.mic-bar');
+  const draft = await page.evaluate(() => location.hash.split('/').pop());
+  await page.waitForTimeout(600);
+  const pageC = await ctx.newPage();
+  await pageC.goto(URL + '#/');
+  await pageC.evaluate(() => window.__voztune.storageReady);
+  await page.waitForTimeout(600);
+  check('abrir o site em outra aba mantém o rascunho aberto no editor', await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft)
+    && await pageC.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft));
+  await pageC.close();
+  await pageB.close();
+  await page.goto(URL + '#/');
+  await page.waitForTimeout(600);
+  check('sair do editor sem salvar ainda descarta o rascunho', !(await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft)));
+
+  console.log('\n== cancelar a exportação');
+  await page.getByRole('button', { name: 'Usar voz de exemplo' }).click();
+  await page.waitForURL(/#\/editor\//);
+  await page.waitForSelector('.arrange-badge', { state: 'detached', timeout: 20000 });
+  const histBefore = await page.evaluate(() => window.__voztune.getState().data.history.length);
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+  for (const fmt of ['WAV', 'MP3']) {
+    await page.getByRole('button', { name: 'Exportar' }).click();
+    await page.getByRole('dialog').getByText(fmt === 'WAV' ? 'WAV · 16 bits' : 'MP3 · 320 kbps').click();
+    await page.getByRole('button', { name: 'Exportar ' + fmt }).click();
+    await page.waitForSelector('.progress');
+    await page.getByRole('button', { name: 'Cancelar exportação' }).click();
+    await page.waitForTimeout(300);
+    check(`${fmt}: cancelar para a exportação e avisa`, await page.getByText('Exportação cancelada.').first().isVisible()
+      && await page.getByRole('button', { name: 'Exportar ' + fmt }).isEnabled() && await page.locator('.progress').count() === 0);
+    await page.waitForTimeout(2500);
+    if (fmt === 'WAV') {
+      const st = await page.evaluate(() => { const o = window.__offs[window.__offs.length - 1]; return o && o.state; });
+      check('WAV: a renderização cancelada fica parada (não termina em segundo plano)', st === 'suspended', st);
+    }
+    check(`${fmt}: nada é baixado nem vai para o histórico depois de cancelar`, downloads === 0
+      && await page.evaluate(() => window.__voztune.getState().data.history.length) === histBefore);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+  }
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: 'Exportar MP3' }).click()]);
+  check('depois de cancelar, exportar de novo funciona', !!dl && /\.mp3$/.test(dl.suggestedFilename()), dl && dl.suggestedFilename());
+  await page.keyboard.press('Escape');
 
   check('nenhum erro de página', errors.length === 0, errors.join(' | '));
   await browser.close();

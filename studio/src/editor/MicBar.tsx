@@ -1,32 +1,59 @@
 import { useEffect, useRef, useState } from 'react';
-import { Seg, Switch } from '../components/Controls';
+import { HSlider, Seg, Switch } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { engine } from '../engine/engine';
-import { INFO } from '../lib/controls';
+import { CONTROLS, INFO } from '../lib/controls';
 import { fmtClock } from '../lib/util';
 import { actions, useStore } from '../store/store';
 import { CallDialog, isVirtual } from './CallDialog';
 import { OutMeter, useEngine } from './Transport';
 
-function InMeter() {
+/**
+ * Ganho de entrada em destaque: o controle, o medidor logo abaixo e uma dica que diz,
+ * enquanto você canta, se o nível está bom, baixo ou alto demais.
+ */
+function GainBlock({ onInfo }: { onInfo: (t: string | null) => void }) {
+  const gain = useStore((s) => s.prefs.inputGain);
   const fill = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let raf = 0;
+    let hotUntil = 0, goodUntil = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const f = engine.last;
       const db = engine.micOn && f ? Math.max(-70, f.level) : -70;
-      const el = fill.current;
-      if (!el) return;
+      const el = fill.current, t = tip.current;
+      if (!el || !t) return;
       el.style.width = ((db + 70) / 70) * 100 + '%';
       el.classList.toggle('hot', db > -6);
       el.classList.toggle('low', db < -45);
+      // a dica segura o último aviso por um tempo, para não piscar entre as sílabas
+      const now = performance.now();
+      if (db > -6) hotUntil = now + 1500;
+      else if (db > -30) goodUntil = now + 2500;
+      const st = !engine.micOn ? 'off' : now < hotUntil ? 'hot' : now < goodUntil ? 'good' : 'low';
+      if (t.dataset.st !== st) {
+        t.dataset.st = st;
+        t.textContent = st === 'off' ? 'Ligue o microfone e cante para ajustar'
+          : st === 'hot' ? 'Alto demais: abaixe o ganho'
+            : st === 'good' ? 'Nível bom'
+              : 'Baixo: cante ou aumente o ganho';
+      }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []);
-  return <div className="meter in-meter" title="Nível de entrada"><span className="meter-fill" ref={fill} /></div>;
+  const def = CONTROLS.inputGain!;
+  return (
+    <div className="mic-gain">
+      <HSlider id="mic-gain" def={def} label="Ganho de entrada" value={gain} defaultValue={0} onInfo={onInfo}
+        onChange={(v) => { actions.setPrefs({ inputGain: v }); engine.setInputGain(v); }} />
+      <div className="meter in-meter" title="Nível de entrada"><span className="meter-fill" ref={fill} /></div>
+      <span className="gain-tip" ref={tip} />
+    </div>
+  );
 }
 
 /** Atraso total medido (microfone -> fone), com a explicação de cada parte ao passar o mouse. */
@@ -78,6 +105,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
     setBusy(true);
     try {
       engine.setMonitorMic(prefs.monitor);
+      engine.setMonitorVolume(prefs.monitorVol);
       engine.setInputGain(prefs.inputGain);
       const id = await engine.startMic(prefs.deviceId);
       if (id && id !== prefs.deviceId) actions.setPrefs({ deviceId: id });
@@ -123,6 +151,8 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
         )}
       </div>
 
+      <GainBlock onInfo={onInfo} />
+
       <div className="tp-group tp-push" onMouseEnter={() => onInfo(INFO.compare)} onMouseLeave={() => onInfo(null)}>
         <Seg label="Comparar" value={engine.comparing ? 'a' : 'b'} onChange={(v) => engine.setCompare(v === 'a')}
           options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Processado' }]} />
@@ -143,16 +173,16 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
         </button>
       </div>
 
-      <div className="tp-group" onMouseEnter={() => onInfo('Ouvir no fone: você escuta a própria voz com o Auto-Tune enquanto canta. Use fone para não dar microfonia.')} onMouseLeave={() => onInfo(null)}>
+      <div className="tp-group mic-monitor" onMouseEnter={() => onInfo('Ouvir no fone: você escuta a própria voz com o Auto-Tune enquanto canta. Use fone para não dar microfonia. O volume do fone não muda a gravação.')} onMouseLeave={() => onInfo(null)}>
         <Switch checked={prefs.monitor} onChange={(v) => { actions.setPrefs({ monitor: v }); engine.setMonitorMic(v); }} label={<><Icon name="headphones" size={16} /> Ouvir no fone</>} />
+        <div className={'mon-vol' + (prefs.monitor ? '' : ' off')}>
+          <HSlider id="mon-vol" def={CONTROLS.monitorVol!} value={prefs.monitorVol} defaultValue={0}
+            onChange={(v) => { actions.setPrefs({ monitorVol: v }); engine.setMonitorVolume(v); }} />
+          <OutMeter />
+        </div>
       </div>
 
       <div className="tp-group tp-push"><LatencyTag onInfo={onInfo} /></div>
-
-      <div className="tp-group tp-levels" onMouseEnter={() => onInfo('Medidores: entrada (sua voz chegando) e saída. A entrada deve ficar verde quando você canta; se ficar vermelha, abaixe o ganho nas Configurações.')} onMouseLeave={() => onInfo(null)}>
-        <span className="lvl-label">Entrada</span><InMeter />
-        <span className="lvl-label">Saída</span><OutMeter />
-      </div>
       {callOpen && <CallDialog onClose={() => setCallOpen(false)} onStartMic={startMic} />}
     </div>
   );

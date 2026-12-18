@@ -30,7 +30,8 @@ export async function importFile(file: File, kind: 'import' | 'beat' = 'import')
   let buf: AudioBuffer;
   try {
     buf = await engine.decode(await file.arrayBuffer());
-  } catch {
+  } catch (e) {
+    console.warn('VozTune: falha ao decodificar', file.name, e);
     throw new Error(`Não consegui ler "${file.name}". Tente WAV ou MP3.`);
   }
   if (buf.duration < 0.3) throw new Error(`"${file.name}" é curto demais.`);

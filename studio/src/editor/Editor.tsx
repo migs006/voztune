@@ -13,7 +13,7 @@ import { go, href } from '../lib/router';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { moveNote, type NoteBlob } from '../lib/notes';
 import { cx, fmtClock } from '../lib/util';
-import { actions, defaultTune, flushSave, getState, isSaved, presetName, presetToSettings, useSaveStatus, useStore } from '../store/store';
+import { actions, defaultTune, flushSave, getState, holdOpen, isSaved, presetName, presetToSettings, useSaveStatus, useStore } from '../store/store';
 import { Arrange } from './Arrange';
 import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
@@ -213,6 +213,8 @@ export function Editor({ id }: { id: string }) {
     else if (r === 'backup') toast(`"${n.trim() || p.name}" está em Meus projetos, mas o navegador está sem espaço: ele foi para a cópia de segurança. Libere espaço na Biblioteca.`, 'error', 8000);
     else toast(`Não foi possível salvar "${n.trim() || p.name}" no navegador. Não feche o site e libere espaço na Biblioteca.`, 'error', 8000);
   }, [id]);
+  // outra aba que abrir o site não descarta este projeto enquanto ele estiver aberto aqui
+  useEffect(() => holdOpen(id), [id]);
   // saiu do editor sem salvar: o rascunho (e a gravação que só ele usava) é apagado
   useEffect(() => () => {
     const still = location.hash.replace(/^#\/?/, '') === 'editor/' + encodeURIComponent(id);
@@ -229,6 +231,7 @@ export function Editor({ id }: { id: string }) {
     engine.setVolume(prefs.volume);
     engine.setInputGain(prefs.inputGain);
     engine.setMonitorMic(prefs.monitor);
+    engine.setMonitorVolume(prefs.monitorVol);
     engine.init().catch((e) => toast((e as Error).message, 'error', 8000));
     return () => {
       if (engine.synthRecording) engine.stopSynthRec();

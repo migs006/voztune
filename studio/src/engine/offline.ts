@@ -101,6 +101,25 @@ export interface RenderOptions {
   harmNotes?: SynthNote[] | null;  // acordes do coro (harmonizador no modo Teclado)
   noteEdits?: NoteEdit[] | null;   // notas arrastadas no gráfico
   onProgress?: (f: number) => void;
+  signal?: AbortSignal;   // cancela a renderização (erro com name 'AbortError')
+}
+
+function abortError(): Error {
+  const e = new Error('Exportação cancelada.');
+  e.name = 'AbortError';
+  return e;
+}
+
+/** Espera `p`, mas desiste na hora se o sinal for cancelado. */
+function raceAbort<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then((v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e); });
+  });
 }
 
 export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderOptions) {
@@ -118,7 +137,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   }
   const frames = body + tail + lat;
   const ctx = new OfflineAudioContext(2, frames, sr);
-  await loadWorklet(ctx);
+  await raceAbort(loadWorklet(ctx), o.signal);
   const chords = s.harmMode === 3 && o.harmNotes && o.harmNotes.length ? o.harmNotes : null;
   const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined, true, o.noteEdits);
   const hqReady = waitHq(tuner);
@@ -147,21 +166,25 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
     m.connect(ctx.destination);
   }
 
-  if (o.onProgress) {
+  if (o.onProgress || o.signal) {
     const dur = frames / sr;
     const steps = Math.min(40, Math.max(4, Math.floor(dur)));
     // suspend() num contexto offline não existe em navegadores antigos (Firefox antes da versão 128):
-    // sem ele a barra só pula para 100% no fim, mas a exportação funciona igual
+    // sem ele a barra só pula para 100% no fim e cancelar só descarta o resultado
     if (typeof ctx.suspend === 'function') {
       for (let i = 1; i < steps; i++) {
         const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
-        ctx.suspend(t).then(() => { o.onProgress!(i / steps); return ctx.resume(); })
-          .catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
+        ctx.suspend(t).then(() => {
+          // cancelado: o contexto fica parado aqui (não renderiza mais nada) e é descartado
+          if (o.signal?.aborted) return;
+          o.onProgress?.(i / steps);
+          return ctx.resume();
+        }).catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
       }
     }
   }
-  await hqReady;
-  const out = await ctx.startRendering();
+  await raceAbort(hqReady, o.signal);
+  const out = await raceAbort(ctx.startRendering(), o.signal);
   o.onProgress?.(1);
   // remove o atraso fixo do autotune do começo (visão sobre o buffer renderizado: sem copiar o áudio)
   const L = out.getChannelData(0).subarray(lat, lat + body + tail);

@@ -420,3 +420,24 @@
 .arp-row .field-label { min-width: 52px; }
 .fx-knobs.dim-off { opacity: 0.5; }
 .unsaved.save-err { color: var(--danger); border-color: var(--danger-line); }
+
+/* ganho de entrada em destaque e volume do fone (barra do microfone) */
+.mic-gain {
+  display: grid; gap: 4px; width: 230px; padding: 4px 12px 7px; border-radius: var(--r-2);
+  border: 1px solid var(--accent-line); background: var(--accent-soft);
+}
+.mic-gain .hslider { padding: 2px 0 0; }
+.mic-gain .hslider label { color: var(--accent); font-weight: 600; font-size: 12.5px; }
+.mic-gain .in-meter { height: 5px; }
+.gain-tip { font-size: 11px; color: var(--text-3); min-height: 14px; }
+.gain-tip[data-st='good'] { color: var(--signal); }
+.gain-tip[data-st='hot'] { color: var(--danger); }
+.mic-monitor { gap: 12px; }
+.mon-vol { display: grid; gap: 3px; width: 150px; transition: opacity 0.15s; }
+.mon-vol .hslider { padding: 0; gap: 2px 8px; }
+.mon-vol .hslider label { font-size: 11px; }
+.mon-vol.off { opacity: 0.45; }
+@media (max-width: 720px) {
+  .mic-gain { width: 100%; }
+  .mon-vol { width: 130px; }
+}
