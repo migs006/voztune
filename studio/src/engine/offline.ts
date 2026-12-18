@@ -5,7 +5,7 @@
  *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
  */
 import { synthTail, type SynthNote, type SynthPatch } from '../lib/synth';
-import type { TuneSettings } from '../lib/types';
+import type { NoteEdit, TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage, waitHq } from './dsp';
 
 export interface PitchCurve {
@@ -13,6 +13,7 @@ export interface PitchCurve {
   t0: number;             // tempo do primeiro ponto
   inp: Float32Array;      // MIDI cantado (NaN = sem voz)
   out: Float32Array;      // MIDI depois da correção
+  auto: Float32Array;     // nota que a escala escolhe, sem as notas editadas (NaN = sem voz)
   min: number;            // faixa útil para o gráfico
   max: number;
 }
@@ -31,14 +32,14 @@ function monoBuffer(ctx: BaseAudioContext, src: AudioBuffer): AudioBuffer {
   return out;
 }
 
-export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings): Promise<PitchCurve> {
+export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings, edits?: NoteEdit[] | null): Promise<PitchCurve> {
   const sr = buffer.sampleRate;
   const lat = tunerLatency(sr, fminOf(s));
   const frames = buffer.length + lat + BLOCK * 2;
   const ctx = new OfflineAudioContext(1, frames, sr);
   await loadWorklet(ctx);
-  const tuner = makeTuner(ctx, tunerMessage(s, false), fminOf(s));
-  const msgs: { voiced: boolean; midiIn: number; midiOut: number }[] = [];
+  const tuner = makeTuner(ctx, tunerMessage(s, false), fminOf(s), undefined, false, edits);
+  const msgs: { voiced: boolean; midiIn: number; midiOut: number; auto: number; c: number }[] = [];
   tuner.port.onmessage = (e) => { if (e.data && e.data.type === 'pitch') msgs.push(e.data); };
   const src = ctx.createBufferSource();
   src.buffer = monoBuffer(ctx, buffer);
@@ -55,21 +56,23 @@ export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings): Promis
   }
   tuner.port.onmessage = null;
   const n = msgs.length;
-  const inp = new Float32Array(n), out = new Float32Array(n);
+  const inp = new Float32Array(n), out = new Float32Array(n), auto = new Float32Array(n);
   const vals: number[] = [];
   for (let i = 0; i < n; i++) {
     const m = msgs[i];
     inp[i] = m.voiced ? m.midiIn : NaN;
     out[i] = m.voiced ? m.midiOut : NaN;
+    auto[i] = m.voiced && m.auto >= 0 ? m.auto : NaN;
     if (m.voiced) vals.push(m.midiIn, m.midiOut);
   }
   // faixa do gráfico: ignora pontos isolados (1% de cada ponta)
   vals.sort((a, b) => a - b);
   const min = vals.length ? vals[Math.floor(vals.length * 0.01)] : Infinity;
   const max = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.99))] : -Infinity;
-  // o ponto k corresponde ao instante analisado, ~lead amostras antes do fim do bloco k
-  const lead = 1.5 * Math.ceil(sr / 70) + 4;
-  return { hop: BLOCK / sr, t0: (BLOCK - lead + 64) / sr, inp, out, min, max };
+  // o ponto k corresponde à amostra analisada (c), um pouco antes do fim do bloco k
+  const lead = 1.5 * Math.ceil(sr / fminOf(s)) + 4;
+  const t0 = n && typeof msgs[0].c === 'number' ? msgs[0].c / sr : (BLOCK - lead + 64) / sr;
+  return { hop: BLOCK / sr, t0, inp, out, auto, min, max };
 }
 
 /** Histograma de notas cantadas -> tom mais provável. */
@@ -96,6 +99,7 @@ export interface RenderOptions {
   synth?: SynthPatch | null;  // synth que segue a voz (usa synth.voice)
   synthNotes?: SynthNote[] | null; // faixa do teclado (volume synth.keys)
   harmNotes?: SynthNote[] | null;  // acordes do coro (harmonizador no modo Teclado)
+  noteEdits?: NoteEdit[] | null;   // notas arrastadas no gráfico
   onProgress?: (f: number) => void;
 }
 
@@ -116,7 +120,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   const ctx = new OfflineAudioContext(2, frames, sr);
   await loadWorklet(ctx);
   const chords = s.harmMode === 3 && o.harmNotes && o.harmNotes.length ? o.harmNotes : null;
-  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined, true);
+  const tuner = makeTuner(ctx, tunerMessage(s, !o.autotune, o.synth), fminOf(s), chords ? { notes: chords, start: 0, pos0: 0 } : undefined, true, o.noteEdits);
   const hqReady = waitHq(tuner);
   const chain = new VocalChain(ctx);
   applyChain(chain, s, o.fx);

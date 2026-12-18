@@ -10,7 +10,8 @@ import { INFO } from '../lib/controls';
 import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
 import { normalizeSynth, type SynthNote, type SynthPatch } from '../lib/synth';
 import { go, href } from '../lib/router';
-import type { TuneSettings } from '../lib/types';
+import type { NoteEdit, TuneSettings } from '../lib/types';
+import { moveNote, type NoteBlob } from '../lib/notes';
 import { cx, fmtClock } from '../lib/util';
 import { actions, defaultTune, getState, isSaved, presetName, presetToSettings, useStore } from '../store/store';
 import { Arrange } from './Arrange';
@@ -35,10 +36,11 @@ function sameSound(a: TuneSettings, b: TuneSettings) {
 }
 
 const NO_NOTES: SynthNote[] = [];
+const NO_EDITS: NoteEdit[] = [];
 
 /** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
 // o preset escolhido entra no desfazer: sem ele, desfazer a troca de preset voltava o som mas não o nome
-interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[] }
+interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[]; noteEdits?: NoteEdit[] }
 
 function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
 
@@ -75,6 +77,8 @@ export function Editor({ id }: { id: string }) {
   const synth = useMemo(() => normalizeSynth(synthRaw), [synthRaw]);
   const synthNotes = project?.synthNotes || NO_NOTES;
   const harmNotes = project?.harmNotes || NO_NOTES;
+  const noteEdits = project?.noteEdits || NO_EDITS;
+  const [editNotes, setEditNotes] = useState(false);
 
   // ---------------------------------------------------------------- ajuda
   const setInfo = useCallback((t: string | null) => {
@@ -88,7 +92,7 @@ export function Editor({ id }: { id: string }) {
   // (duplo clique, preset, tom) sempre viram um passo próprio.
   const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
-  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes });
+  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes, noteEdits: p.noteEdits || [] });
 
   const record = useCallback((group: string) => {
     if (!project) return;
@@ -124,6 +128,27 @@ export function Editor({ id }: { id: string }) {
     if (target === 'synth') actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []) });
     else actions.updateProject(p.id, { harmNotes: fn(p.harmNotes || []) });
     bump((x) => x + 1);
+  }, [id]);
+
+  /** Nota arrastada no gráfico (cada arraste é um passo do desfazer). */
+  const onMoveNote = useCallback((b: NoteBlob, to: number) => {
+    const p = getState().data.projects.find((x) => x.id === id);
+    if (!p) return;
+    const u = undo.current;
+    u.past.push(snap(p)); if (u.past.length > 100) u.past.shift();
+    u.future = []; u.group = '';
+    actions.updateProject(p.id, { noteEdits: moveNote(p.noteEdits || [], b, Math.max(0, Math.min(127, to))) });
+    bump((x) => x + 1);
+  }, [id]);
+  const clearEdits = useCallback(() => {
+    const p = getState().data.projects.find((x) => x.id === id);
+    if (!p || !(p.noteEdits || []).length) return;
+    const u = undo.current;
+    u.past.push(snap(p)); if (u.past.length > 100) u.past.shift();
+    u.future = []; u.group = '';
+    actions.updateProject(p.id, { noteEdits: [] });
+    bump((x) => x + 1);
+    toast('Notas editadas voltaram para as da escala. Ctrl+Z desfaz.', 'info', 3000);
   }, [id]);
 
   const set = useCallback((patch: Partial<TuneSettings>, discrete = false) =>
@@ -237,11 +262,14 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
   useEffect(() => { engine.setSynthNotes(synthNotes); }, [synthNotes]);
   useEffect(() => { engine.setHarmNotes(harmNotes); }, [harmNotes]);
+  useEffect(() => { engine.setNoteEdits(noteEdits); }, [noteEdits]);
 
   // ---------------------------------------------------------------- análise de afinação (arquivo inteiro)
   const pitchSig = PITCH_KEYS.map((k) => JSON.stringify(s[k])).join('|');
   const latest = useRef(s);
   latest.current = s;
+  const latestEdits = useRef(noteEdits);
+  latestEdits.current = noteEdits;
   const hasCurve = useRef(false);
   hasCurve.current = !!curve;
   const job = useRef({ running: false, pending: false, token: 0 });
@@ -256,7 +284,7 @@ export function Editor({ id }: { id: string }) {
       j.running = true;
       setAnalyzing(true);
       try {
-        const c = await analyzePitch(buffer, latest.current);
+        const c = await analyzePitch(buffer, latest.current, latestEdits.current);
         if (token === j.token) setCurve(c);
       } catch (e) {
         console.error(e);
@@ -266,7 +294,7 @@ export function Editor({ id }: { id: string }) {
       }
     }, hasCurve.current ? 300 : 0);
     return () => clearTimeout(t);
-  }, [buffer, pitchSig, rerun]);
+  }, [buffer, pitchSig, noteEdits, rerun]);
 
   // ---------------------------------------------------------------- modo
   const setMode = async (m: 'file' | 'mic') => {
@@ -284,7 +312,7 @@ export function Editor({ id }: { id: string }) {
       const ok = await confirmDialog('Usar a gravação nova?', 'Ela substitui o áudio deste projeto. O áudio anterior continua na Biblioteca.', 'Usar gravação nova');
       if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
     }
-    actions.updateProject(project.id, { audioId: item.id });
+    actions.updateProject(project.id, { audioId: item.id, noteEdits: [] });
     if (keys) setNotes(keys.target, () => keys.notes);
     await engine.stopMic();
     await engine.setMode('file');
@@ -297,7 +325,7 @@ export function Editor({ id }: { id: string }) {
     if (!project) return;
     try {
       const item = await importFile(f);
-      actions.updateProject(project.id, { audioId: item.id });
+      actions.updateProject(project.id, { audioId: item.id, noteEdits: [] });
       await engine.setMode('file');
       setModeState('file');
       toast(`Áudio trocado para "${item.name}".`);
@@ -492,8 +520,26 @@ export function Editor({ id }: { id: string }) {
           ) : (
             <>
             <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes} chordNotes={s.harmMode === 3 ? harmNotes : undefined}
-              mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo} />
-            {mode === 'file' && buffer && <ZoomControls view={view} setView={setView} plotW={plotW} />}
+              mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo}
+              editMode={editNotes && mode === 'file'} noteEdits={noteEdits} onMoveNote={onMoveNote} />
+            {mode === 'file' && buffer && (
+              <ZoomControls view={view} setView={setView} plotW={plotW}>
+                {editNotes && noteEdits.length > 0 && (
+                  <button type="button" className="btn btn-sm btn-ghost edit-clear" onClick={clearEdits} title="Volta todas as notas editadas para as da escala">
+                    Desfazer edições ({noteEdits.length})
+                  </button>
+                )}
+                <button type="button" className={'btn btn-sm edit-toggle' + (editNotes ? ' on' : '')} aria-pressed={editNotes}
+                  onClick={() => setEditNotes((v) => !v)}
+                  onMouseEnter={() => setInfo('Editar notas: mostra cada nota cantada como um bloco no gráfico. Arraste um bloco para cima ou para baixo para a voz cantar outra nota naquele trecho, como no Melodyne. Vale no modo Arquivo e na exportação.')}
+                  onMouseLeave={() => setInfo(null)}>
+                  <Icon name="edit" size={13} /> {editNotes ? 'Editando notas' : 'Editar notas'}
+                </button>
+              </ZoomControls>
+            )}
+            {editNotes && mode === 'file' && buffer && !autotuneOn && (
+              <div className="arrange-badge edit-warn">Ligue o Auto-Tune para ouvir as notas editadas</div>
+            )}
             </>
           )}
         </div>

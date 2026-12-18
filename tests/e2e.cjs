@@ -281,6 +281,42 @@ function parseWav(buf) {
   await shot('05-efeitos');
   await page.getByRole('tab', { name: /Auto-Tune/ }).click();
 
+  console.log('\n== editar notas no gráfico');
+  {
+    await page.getByRole('button', { name: /Editar notas/ }).click();
+    await page.waitForFunction(() => (window.__voztuneNotes || []).length > 5, null, { timeout: 15000 });
+    const notes = await page.evaluate(() => window.__voztuneNotes);
+    // a nota longa do fim (A3) sobe dois semitons (B3)
+    const last = notes.reduce((a, b) => (b.t1 - b.t0 > a.t1 - a.t0 ? b : a));
+    const box2 = await page.locator('.arrange').boundingBox();
+    await page.mouse.move(box2.x + last.x, box2.y + last.y);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + last.x, box2.y + last.y - last.rowH, { steps: 4 });
+    await page.mouse.move(box2.x + last.x, box2.y + last.y - 2 * last.rowH, { steps: 4 });
+    await shot('04a-arrastando-nota');
+    await page.mouse.up();
+    let ed = (await st()).data.projects[0].noteEdits || [];
+    check('arrastar a nota cria a edição', ed.length === 1 && ed[0].to === last.auto + 2 && Math.abs(ed[0].t0 - last.t0) < 0.01, JSON.stringify(ed));
+    // a análise roda de novo com a edição: a linha verde vai para a nota nova
+    await page.waitForFunction((t) => (window.__voztuneNotes || []).some((n) => n.edited && Math.abs(n.out - n.n) < 0.3 && n.t0 <= t && n.t1 > t), (last.t0 + last.t1) / 2, { timeout: 15000 })
+      .then(() => check('linha verde vai para a nota arrastada (B3)', true), () => check('linha verde vai para a nota arrastada (B3)', false));
+    await shot('04b-nota-editada');
+    // setas: sobe mais um semitom a nota selecionada; Delete volta para a nota da escala
+    await page.keyboard.press('ArrowUp');
+    ed = (await st()).data.projects[0].noteEdits || [];
+    check('seta para cima move a nota selecionada', ed.length === 1 && ed[0].to === last.auto + 3);
+    await page.keyboard.press('Delete');
+    check('Delete volta a nota para a da escala', ((await st()).data.projects[0].noteEdits || []).length === 0);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    ed = (await st()).data.projects[0].noteEdits || [];
+    check('Ctrl+Z desfaz as edições de nota', ed.length === 1 && ed[0].to === last.auto + 2);
+    await page.getByRole('button', { name: /Desfazer edições/ }).click();
+    check('Desfazer edições limpa tudo', ((await st()).data.projects[0].noteEdits || []).length === 0);
+    await page.getByRole('button', { name: /Editando notas/ }).click();
+    check('sair do modo de edição', await page.locator('.arrange.editing').count() === 0);
+  }
+
   console.log('\n== exportação');
   // volta a uma configuração conhecida: T-Pain em Lá menor, sem efeitos
   await page.locator('.preset-btn').click();

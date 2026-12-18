@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { engine, type PitchFrame } from '../engine/engine';
 import type { PitchCurve } from '../engine/offline';
 import { allowedNotes } from '../engine/dsp';
 import type { SynthNote } from '../lib/synth';
-import type { TuneSettings } from '../lib/types';
+import { noteBlobs, type NoteBlob } from '../lib/notes';
+import type { NoteEdit, TuneSettings } from '../lib/types';
 import { fmtClock } from '../lib/util';
 import { cssVar, useTheme, type Theme } from '../lib/theme';
 import { GUTTER, RULER, WAVE_H, clampView, fitView, tickStep, type View } from './view';
@@ -22,12 +23,16 @@ interface Props {
   onInfo: (t: string | null) => void;
   synthNotes?: SynthNote[];   // faixa do synth, desenhada como barras no gráfico de notas
   chordNotes?: SynthNote[];   // faixa de acordes do coro (modo Teclado do harmonizador)
+  editMode?: boolean;         // "Editar notas": arrastar as notas para cima ou para baixo
+  noteEdits?: NoteEdit[];
+  onMoveNote?: (b: NoteBlob, to: number) => void;
 }
 
 const SYNTH_FILL = 'rgba(232, 160, 48, 0.32)', SYNTH_EDGE = 'rgba(232, 160, 48, 0.95)';
 const CHORD_FILL = 'rgba(96, 150, 255, 0.28)', CHORD_EDGE = 'rgba(96, 150, 255, 0.95)';
 
 const LIVE_SPAN = 8;     // s visíveis no modo microfone
+const NO_EDITS: NoteEdit[] = [];
 type Pal = Record<'grid' | 'gridStrong' | 'rowOn' | 'rowRoot' | 'text' | 'text2' | 'text3' | 'text4' | 'accent' | 'accentDim' | 'accentLive'
   | 'inp' | 'wave' | 'waveHi' | 'line' | 'bg1' | 'bg4' | 'blackKey' | 'shade' | 'tint' | 'playhead' | 'dim', string>;
 const palCache: Partial<Record<Theme, Pal>> = {};
@@ -50,6 +55,13 @@ function palette(theme: Theme): Pal {
   return pal;
 }
 let C: Pal;
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const k = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + k, y); g.arcTo(x + w, y, x + w, y + h, k); g.arcTo(x + w, y + h, x, y + h, k);
+  g.arcTo(x, y + h, x, y, k); g.arcTo(x, y, x + w, y, k); g.closePath();
+}
 
 function noteName(m: number) { return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }
 
@@ -81,6 +93,17 @@ export function Arrange(p: Props) {
   const live = useRef<PitchFrame[]>([]);
   const propsRef = useRef(p);
   propsRef.current = p;
+  // edição de notas: arraste em andamento e nota selecionada (pelo instante do meio dela)
+  const drag = useRef<{ b: NoteBlob; y0: number; d: number; moved: boolean } | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
+  const edits = p.noteEdits || NO_EDITS;
+  const blobs = useMemo(() => (p.mode === 'file' && p.editMode ? noteBlobs(p.curve, edits) : []), [p.mode, p.editMode, p.curve, edits]);
+  const blobsRef = useRef(blobs);
+  blobsRef.current = blobs;
+  const selBlob = sel === null ? null : blobs.find((b) => sel >= b.t0 && sel < b.t1) || null;
+  useEffect(() => {
+    if (!p.editMode) { setSel(null); drag.current = null; if (wrap.current) wrap.current.style.cursor = ''; }
+  }, [p.editMode]);
 
   const plotW = Math.max(1, size.w - GUTTER);
   const graphH = Math.max(60, size.h - RULER - WAVE_H - 2);
@@ -246,6 +269,37 @@ export function Arrange(p: Props) {
         }
         g.restore();
       }
+      // notas para editar: bloco na nota que vai sair; editadas mostram onde estavam
+      if (blobs.length) {
+        g.save();
+        g.beginPath(); g.rect(GUTTER, RULER, plotW, graphH); g.clip();
+        const h = Math.max(4, rowH - 3), tr = Math.round(p.settings.transpose || 0);
+        const acc = cssVar('--accent-rgb');
+        for (const b of blobs) {
+          const x0 = GUTTER + (b.t0 - v.start) * v.pps, x1 = GUTTER + (b.t1 - v.start) * v.pps;
+          if (x1 < GUTTER || x0 > GUTTER + plotW) continue;
+          const w = Math.max(3, x1 - x0 - 1);
+          if (b.edited) {
+            g.setLineDash([3, 3]);
+            g.strokeStyle = C.text4; g.lineWidth = 1;
+            roundRect(g, x0 + 0.5, yOf(b.auto + tr) - h / 2 + 0.5, w - 1, h - 1, 3); g.stroke();
+            g.setLineDash([]);
+          }
+          const isSel = !!selBlob && selBlob.t0 === b.t0 && selBlob.t1 === b.t1;
+          g.fillStyle = `rgba(${acc}, ${b.edited ? 0.42 : 0.2})`;
+          roundRect(g, x0, yOf(b.n + tr) - h / 2, w, h, 3); g.fill();
+          g.strokeStyle = isSel ? C.text : `rgba(${acc}, 0.9)`; g.lineWidth = isSel ? 2 : 1;
+          roundRect(g, x0 + 0.5, yOf(b.n + tr) - h / 2 + 0.5, w - 1, h - 1, 3); g.stroke();
+        }
+        g.restore();
+      }
+      // para os testes automáticos (tests/e2e.cjs): onde está cada nota e o que sai nela
+      (window as unknown as { __voztuneNotes?: unknown }).__voztuneNotes = blobs.map((b) => {
+        const cv = p.curve, mid = (b.t0 + b.t1) / 2;
+        const k = cv ? Math.round((mid - cv.t0) / cv.hop) : -1;
+        return { ...b, x: GUTTER + (mid - v.start) * v.pps, y: yOf(b.n + Math.round(p.settings.transpose || 0)), rowH,
+          out: cv && k >= 0 && k < cv.out.length ? cv.out[k] : NaN };
+      });
       // curvas de afinação
       const c = p.curve;
       if (c) {
@@ -271,7 +325,7 @@ export function Arrange(p: Props) {
         if (p.autotuneOn) drawCurve(c.out, C.accent, 2.2);
       }
     }
-  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, p.synthNotes, p.chordNotes, graphH, plotW, range.lo, range.hi, rowH, yOf, theme]);
+  }, [size, p.view, p.buffer, p.curve, p.settings, p.autotuneOn, p.mode, p.synthNotes, p.chordNotes, graphH, plotW, range.lo, range.hi, rowH, yOf, theme, blobs, selBlob]);
 
   // ------------------------------------------------------------ microfone: guarda os quadros recentes
   useEffect(() => {
@@ -371,9 +425,26 @@ export function Arrange(p: Props) {
         g.fillStyle = C.accent;
         g.beginPath(); g.arc(x, yOf(q.autotuneOn ? f.midiOut : f.midiIn), 3.5, 0, Math.PI * 2); g.fill();
       }
+      // nota sendo arrastada
+      const dr = drag.current;
+      if (dr && dr.moved) {
+        const tr = Math.round(q.settings.transpose || 0);
+        const rh = graphH / (range.hi - range.lo + 1), bh = Math.max(4, rh - 3);
+        const x0 = GUTTER + (dr.b.t0 - v.start) * v.pps, w = Math.max(3, (dr.b.t1 - dr.b.t0) * v.pps - 1);
+        const to = dr.b.n + dr.d, y = yOf(to + tr);
+        g.fillStyle = C.accent;
+        roundRect(g, x0, y - bh / 2, w, bh, 3); g.fill();
+        const label = noteName(to + tr);
+        g.font = '600 10px "Geist Mono", ui-monospace, monospace';
+        const tw = g.measureText(label).width + 10;
+        g.fillStyle = C.bg4;
+        g.fillRect(x0, y - bh / 2 - 20, tw, 17);
+        g.fillStyle = C.text;
+        g.fillText(label, x0 + 5, y - bh / 2 - 8);
+      }
       // hover
       const h = hover.current;
-      if (h && h.x > GUTTER && !scrub.current.active) {
+      if (h && h.x > GUTTER && !scrub.current.active && !drag.current) {
         const t = v.start + (h.x - GUTTER) / v.pps;
         g.fillStyle = C.playhead;
         g.fillRect(Math.round(h.x) - 0.5, RULER, 1, size.h - RULER);
@@ -415,14 +486,51 @@ export function Arrange(p: Props) {
       return;
     }
     (e.target as Element).setPointerCapture(e.pointerId);
+    const b = p.editMode ? blobAt(x, y) : null;
+    if (b) {
+      drag.current = { b, y0: y, d: 0, moved: false };
+      setSel((b.t0 + b.t1) / 2);
+      wrap.current!.focus({ preventScroll: true });
+      return;
+    }
+    if (p.editMode) setSel(null);
     scrub.current = { active: true, last: timeAt(e.clientX) };
+  };
+
+  /** Nota do modo de edição embaixo do ponteiro (x, y relativos ao gráfico). */
+  const blobAt = (x: number, y: number): NoteBlob | null => {
+    const v = p.view;
+    if (!v || y < RULER || y > RULER + graphH) return null;
+    const t = v.start + (x - GUTTER) / v.pps;
+    const tr = Math.round(p.settings.transpose || 0);
+    let best: NoteBlob | null = null, bd = Infinity;
+    for (const b of blobsRef.current) {
+      if (t < b.t0 - 2 / v.pps || t > b.t1 + 2 / v.pps) continue;
+      const d = Math.abs(yOf(b.n + tr) - y);
+      if (d <= Math.max(rowH * 0.75, 6) && d < bd) { bd = d; best = b; }
+    }
+    return best;
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const r = wrap.current!.getBoundingClientRect();
     hover.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const dr = drag.current;
+    if (dr) {
+      const dy = e.clientY - r.top - dr.y0;
+      if (Math.abs(dy) > 3) dr.moved = true;
+      dr.d = Math.round(-dy / rowH);
+      return;
+    }
     if (scrub.current.active) scrub.current.last = timeAt(e.clientX);
+    if (p.editMode && wrap.current) wrap.current.style.cursor = blobAt(hover.current.x, hover.current.y) ? 'ns-resize' : '';
   };
   const onPointerUp = () => {
+    const dr = drag.current;
+    if (dr) {
+      drag.current = null;
+      if (dr.moved && dr.d !== 0) p.onMoveNote?.(dr.b, dr.b.n + dr.d);
+      return;
+    }
     if (!scrub.current.active) return;
     scrub.current.active = false;
     engine.seek(scrub.current.last);
@@ -451,12 +559,32 @@ export function Arrange(p: Props) {
     return () => el.removeEventListener('wheel', wheel);
   }, []);
 
+  // nota selecionada: setas sobem/descem um semitom, Delete volta à nota da escala
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!p.editMode || !selBlob) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault(); e.stopPropagation();
+      p.onMoveNote?.(selBlob, selBlob.n + (e.key === 'ArrowUp' ? 1 : -1));
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selBlob.edited) {
+      e.preventDefault(); e.stopPropagation();
+      p.onMoveNote?.(selBlob, selBlob.auto);
+    } else if (e.key === 'Escape') setSel(null);
+  };
+  const onDoubleClick = (e: React.MouseEvent) => {
+    if (!p.editMode) return;
+    const r = wrap.current!.getBoundingClientRect();
+    const b = blobAt(e.clientX - r.left, e.clientY - r.top);
+    if (b && b.edited) p.onMoveNote?.(b, b.auto);
+  };
+
   const empty = p.mode === 'file' && !p.buffer;
   return (
-    <div className="arrange" ref={wrap}
+    <div className={'arrange' + (p.editMode ? ' editing' : '')} ref={wrap} tabIndex={p.editMode ? 0 : undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-      onPointerLeave={() => { hover.current = null; }}
-      onMouseEnter={() => p.onInfo('Gráfico de afinação: linha cinza é a nota que foi cantada, linha verde é a nota depois do Auto-Tune. As faixas destacadas são as notas da escala; clique nos nomes à esquerda para ligar ou desligar uma nota. Clique na linha do tempo para pular para aquele ponto; Ctrl + roda dá zoom.')}
+      onPointerLeave={() => { hover.current = null; }} onKeyDown={onKeyDown} onDoubleClick={onDoubleClick}
+      onMouseEnter={() => p.onInfo(p.editMode
+        ? 'Editar notas: cada bloco é uma nota cantada. Arraste para cima ou para baixo para mudar a nota (de semitom em semitom), ou clique e use as setas. Duplo clique ou Delete volta a nota para a da escala. O contorno tracejado mostra onde a nota estava.'
+        : 'Gráfico de afinação: linha cinza é a nota que foi cantada, linha verde é a nota depois do Auto-Tune. As faixas destacadas são as notas da escala; clique nos nomes à esquerda para ligar ou desligar uma nota. Clique na linha do tempo para pular para aquele ponto; Ctrl + roda dá zoom.')}
       onMouseLeave={() => p.onInfo(null)}
       role="application" aria-label="Linha do tempo com gráfico de afinação e forma de onda">
       <canvas ref={base} className="arrange-layer" />

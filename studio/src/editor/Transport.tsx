@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Seg } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { engine } from '../engine/engine';
@@ -131,7 +131,7 @@ export function Transport({ view, plotW, onInfo }: {
 }
 
 /** Zoom da linha do tempo (fica no canto da régua). */
-export function ZoomControls({ view, setView, plotW }: { view: View | null; setView: (v: View) => void; plotW: number }) {
+export function ZoomControls({ view, setView, plotW, children }: { view: View | null; setView: (v: View) => void; plotW: number; children?: ReactNode }) {
   useEngine();
   const d = engine.duration;
   const has = !!engine.buffer && !!view;
@@ -146,6 +146,7 @@ export function ZoomControls({ view, setView, plotW }: { view: View | null; setV
   };
   return (
     <div className="zoom">
+      {children}
       <button type="button" className="icon-btn sm" disabled={!has} onClick={() => zoom(1 / 1.6)} aria-label="Afastar" title="Afastar (Ctrl + roda)"><Icon name="zoomOut" size={15} /></button>
       <button type="button" className="icon-btn sm" disabled={!has} onClick={() => d && setView({ start: 0, pps: plotW / d })} aria-label="Ver o áudio inteiro" title="Ver o áudio inteiro"><Icon name="fit" size={15} /></button>
       <button type="button" className="icon-btn sm" disabled={!has} onClick={() => zoom(1.6)} aria-label="Aproximar" title="Aproximar (Ctrl + roda)"><Icon name="zoomIn" size={15} /></button>

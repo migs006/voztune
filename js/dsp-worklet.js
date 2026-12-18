@@ -1026,6 +1026,9 @@ function autotuneWorkletSource() {
       this.midiOut = 0;
       this.T0 = this.Tuv;
       this.target = -1;
+      this.autoT = -1;  // nota que a escala escolheria (antes das notas editadas no gráfico)
+      this.aCenter = 0; // amostra de entrada analisada por último
+      this.eSeq = null; // notas editadas no gráfico: { edits: [{t0, t1, to}], start, pos0, loop }
       this.hold = 0;
       this.cS = 0;      // correção suavizada (semitons)
       this.shift = 0;   // deslocamento total aplicado (semitons)
@@ -1088,6 +1091,8 @@ function autotuneWorkletSource() {
       this.hFrame = 0;
       const hs = options && options.processorOptions && options.processorOptions.hseq;
       if (hs) this.onMessage(Object.assign({ type: 'hseq' }, hs));
+      const es = options && options.processorOptions && options.processorOptions.eseq;
+      if (es) this.onMessage(Object.assign({ type: 'eseq' }, es));
 
       // Parâmetros iniciais podem vir no construtor (renderização offline começa
       // antes de qualquer mensagem chegar pela porta).
@@ -1258,6 +1263,14 @@ function autotuneWorkletSource() {
         return;
       }
       if (d && d.type === 'hseqStop') { this.hSeq = null; return; }
+      if (d && d.type === 'eseq' && Array.isArray(d.edits)) {
+        // notas arrastadas no gráfico: no trecho [t0, t1) do arquivo a voz vai para a nota `to`
+        const edits = d.edits.filter((x) => x && isFinite(x.t0) && isFinite(x.t1) && x.t1 > x.t0 && isFinite(x.to))
+          .map((x) => ({ t0: x.t0, t1: x.t1, to: Math.round(x.to) })).sort((a, b) => a.t0 - b.t0);
+        this.eSeq = edits.length ? { edits, start: d.start || 0, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0 } : null;
+        return;
+      }
+      if (d && d.type === 'eseqStop') { this.eSeq = null; return; }
       if (!d || d.type !== 'params') return;
       const p = this.p;
       const num = (v) => typeof v === 'number' && isFinite(v);
@@ -1281,6 +1294,7 @@ function autotuneWorkletSource() {
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
         this.allowed = d.allowed.map(Boolean);
         this.target = -1;
+        this.autoT = -1;
       }
     }
 
@@ -1396,7 +1410,7 @@ function autotuneWorkletSource() {
         if (d < bd) { bd = d; best = c; }
       }
       if (best < 0) return -1;
-      const t = this.target;
+      const t = this.autoT;
       if (t >= 0 && t !== best && allowed[((t % 12) + 12) % 12] && Math.abs(t - m) < bd + NOTE_HYSTERESIS) {
         return t;
       }
@@ -1407,6 +1421,7 @@ function autotuneWorkletSource() {
       const levelDb = 10 * Math.log10(this.env + 1e-12);
       this.levelDb = levelDb;
       const center = Math.min(this.n - this.lead + 64, this.n - this.analysisAhead);
+      this.aCenter = center;
       const f0 = levelDb > GATE_DB ? this.detect(center) : 0;
 
       if (f0 > 0) {
@@ -1416,6 +1431,7 @@ function autotuneWorkletSource() {
           this.hist.length = 0;
           this.cS = 0;
           this.target = -1;
+          this.autoT = -1;
           this.hold = 0;
         }
         this.hist.push(midi);
@@ -1437,14 +1453,19 @@ function autotuneWorkletSource() {
       this.midiIn = m;
       this.T0 = clamp(this.sr / (440 * Math.pow(2, (m - 69) / 12)), this.Tmin, this.Tmax);
 
-      const tgt = this.nearestNote(m);
+      const auto = this.nearestNote(m);
+      this.autoT = auto;
+      // nota arrastada no gráfico (modo Arquivo e exportação) manda mais que a escala
+      const ed = this.editAt(center, dt);
+      const tgt = ed >= 0 && auto >= 0 ? ed : auto;
       if (tgt !== this.target) { this.target = tgt; this.hold = 0; }
       else this.hold += dt;
 
       let raw = tgt >= 0 ? tgt - m : 0;
       // Flex-Tune: só corrige quando a voz já chega perto da nota-alvo.
       // Com flex alto, notas longe do alvo (deslizes, ornamentos) passam como foram cantadas.
-      if (p.flex > 0 && raw !== 0) {
+      // (uma nota editada sempre vai para onde foi arrastada)
+      if (p.flex > 0 && raw !== 0 && tgt === auto) {
         const zone = 0.5 - 0.45 * p.flex;               // semitons corrigidos por inteiro
         const fade = 0.1 + 0.1 * (1 - p.flex);          // transição suave
         raw *= clamp(1 - (Math.abs(raw) - zone) / fade, 0, 1);
@@ -1471,6 +1492,26 @@ function autotuneWorkletSource() {
       } else this.vibEnv = 0;
       this.shift = clamp(this.cS + p.transpose + vib, -14, 14);
       this.midiOut = m + this.shift;
+    }
+
+    /**
+     * Nota editada no gráfico para a amostra de entrada `center`, ou -1. A posição no
+     * arquivo sai do quadro do contexto em que essa amostra chegou (como a faixa do coro).
+     */
+    editAt(center, dt) {
+      const q = this.eSeq;
+      if (!q) return -1;
+      const len = Math.round(dt * this.sr);
+      const fEnd = typeof currentFrame === 'number' ? currentFrame + len : this.n;
+      const frame = fEnd - (this.n - center);
+      if (frame < q.start) return -1;
+      let pos = q.pos0 + (frame - q.start) / this.sr;
+      if (q.loop > 0) pos %= q.loop;
+      for (const e of q.edits) {
+        if (e.t0 > pos) break;
+        if (pos < e.t1) return e.to;
+      }
+      return -1;
     }
 
     // --------------------------------------------------------------- síntese
@@ -1908,6 +1949,8 @@ function autotuneWorkletSource() {
           midiIn: this.voiced ? this.midiIn : 0,
           midiOut: this.voiced ? this.midiOut : 0,
           target: this.voiced ? this.target : -1,
+          auto: this.voiced ? this.autoT : -1,
+          c: this.aCenter,
           conf: this.conf,
           level: this.levelDb,
         });

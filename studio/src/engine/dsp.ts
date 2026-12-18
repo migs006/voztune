@@ -1,6 +1,6 @@
 /* Ponte entre as configurações do projeto e o motor de áudio em /js. */
 import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
-import type { TuneSettings, VoiceRange } from '../lib/types';
+import type { NoteEdit, TuneSettings, VoiceRange } from '../lib/types';
 
 /** Nota mais grave acompanhada em cada faixa de voz (Hz). Menor = mais atraso. */
 export const RANGE_FMIN: Record<VoiceRange, number> = { grave: 70, media: 100, aguda: 150 };
@@ -86,13 +86,15 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
 /**
  * `hseq`: faixa de acordes do coro já carregada (renderização offline).
  * `hq`: coro e Formant em alta qualidade (Signalsmith), com mais 0,12 s de atraso.
+ * `edits`: notas arrastadas no gráfico (o áudio começa no quadro 0 do contexto).
  */
 export function makeTuner(ctx: BaseAudioContext, params?: ReturnType<typeof tunerMessage>, fmin = 70,
-  hseq?: { notes: SynthNote[]; start: number; pos0: number }, hq = false): AudioWorkletNode {
+  hseq?: { notes: SynthNote[]; start: number; pos0: number }, hq = false, edits?: NoteEdit[] | null): AudioWorkletNode {
+  const eseq = edits && edits.length ? { edits, start: 0, pos0: 0 } : undefined;
   return new AudioWorkletNode(ctx, 'autotune-processor', {
     numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
     channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-    processorOptions: { ...(params ? { params } : {}), fmin, ...(hseq ? { hseq } : {}), hq },
+    processorOptions: { ...(params ? { params } : {}), fmin, ...(hseq ? { hseq } : {}), ...(eseq ? { eseq } : {}), hq },
   });
 }
 

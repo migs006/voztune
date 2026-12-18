@@ -146,6 +146,19 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
+### Editar notas no gráfico
+
+No modo **Arquivo**, clique em **Editar notas** (em cima do gráfico, ao lado do zoom). Cada nota
+cantada vira um bloco na nota que a escala escolheu. **Arraste um bloco para cima ou para baixo** e
+a voz canta outra nota naquele trecho, de semitom em semitom, como no Melodyne. Também dá para
+clicar num bloco e usar as **setas** ↑ ↓. O contorno tracejado mostra onde a nota estava;
+**duplo clique** ou **Delete** volta a nota para a da escala, e **Desfazer edições** volta todas.
+Ctrl+Z desfaz cada arraste.
+
+A nota editada vale mesmo fora da escala e com Flex-Tune; a velocidade da mudança segue o Retune.
+As edições entram na exportação e ficam salvas no projeto. Trocar o áudio do projeto apaga as
+edições, porque elas são presas ao tempo do áudio. Ao vivo (microfone) não há o que editar.
+
 ### Qualidade do coro e do Formant
 
 O Formant e o Harmonizador têm dois motores, escolhidos sozinhos:
@@ -255,8 +268,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 292 testes do DSP (precisão, escala, retune, flex-tune, vibrato, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
-npm run test:e2e     # 110 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 302 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
+npm run test:e2e     # 117 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

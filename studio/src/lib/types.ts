@@ -27,6 +27,14 @@ export interface Project {
   synth?: SynthPatch;      // synth estilo Moog (som + volumes "na voz" e "teclado")
   synthNotes?: SynthNote[]; // faixa gravada no teclado
   harmNotes?: SynthNote[];  // faixa de acordes do coro (harmonizador no modo Teclado)
+  noteEdits?: NoteEdit[];   // notas arrastadas no gráfico (modo Arquivo e exportação)
+}
+
+/** Nota arrastada no gráfico: no trecho [t0, t1) do áudio (s) a voz vai para a nota MIDI `to`. */
+export interface NoteEdit {
+  t0: number;
+  t1: number;
+  to: number;
 }
 
 export type AudioKind = 'import' | 'take' | 'demo' | 'beat';

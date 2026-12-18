@@ -934,7 +934,41 @@ function vibratoTests() {
   }
 }
 
+function editTests() {
+  for (const sr of [44100, 48000]) {
+    console.log(`\n=== notas editadas no gráfico, sampleRate ${sr} ===`);
+    const fA = midiToHz(57), fC = midiToHz(60);
+    const x = synthVoice(sr, 1.8, () => fA * Math.pow(2, 15 / 1200), { noise: 0.002 });   // A3 15 cents acima
+    for (const flex of [0, 100]) {
+      const { proc, messages } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, flex, allowed: ALL }, undefined,
+        { eseq: { edits: [{ t0: 0.6, t1: 1.1, to: 60 }], start: 0, pos0: 0 } });
+      const y = run(proc, x);
+      const lat = messages.find((m) => m.type === 'ready').latency;
+      const at = (t, f) => cents(measurePitch(y, sr, Math.round(t * sr) + lat, Math.round(0.03 * sr), f).f, f);
+      const before = at(0.4, fA), during = at(0.85, fC), after = at(1.45, fA);
+      check(`nota arrastada vai para a nota nova só no trecho editado${flex ? ' (com Flex-Tune)' : ''}`,
+        // com Flex-Tune 100% a nota cantada (15 cents acima) fica como foi, mas a editada vai para C4
+        Math.abs(before - (flex ? 15 : 0)) < 6 && Math.abs(during) < 6 && Math.abs(after - (flex ? 15 : 0)) < 6,
+        `antes ${before.toFixed(1)}c (A3), no trecho ${during.toFixed(1)}c (C4), depois ${after.toFixed(1)}c (A3)`);
+      const pm = messages.filter((m) => m.type === 'pitch' && m.voiced);
+      const autoOk = pm.every((m) => m.auto === 57);
+      const ed = pm.filter((m) => m.c / sr > 0.65 && m.c / sr < 1.05);
+      check(`relata a nota da escala e a editada${flex ? ' (com Flex-Tune)' : ''}`, autoOk && ed.length > 5 && ed.every((m) => m.target === 60));
+    }
+    {
+      // o trecho editado acompanha a posição do arquivo (tocar a partir do meio)
+      const { proc, messages } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, allowed: ALL }, undefined,
+        { eseq: { edits: [{ t0: 10.6, t1: 11.1, to: 60 }], start: 0, pos0: 10 } });
+      const y = run(proc, x);
+      const lat = messages.find((m) => m.type === 'ready').latency;
+      const during = cents(measurePitch(y, sr, Math.round(0.85 * sr) + lat, Math.round(0.03 * sr), fC).f, fC);
+      check('edição segue a posição de onde o arquivo começou a tocar', Math.abs(during) < 6, `${during.toFixed(1)} cents`);
+    }
+  }
+}
+
 reverbTests();
+editTests();
 vibratoTests();
 cleanTests();
 hqTests().then(() => {

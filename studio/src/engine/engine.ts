@@ -7,7 +7,7 @@
  * roda dentro do próprio autotune.
  */
 import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
-import type { TuneSettings } from '../lib/types';
+import type { NoteEdit, TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeMoog, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
 
 export interface PitchFrame {
@@ -96,6 +96,7 @@ class Engine {
   // o teclado toca o synth ou escolhe as notas do coro (harmonizador no modo Teclado)
   keyTarget: KeyTarget = 'synth';
   private harmNotes: SynthNote[] = [];
+  private noteEdits: NoteEdit[] = [];
   // teclas tocadas durante uma tomada do microfone (viram a faixa junto com a gravação)
   private takeRec: (KeyRec & { origin: number; target: KeyTarget }) | null = null;
   private lastTake: { target: KeyTarget; notes: SynthNote[] } | null = null;
@@ -353,6 +354,7 @@ class Engine {
       this.stopBeat();
       this.moog?.port.postMessage({ type: 'seqStop' });
       this.tuner?.port.postMessage({ type: 'hseqStop' });
+      this.tuner?.port.postMessage({ type: 'eseqStop' });
       this.playing = false;
       this.offset = this.buffer ? this.buffer.duration : 0;
       if (this.synthRec) this.finishSynthRec(this.duration);
@@ -396,6 +398,7 @@ class Engine {
       this.src.loop = on;
       // o beat precisa voltar junto com a voz: recomeça os dois do ponto atual
       if ((this.beat || this.synthNotes.length) && this.playing) this.play(this.position());
+      else if (this.playing) this.sendEdits(this.position());
     }
     this.emit();
   }
@@ -404,6 +407,7 @@ class Engine {
     this.stopBeat();
     this.moog?.port.postMessage({ type: 'seqStop' });
     this.tuner?.port.postMessage({ type: 'hseqStop' });
+    this.tuner?.port.postMessage({ type: 'eseqStop' });
     if (this.src) {
       const s = this.src;
       this.src = null;
@@ -564,6 +568,26 @@ class Engine {
       // os acordes entram junto com a voz no autotune (ele mesmo compensa o próprio atraso)
       if (!this.harmNotes.length || recT === 'coro' || this.mode !== 'file') this.tuner.port.postMessage({ type: 'hseqStop' });
       else this.tuner.port.postMessage({ type: 'hseq', notes: this.harmNotes, start: now, pos0: pos, loop });
+    }
+    this.sendEdits(pos, now);
+  }
+
+  /** Notas arrastadas no gráfico: valem a partir da posição `pos` do arquivo, que entra agora. */
+  private sendEdits(pos: number, now?: number) {
+    if (!this.tuner || !this.ctx) return;
+    if (!this.noteEdits.length || this.mode !== 'file' || !this.playing) { this.tuner.port.postMessage({ type: 'eseqStop' }); return; }
+    const sr = this.ctx.sampleRate;
+    const start = now ?? Math.round(this.ctx.currentTime * sr);
+    const loop = this.loop && this.buffer ? this.buffer.duration : 0;
+    this.tuner.port.postMessage({ type: 'eseq', edits: this.noteEdits, start, pos0: pos, loop });
+  }
+
+  /** Notas editadas no gráfico. Se estiver tocando, passam a valer na hora. */
+  setNoteEdits(edits: NoteEdit[]) {
+    this.noteEdits = edits;
+    if (this.playing && this.mode === 'file' && this.ctx) {
+      // a posição de agora corresponde ao áudio que está entrando no autotune agora
+      this.sendEdits(this.position(), Math.round(this.ctx.currentTime * this.ctx.sampleRate));
     }
   }
 
