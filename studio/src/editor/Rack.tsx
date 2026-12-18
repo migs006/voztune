@@ -9,7 +9,7 @@ import type { TuneSettings, UserPreset, VoiceRange } from '../lib/types';
 import { cx } from '../lib/util';
 import { Readout } from './Readout';
 
-const BASIS = {
+export const BASIS = {
   fonte: { label: 'Com fonte', cls: 'signal' },
   parcial: { label: 'Parte com fonte', cls: 'accent' },
   estimativa: { label: 'Estimativa', cls: '' },

@@ -474,6 +474,123 @@ for (const sr of [44100, 48000]) {
       check('synth na voz desliga junto com o Auto-Tune', yb.every((v, i) => Math.abs(v - yb0[i]) < 1e-7));
     }
     {
+      // recursos novos: unison, PWM, envelope de afinação, polifonia, arpejador e efeitos (estéreo)
+      const play2 = (patch, events, secs, opts) => {
+        const P = new Moog(opts ? { processorOptions: opts } : undefined);
+        P.port.onmessage({ data: { type: 'patch', patch } });
+        const N = Math.floor(secs * sr / B) * B, L = new Float32Array(N), R = new Float32Array(N), oL = new Float32Array(B), oR = new Float32Array(B);
+        let k = 0;
+        for (let i = 0; i < N; i += B) {
+          while (k < events.length && events[k][0] * sr <= i) P.port.onmessage({ data: events[k++][1] });
+          P.process([], [[oL, oR]]);
+          L.set(oL, i); R.set(oR, i);
+        }
+        return { L, R, P };
+      };
+      // energia numa frequência (Goertzel), relativa à energia total do trecho
+      const tone = (y, a, n, f) => {
+        const w = 2 * Math.PI * f / sr, c = 2 * Math.cos(w); let s1 = 0, s2 = 0, e = 0;
+        for (let i = a; i < a + n; i++) { const hw = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - a) / n); const s0 = y[i] * hw + c * s1 - s2; s2 = s1; s1 = s0; e += (y[i] * hw) ** 2; }
+        return (s1 * s1 + s2 * s2 - c * s1 * s2) / (e * n / 4 + 1e-12);
+      };
+      const fin = (o) => o.L.every(Number.isFinite) && o.R.every(Number.isFinite);
+      const base = { w1: 2, lv1: 100, lv2: 0, lv3: 0, cut: 6000, res: 0, env: 0, as: 100 };
+      {
+        const one = play(base, [on(0.02, 57)], 0.8);
+        const uni = play({ ...base, uni: 5, uds: 20 }, [on(0.02, 57)], 0.8);
+        const m = measurePitch(uni, sr, Math.round(0.4 * sr), 4096, 220);
+        // várias vozes desafinadas: o tom continua em Lá, mas o nível oscila (batimento) e o pico não estoura
+        const W = 5 / 220; // janelas de períodos inteiros
+        const env = []; for (let t = 0.2; t < 0.75; t += W) env.push(rr(uni, t * sr, (t + W) * sr));
+        const spread = Math.max(...env) / Math.min(...env);
+        const env1 = []; for (let t = 0.2; t < 0.75; t += W) env1.push(rr(one, t * sr, (t + W) * sr));
+        check('synth: unison continua afinado e "bate" como várias vozes', Math.abs(cents(m.f, 220)) < 5 && spread > 1.15 && Math.max(...env1) / Math.min(...env1) < 1.05 && pk(uni) < 1.2,
+          `${cents(m.f, 220).toFixed(1)} c, variação ${spread.toFixed(2)}x (uma voz: ${(Math.max(...env1) / Math.min(...env1)).toFixed(3)}x), pico ${pk(uni).toFixed(2)}`);
+      }
+      {
+        // PWM: com o LFO no pulso, o 2º harmônico (que some na quadrada perfeita) aparece e some
+        const pw = play({ ...base, w1: 3, lpw: 100, lfr: 2, lfw: 0 }, [on(0.02, 57)], 1.2);
+        const sq = play({ ...base, w1: 3 }, [on(0.02, 57)], 1.2);
+        const h2 = (y, t) => tone(y, Math.round(t * sr), 2048, 440);
+        const vals = []; for (let t = 0.1; t < 1.1; t += 0.05) vals.push(h2(pw, t));
+        check('synth: PWM mexe na largura do pulso', Math.max(...vals) > 20 * h2(sq, 0.5) && Math.max(...vals) > 0.02 && Math.min(...vals) < Math.max(...vals) * 0.2,
+          `2º harmônico de ${Math.min(...vals).toExponential(1)} a ${Math.max(...vals).toExponential(1)} (quadrada: ${h2(sq, 0.5).toExponential(1)})`);
+      }
+      {
+        // envelope de afinação: começa uma oitava acima e cai até a nota
+        const y = play({ ...base, pe: 12, pd: 150 }, [on(0.02, 57)], 0.8);
+        const a = measurePitch(y, sr, Math.round(0.022 * sr), 600, 440).f, z = measurePitch(y, sr, Math.round(0.5 * sr), 2400, 220).f;
+        check('synth: envelope de afinação cai da oitava até a nota', a > 330 && Math.abs(cents(z, 220)) < 3, `${a.toFixed(0)} Hz no ataque, ${z.toFixed(1)} Hz depois`);
+      }
+      {
+        // polifonia: as duas notas soam juntas; no mono só a última
+        const ev = [on(0.02, 57), on(0.05, 64)];
+        const poly = play({ ...base, poly: 1 }, ev, 0.6), mono = play(base, ev, 0.6);
+        const a = Math.round(0.3 * sr);
+        const fA = midiToHz(57), fE = midiToHz(64);
+        check('synth: modo poli toca acordes (mono toca só a última nota)', tone(poly, a, 8192, fA) > 0.05 && tone(poly, a, 8192, fE) > 0.05 && tone(mono, a, 8192, fA) < 0.005 && tone(mono, a, 8192, fE) > 0.05,
+          `poli ${tone(poly, a, 8192, fA).toFixed(2)}/${tone(poly, a, 8192, fE).toFixed(2)}, mono ${tone(mono, a, 8192, fA).toExponential(1)}/${tone(mono, a, 8192, fE).toFixed(2)}`);
+        // 7 notas seguradas em 6 vozes: rouba a mais antiga, nada trava depois de soltar tudo
+        const many = [57, 59, 60, 62, 64, 65, 67];
+        const st = play({ ...base, poly: 1, ar: 5 }, [...many.map((n, i) => on(0.02 + i * 0.01, n)), ...many.map((n) => off(0.5, n))], 0.9);
+        check('synth: poli com mais notas que vozes não trava', rr(st, 0.3 * sr, 0.45 * sr) > 0.05 && rr(st, 0.7 * sr, 0.9 * sr) < 1e-4 && st.every(Number.isFinite));
+        // trocar de modo com notas seguradas não deixa nota presa
+        const sw = new Moog(); sw.port.onmessage({ data: { type: 'patch', patch: { ...base, poly: 1, ar: 5 } } });
+        sw.port.onmessage({ data: { type: 'on', n: 57 } }); sw.port.onmessage({ data: { type: 'on', n: 64 } });
+        sw.port.onmessage({ data: { type: 'patch', patch: { poly: 0 } } });
+        sw.port.onmessage({ data: { type: 'off', n: 57 } }); sw.port.onmessage({ data: { type: 'off', n: 64 } });
+        const o = new Float32Array(B); let e = 0;
+        for (let i = 0; i < sr * 0.4 / B; i++) { sw.process([], [[o]]); if (i > sr * 0.2 / B) for (const v of o) e = Math.max(e, Math.abs(v)); }
+        check('synth: trocar mono/poli com teclas seguradas não deixa nota presa', e < 1e-4, e.toExponential(1));
+      }
+      {
+        // arpejador: Dó, Mi e Sol segurados, sobe em semicolcheias a 120 BPM (125 ms por nota)
+        const y = play({ ...base, arp: 1, arb: 0.25, aro: 1, bpm: 120, ar: 5 }, [on(0.0, 60), on(0.0, 64), on(0.0, 67), off(1.0, 60), off(1.0, 64), off(1.0, 67)], 1.4);
+        const st = 0.125 * sr, seq = [];
+        for (let k = 0; k < 6; k++) {
+          const a = Math.round(k * st + 0.01 * sr);
+          const sc = [60, 64, 67].map((n) => tone(y, a, 2048, midiToHz(n)));
+          seq.push([60, 64, 67][sc.indexOf(Math.max(...sc))]);
+        }
+        // a nota dura metade do passo: no fim de cada passo está quase em silêncio
+        const gap = rr(y, 0.115 * sr, 0.124 * sr) < 0.2 * rr(y, 0.02 * sr, 0.05 * sr);
+        check('synth: arpejador toca as notas seguradas em ordem, no tempo', seq.join() === '60,64,67,60,64,67' && gap && rr(y, 1.2 * sr, 1.4 * sr) < 1e-4, seq.join(' '));
+        // sobe e desce com 2 oitavas
+        const y2 = play({ ...base, arp: 3, arb: 0.25, aro: 2, bpm: 120, ar: 5 }, [on(0.0, 60), on(0.0, 67)], 1.2);
+        const cand = [60, 67, 72, 79], got = [];
+        for (let k = 0; k < 7; k++) { const a = Math.round(k * st + 0.01 * sr); const sc = cand.map((n) => tone(y2, a, 2048, midiToHz(n))); got.push(cand[sc.indexOf(Math.max(...sc))]); }
+        check('synth: arpejador sobe e desce por 2 oitavas', got.join() === '60,67,72,79,72,67,60', got.join(' '));
+        // na faixa gravada também (e sai igual em duas renderizações: a exportação é previsível)
+        const tr = { seq: { notes: [{ t: 0.1, d: 0.6, n: 60 }, { t: 0.1, d: 0.6, n: 64 }], start: 0, pos0: 0 } };
+        const t1 = play({ ...base, arp: 1, arb: 0.25, bpm: 120 }, [], 1.0, tr), t2 = play({ ...base, arp: 1, arb: 0.25, bpm: 120 }, [], 1.0, tr);
+        check('synth: arpejador na faixa gravada, igual a cada vez', rr(t1, 0.15 * sr, 0.6 * sr) > 0.05 && t1.every((v, i) => v === t2[i]));
+      }
+      {
+        // chorus: abre o estéreo (esquerda ≠ direita) sem mudar a nota
+        const c = play2({ ...base, chm: 1, cho: 60 }, [on(0.02, 57)], 1.0), d = play2(base, [on(0.02, 57)], 1.0);
+        const diff = rr(c.L.map((v, i) => v - c.R[i]), 0.3 * sr, 0.9 * sr);
+        const mc = measurePitch(c.L, sr, Math.round(0.5 * sr), 2400, 220).f;
+        check('synth: chorus abre o estéreo', diff > 0.05 && d.L.every((v, i) => v === d.R[i]) && Math.abs(cents(mc, 220)) < 5 && fin(c), `lado ${diff.toFixed(3)}, ${cents(mc, 220).toFixed(1)} c`);
+        // eco de 1/8 a 120 BPM = 250 ms; pingue-pongue: a 1ª repetição na direita, a 2ª na esquerda
+        const pp = play2({ ...base, aa: 0, ad: 30, as: 0, ar: 1, dly: 100, dlb: 0.5, dlf: 60, dlp: 1, bpm: 120 }, [on(0.1, 57), off(0.15, 57)], 1.2);
+        const at = (y, t) => rr(y, t * sr, (t + 0.04) * sr);
+        check('synth: eco no tempo, em pingue-pongue', at(pp.R, 0.35) > 0.05 && at(pp.L, 0.35) < 0.01 && at(pp.L, 0.6) > 0.02 && at(pp.R, 0.6) < 0.01 && at(pp.R, 0.25) < 0.01,
+          `dir. ${at(pp.R, 0.35).toFixed(3)} em 250 ms, esq. ${at(pp.L, 0.6).toFixed(3)} em 500 ms`);
+        // reverb: deixa cauda depois da nota e ela some; tudo finito
+        const rv = play2({ ...base, ar: 5, rvb: 60, rvs: 60 }, [on(0.05, 57), off(0.3, 57)], 4.0), dry = play2({ ...base, ar: 5 }, [on(0.05, 57), off(0.3, 57)], 4.0);
+        check('synth: reverb deixa cauda e depois some', at(rv.L, 0.6) > 0.01 && at(dry.L, 0.6) < 1e-4 && at(rv.L, 3.9) < at(rv.L, 0.6) * 0.05 && fin(rv),
+          `cauda ${at(rv.L, 0.6).toFixed(3)} em 0,6 s, ${at(rv.L, 3.9).toExponential(1)} em 3,9 s`);
+      }
+      {
+        // pior caso: 6 notas, unison de 5 nos 3 osciladores, chorus, eco e reverb
+        const t0 = process.hrtime.bigint();
+        const P = { ...base, lv2: 100, lv3: 100, poly: 1, uni: 5, chm: 2, cho: 50, dly: 30, dlf: 50, rvb: 30 };
+        play2(P, [57, 60, 64, 67, 71, 74].map((n) => on(0, n)), 5);
+        const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+        check('synth no pior caso em tempo real', secs / 5 < 0.5, `${(100 * secs / 5).toFixed(1)}% de um núcleo`);
+      }
+    }
+    {
       // desempenho: voz completa (3 osciladores, ruído, ressonância e LFO)
       const t0 = process.hrtime.bigint();
       play({ lv3: 100, nz: 20, res: 70, lfp: 20, lff: 30 }, [on(0, 57)], 10);

@@ -156,7 +156,7 @@ class Engine {
       this.moogOut = ctx.createGain();
       this.moog.connect(this.moogOut);
       this.moogOut.connect(ctx.destination);
-      if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth) });
+      if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, this.settings?.bpm) });
       this.pushAll();
     })();
     this.initP.catch(() => { this.initP = null; });
@@ -191,6 +191,8 @@ class Engine {
   setSettings(s: TuneSettings, flags: { autotuneOn: boolean; fxOn: boolean }) {
     const prev = this.settings;
     this.settings = s;
+    // o eco e o arpejador do synth seguem o BPM do projeto
+    if (this.synth && this.moog && (!prev || prev.bpm !== s.bpm)) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, s.bpm) });
     this.autotuneOn = flags.autotuneOn;
     this.fxOn = flags.fxOn;
     this.pushAll(prev);
@@ -528,7 +530,7 @@ class Engine {
   /** Som do synth (vale para o teclado e para o synth que segue a voz). */
   setSynth(p: SynthPatch) {
     this.synth = p;
-    this.moog?.port.postMessage({ type: 'patch', patch: synthToDsp(p) });
+    this.moog?.port.postMessage({ type: 'patch', patch: synthToDsp(p, this.settings?.bpm) });
     if (this.settings && this.tuner) this.tuner.port.postMessage(tunerMessage(this.settings, this.compare || !this.autotuneOn, p));
   }
 

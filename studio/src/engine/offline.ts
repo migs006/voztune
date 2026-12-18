@@ -4,7 +4,7 @@
  *    corrigida ao longo do arquivo inteiro (para o gráfico do editor e para detectar o tom);
  *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
  */
-import { timeMs, type SynthNote, type SynthPatch } from '../lib/synth';
+import { synthTail, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage } from './dsp';
 
@@ -108,7 +108,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   const track = o.synth && o.synthNotes && o.synthNotes.length && o.synth.keys > 0 ? o.synthNotes : null;
   if (track && o.synth) {
     // a faixa do synth também pode passar do fim da voz: vai até a última nota soltar
-    const end = Math.max(...track.map((n) => n.t + n.d)) + Math.min(3, timeMs(o.synth.ar) / 1000);
+    const end = Math.max(...track.map((n) => n.t + n.d)) + synthTail(o.synth, s.bpm);
     body = Math.max(body, Math.round(end * sr) - tail);
   }
   const frames = body + tail + lat;
@@ -137,7 +137,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   }
   if (track && o.synth) {
     // a faixa começa no mesmo atraso da voz (cortado no fim)
-    const m = makeMoog(ctx, { patch: o.synth, seq: { notes: track, start: lat, pos0: 0 } });
+    const m = makeMoog(ctx, { patch: o.synth, bpm: s.bpm, seq: { notes: track, start: lat, pos0: 0 } });
     m.connect(ctx.destination);
   }
 

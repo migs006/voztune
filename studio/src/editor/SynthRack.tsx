@@ -3,13 +3,16 @@
  * filtro ladder com envelope, envelope de volume, LFO e glide) e os volumes
  * do synth na voz e do teclado.
  */
-import { Seg } from '../components/Controls';
+import { useState } from 'react';
+import { MenuButton, Modal, Seg, Switch, type MenuItem } from '../components/Controls';
+import { Icon } from '../components/Icon';
 import { Knob } from '../components/Knob';
 import {
-  LFO_WAVES, OCTAVES, SYNTH_CONTROLS, SYNTH_SOUNDS, WAVES, defaultSynth, soundOf,
+  ARP_MODES, DIVS, LFO_WAVES, OCTAVES, SYNTH_CONTROLS, SYNTH_SOUNDS, WAVES, defaultSynth, soundOf,
   type SynthKey, type SynthPatch,
 } from '../lib/synth';
 import { cx } from '../lib/util';
+import { BASIS } from './Rack';
 
 export interface SynthRackProps {
   synth: SynthPatch;
@@ -20,26 +23,49 @@ export interface SynthRackProps {
 const DEF = defaultSynth();
 
 export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
+  const [sources, setSources] = useState(false);
   const knob = (k: SynthKey, size = 44) => (
     <Knob key={k} id={'sy-' + k} def={SYNTH_CONTROLS[k]!} value={synth[k]} defaultValue={DEF[k]}
       onChange={(v, d) => set({ [k]: v } as Partial<SynthPatch>, d)} size={size} onInfo={setInfo} />
   );
   const hint = (t: string) => ({ onMouseEnter: () => setInfo(t), onMouseLeave: () => setInfo(null) });
   const sound = soundOf(synth);
+  const cur = SYNTH_SOUNDS.find((x) => x.id === sound);
+  const fam = cur?.famous;
   const on = synth.voice > 0;
+  const divSel = (k: 'ard' | 'dld', label: string) => (
+    <select className="select select-sm" aria-label={label} value={synth[k]} onChange={(e) => set({ [k]: Number(e.target.value) }, true)}>
+      {DIVS.map((d, i) => <option key={i} value={i}>{d.label}</option>)}
+    </select>
+  );
+
+  const opt = (x: typeof SYNTH_SOUNDS[number]): MenuItem => ({
+    className: 'preset-opt', checked: x.id === sound, onSelect: () => set({ ...x.v }, true),
+    label: <span className="po-main"><span className="po-name">{x.name}</span><span className="po-desc">{x.desc}</span></span>,
+  });
+  const items: MenuItem[] = [
+    { head: 'Sons básicos' }, ...SYNTH_SOUNDS.filter((x) => !x.famous).map(opt),
+    { sep: true }, { head: 'Músicas famosas' }, ...SYNTH_SOUNDS.filter((x) => x.famous).map(opt),
+  ];
 
   return (
     <div className="module synth">
-      <div className="module-head synth-head" {...hint('Sons prontos: pontos de partida clássicos de Minimoog. Trocar o som não mexe nos volumes Na voz e Teclado.')}>
-        <label className="field-label" htmlFor="sy-sound">Som</label>
-        <select id="sy-sound" className="select" value={sound} onChange={(e) => {
-          const s = SYNTH_SOUNDS.find((x) => x.id === e.target.value);
-          if (s) set({ ...s.v }, true);
-        }}>
-          {!sound && <option value="">Personalizado</option>}
-          {SYNTH_SOUNDS.map((s) => <option key={s.id} value={s.id} title={s.desc}>{s.name}</option>)}
-        </select>
+      <div className="module-head synth-head" {...hint('Sons prontos: pontos de partida clássicos e os synths de músicas famosas. Trocar o som não mexe nos volumes Na voz e Teclado.')}>
+        <MenuButton className="preset-btn" label={`Som do synth: ${cur ? cur.name : 'Personalizado'}`} items={items} width={340} align="start">
+          <span className="preset-btn-text">
+            <span className="dim">Som</span>
+            <span className="preset-btn-name">{cur ? cur.name : 'Personalizado'}</span>
+          </span>
+          <Icon name="chevronDown" size={16} />
+        </MenuButton>
       </div>
+      {fam && (
+        <div className="preset-meta synth-meta">
+          <span className={cx('tag', BASIS[fam.basis].cls)}>{BASIS[fam.basis].label}</span>
+          <button type="button" className="link-btn" onClick={() => setSources(true)}>De onde vêm esses valores?</button>
+          <span className="synth-gear">{fam.song} · {fam.gear}</span>
+        </div>
+      )}
 
       <div className="fx-body synth-body">
         <section className="fx-sec">
@@ -51,6 +77,17 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
           <p className="synth-note">
             <span className={cx('tab-led', on && 'on')} /> {on ? 'Tocando a nota que você canta, junto com a voz.' : 'Na voz desligado: o synth toca só pelo teclado.'}
           </p>
+        </section>
+
+        <section className="fx-sec">
+          <h3>Vozes</h3>
+          <div className="lfo-row" {...hint('Mono: uma nota por vez, a última tecla manda e desliza com o glide (como o Minimoog). Poli: até 6 notas juntas, para acordes (como o Oberheim de Jump). O synth na voz é sempre uma nota só.')}>
+            <Seg<string> label="Modo das vozes" value={String(synth.poly)} onChange={(v) => set({ poly: Number(v) }, true)}
+              options={[{ value: '0', label: 'Mono' }, { value: '1', label: 'Poli (acordes)' }]} />
+          </div>
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            {knob('uni')}{knob('uds')}
+          </div>
         </section>
 
         <section className="fx-sec">
@@ -118,11 +155,62 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
             <Seg<string> label="Forma do LFO" value={String(synth.lfw)} onChange={(v) => set({ lfw: Number(v) }, true)}
               options={LFO_WAVES.map((n, i) => ({ value: String(i), label: n }))} />
           </div>
-          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-            {knob('lfr')}{knob('lfp')}{knob('lff')}
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+            {knob('lfr', 40)}{knob('lfp', 40)}{knob('lff', 40)}{knob('lpw', 40)}
+          </div>
+        </section>
+
+        <section className="fx-sec">
+          <h3>Envelope de afinação</h3>
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            {knob('pe')}{knob('pd')}
+          </div>
+        </section>
+
+        <section className="fx-sec">
+          <h3>Arpejador</h3>
+          <div className="arp-row" {...hint('Arpejador: segure as notas de um acorde e ele toca uma de cada vez, no tempo da música (o BPM do projeto). Funciona no teclado e na faixa gravada.')}>
+            <select className="select select-sm" aria-label="Modo do arpejador" value={synth.arp} onChange={(e) => set({ arp: Number(e.target.value) }, true)}>
+              {ARP_MODES.map((n, i) => <option key={i} value={i}>{n}</option>)}
+            </select>
+            {divSel('ard', 'Divisão do arpejador')}
+          </div>
+          <div className={cx('fx-knobs', synth.arp === 0 && 'dim-off')} style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            {knob('aro')}
+          </div>
+        </section>
+
+        <section className="fx-sec">
+          <h3>Efeitos do synth</h3>
+          <p className="synth-note">Valem para o teclado e a faixa gravada. O synth na voz passa pelos efeitos da voz.</p>
+          <div className="arp-row" {...hint('Chorus estilo Juno: I é lento e suave, II é mais rápido e intenso.')}>
+            <span className="field-label">Chorus</span>
+            <Seg<string> label="Modo do chorus" value={String(synth.chm)} onChange={(v) => set({ chm: Number(v) }, true)}
+              options={[{ value: '0', label: 'Desligado' }, { value: '1', label: 'I' }, { value: '2', label: 'II' }]} />
+          </div>
+          <div className="arp-row" {...hint('Divisão do eco no tempo da música. Pingue-pongue: as repetições saem na direita e na esquerda, alternando (como o eco de I Feel Love).')}>
+            <span className="field-label">Eco</span>
+            {divSel('dld', 'Divisão do eco')}
+            <Switch checked={synth.dlp === 1} onChange={(v) => set({ dlp: v ? 1 : 0 }, true)} label="Pingue-pongue" />
+          </div>
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+            {knob('cho', 40)}{knob('dly', 40)}{knob('dlf', 40)}{knob('rvb', 40)}{knob('rvs', 40)}
           </div>
         </section>
       </div>
+
+      {sources && fam && cur && (
+        <Modal title={`${cur.name}: de onde vêm os valores`} onClose={() => setSources(false)}>
+          <p className="muted" style={{ lineHeight: 1.6 }}><strong>{fam.song}</strong>. Aparelho original: {fam.gear}.</p>
+          <p className="muted" style={{ lineHeight: 1.6 }}>{fam.sourced}</p>
+          <ul className="src-list">
+            {fam.sources.map((x) => (
+              <li key={x.url}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.label} <Icon name="external" size={13} /></a></li>
+            ))}
+          </ul>
+          <p className="field-hint">São aproximações de timbre feitas com este synth (3 osciladores, filtro ladder e efeitos simples), não os patches originais. Quase nenhum artista publicou os valores exatos.</p>
+        </Modal>
+      )}
     </div>
   );
 }

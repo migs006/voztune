@@ -458,7 +458,8 @@ function parseWav(buf) {
   await page.getByRole('group', { name: 'Fonte do áudio' }).getByRole('button', { name: /Arquivo/ }).click();
   await page.getByRole('tab', { name: /Synth/ }).click();
   check('aba Synth mostra o painel e o teclado', await page.locator('#sy-cut').isVisible() && await page.locator('.synth-keys').isVisible());
-  await page.locator('#sy-sound').selectOption('baixo');
+  await page.getByRole('button', { name: /^Som do synth/ }).click();
+  await page.getByRole('menuitemradio', { name: /^Baixo Moog/ }).click();
   const syProj = async () => (await st()).data.projects.find((p) => p.beatId);
   check('som pronto Baixo Moog aplicado', ((await syProj()).synth || {}).oc1 === -1);
   const synthPeak = () => page.evaluate(() => {
@@ -537,6 +538,38 @@ function parseWav(buf) {
     check('faixa do synth entra na exportação', inNotes > 0.02 && after < inNotes * 0.05, `faixa ${inNotes.toFixed(3)} nas notas, ${after.toExponential(1)} depois`);
   }
   check('synth na voz entra na exportação', voiceSynth.rms > noSynth.rms * 1.1, `${voiceSynth.rms.toFixed(3)} vs ${noSynth.rms.toFixed(3)}`);
+
+  // sons de músicas famosas: menu, fonte e recursos novos (poli, arpejador)
+  await page.getByRole('button', { name: /^Som do synth/ }).click();
+  check('menu de sons tem as músicas famosas', await page.getByText('Músicas famosas').isVisible() && await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).isVisible());
+  await page.getByRole('menuitemradio', { name: /^Jump/ }).click();
+  {
+    const sy = (await syProj()).synth;
+    check('preset Jump: polifônico, com chorus e reverb', sy.poly === 1 && sy.chm === 1 && sy.rvb === 30 && sy.voice === 100 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
+  }
+  await page.locator('.synth-meta').getByRole('button', { name: 'De onde vêm esses valores?' }).click();
+  check('fontes do preset de synth', await page.getByRole('dialog').getByRole('link').count() >= 2 && await page.getByRole('dialog').getByText(/Syntorial/).first().isVisible());
+  await shot('16-synth-fontes');
+  await page.keyboard.press('Escape');
+  await synthPeak();
+  for (const k of ['a', 'd', 'g']) await page.keyboard.down(k);
+  await page.waitForTimeout(500);
+  const pChord = await synthPeak();
+  for (const k of ['a', 'd', 'g']) await page.keyboard.up(k);
+  check('acorde no modo poli soa', pChord > 0.05, pChord.toFixed(3));
+  await page.getByRole('button', { name: /^Som do synth/ }).click();
+  await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).click();
+  check('preset Stranger Things liga o arpejador', (await syProj()).synth.arp === 3 && await page.getByRole('combobox', { name: 'Modo do arpejador' }).inputValue() === '3');
+  await page.waitForTimeout(1500);
+  {
+    // arpejo: com as teclas seguradas o som pulsa (liga e desliga a cada passo)
+    for (const k of ['a', 'd', 'g']) await page.keyboard.down(k);
+    const vals = [];
+    for (let i = 0; i < 16; i++) { await page.waitForTimeout(37); vals.push(await synthPeak()); }
+    for (const k of ['a', 'd', 'g']) await page.keyboard.up(k);
+    check('arpejador toca no teclado', Math.max(...vals) > 0.03, vals.map((v) => v.toFixed(2)).join(' '));
+  }
+  await shot('17-synth-famosos');
 
   console.log('\n== rascunho descartado');
   {

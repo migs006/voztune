@@ -63,14 +63,18 @@ function autotuneWorkletSource() {
     return 0;
   }
 
-  function oscSample(w, t, dt) {
+  // largura do pulso de cada forma (quadrada, pulso largo, pulso estreito)
+  const SY_PW = [0.5, 0.5, 0.5, 0.5, 0.3, 0.1];
+  const SY_UNI = 5;   // vozes de unison por oscilador (no máximo)
+  const SY_POLY = 6;  // vozes do modo polifônico
+
+  // pw: largura do pulso (só para as formas 3..5, que podem ter PWM)
+  function oscSample(w, t, dt, pw) {
     switch (w) {
       case 0: return 1 - 4 * Math.abs(t - 0.5);
       case 1: { const tri = 1 - 4 * Math.abs(t - 0.5); const saw = 2 * t - 1 - polyBlep(t, dt); return 0.5 * (tri + saw); }
       case 2: return 2 * t - 1 - polyBlep(t, dt);
-      case 3: return (t < 0.5 ? 1 : -1) + polyBlep(t, dt) - polyBlep(t < 0.5 ? t + 0.5 : t - 0.5, dt);
       default: {
-        const pw = w === 4 ? 0.3 : 0.1;
         let t2 = t + 1 - pw; if (t2 >= 1) t2 -= 1;
         return (t < pw ? 1 : -1) + polyBlep(t, dt) - polyBlep(t2, dt) - (2 * pw - 1);
       }
@@ -83,7 +87,7 @@ function autotuneWorkletSource() {
   class MoogVoice {
     constructor(sr) {
       this.sr = sr;
-      this.ph = new Float64Array(3);
+      this.ph = new Float64Array(3 * SY_UNI);   // fase de cada oscilador x voz de unison
       this.s = new Float64Array(4);       // estados do ladder
       this.midi = 60; this.target = 60;
       this.gate = false;
@@ -94,8 +98,14 @@ function autotuneWorkletSource() {
       this.pk = [0, 0, 0];
       this.ctr = 0;
       this.G = 0.5; this.g1 = 1.5; this.k = 0; this.comp = 1;
-      this.dt = new Float64Array(3);
+      this.dt = new Float64Array(3 * SY_UNI);
+      this.pw = new Float64Array(3);
+      this.pEnv = 0;                      // envelope de afinação (1 no ataque, cai até 0)
+      this.note = -1;                     // nota pedida (para o modo polifônico)
+      this.age = 0;
       this.setPatch({});
+      // unison: fases espalhadas (todas juntas soariam como uma só no começo)
+      for (let i = 0; i < this.ph.length; i++) this.ph[i] = (i % SY_UNI) === 0 ? 0 : ((i * 0.618034) % 1);
     }
 
     setPatch(q) {
@@ -118,6 +128,9 @@ function autotuneWorkletSource() {
       n.lfr = g('lfr', 5, 0.1, 20); n.lfw = Math.round(g('lfw', 0, 0, 2));
       n.lfp = g('lfp', 0, 0, 100); n.lff = g('lff', 0, 0, 100);
       n.glide = g('glide', 0, 0, 2000);
+      n.uni = Math.round(g('uni', 1, 1, SY_UNI)); n.uds = g('uds', 15, 0, 50);
+      n.pe = g('pe', 0, -24, 24); n.pd = g('pd', 60, 1, 5000);
+      n.lpw = g('lpw', 0, 0, 100);
       this.P = n;
       const sr = this.sr;
       this.cFA = envCoef(n.fa, sr) * 1.6 / 3; // ataque mira 1,25 (como no analógico): ~ln5 constantes de tempo
@@ -125,6 +138,8 @@ function autotuneWorkletSource() {
       this.cFD = envCoef(n.fd, sr); this.cFR = envCoef(n.fr, sr);
       this.cAD = envCoef(n.ad, sr); this.cAR = envCoef(n.ar, sr);
       this.cGl = n.glide > 0 ? envCoef(n.glide, sr / SY_CTRL) : 1;
+      this.cPE = envCoef(n.pd, sr / SY_CTRL);
+      this.uGain = 1 / Math.sqrt(n.uni);
       this.ctr = 0;
     }
 
@@ -133,8 +148,9 @@ function autotuneWorkletSource() {
       const sounding = this.gate || this.aEnv > 1e-3;
       this.target = note;
       if (!sounding || this.P.glide <= 0) this.midi = note;
-      if (!this.gate || retrig) { this.aStage = 1; this.fStage = 1; }
+      if (!this.gate || retrig) { this.aStage = 1; this.fStage = 1; this.pEnv = 1; }
       this.gate = true;
+      this.note = note;
       this.ctr = 0;
     }
 
@@ -158,11 +174,20 @@ function autotuneWorkletSource() {
       const lp = this.lfoPh;
       this.lfoVal = P.lfw === 0 ? 1 - 4 * Math.abs(lp - 0.5) : P.lfw === 1 ? (lp < 0.5 ? 1 : -1) : this.shVal;
       const vib = this.lfoVal * P.lfp * 0.02; // até ±2 semitons
-      const m = this.midi + vib;
+      const m = this.midi + vib + P.pe * this.pEnv;
+      this.pEnv -= this.cPE * this.pEnv;
+      const U = P.uni;
       for (let i = 0; i < 3; i++) {
         const o = i + 1;
         const f = 440 * Math.pow(2, (m + 12 * P['oc' + o] + P['st' + o] + P['fn' + o] / 100 - 69) / 12);
-        this.dt[i] = Math.min(0.45, f / sr);
+        // unison: vozes espalhadas por igual entre −uds e +uds cents
+        for (let u = 0; u < U; u++) {
+          const c = U > 1 ? P.uds * (2 * u / (U - 1) - 1) : 0;
+          this.dt[i * SY_UNI + u] = Math.min(0.45, f * Math.pow(2, c / 1200) / sr);
+        }
+        // PWM: o LFO abre e fecha o pulso (só nas formas de pulso)
+        const w = P['w' + o];
+        this.pw[i] = w >= 3 ? clamp(SY_PW[w] + this.lfoVal * P.lpw * 0.004, 0.05, 0.95) : 0.5;
       }
       // filtro: corte * envelope (até +5 oitavas) * teclado * LFO (até ±2 oitavas)
       const oct = this.fEnv * P.env * 0.05 + (P.kbd / 100) * (this.midi - 60) / 12 + this.lfoVal * P.lff * 0.02;
@@ -174,17 +199,19 @@ function autotuneWorkletSource() {
       this.comp = 1 + 0.6 * this.k; // compensa a perda de grave do ladder com ressonância
     }
 
-    /** Soma a voz em out[0..len) com ganho `gain`. */
-    render(out, len, gain) {
-      const P = this.P, ph = this.ph, dt = this.dt, s = this.s;
-      const lv1 = P.lv1 / 100, lv2 = P.lv2 / 100, lv3 = P.lv3 / 100, nz = P.nz / 100;
+    /** Soma a voz em out[off..off+len) com ganho `gain`. */
+    render(out, len, gain, off) {
+      const P = this.P, ph = this.ph, dt = this.dt, s = this.s, pwv = this.pw;
+      const U = P.uni, ug = this.uGain;
+      const lv1 = P.lv1 / 100 * ug, lv2 = P.lv2 / 100 * ug, lv3 = P.lv3 / 100 * ug, nz = P.nz / 100;
       const w1 = P.w1, w2 = P.w2, w3 = P.w3, pink = P.nzc === 1;
       const pre = 0.45 * (1 + 3 * P.drv / 100);
       const post = 1 / Math.tanh(Math.min(3, pre)) * 0.9;
       const fS = P.fs / 100, aS = P.as / 100;
       let aEnv = this.aEnv, fEnv = this.fEnv;
       let b0 = this.pk[0], b1 = this.pk[1], b2 = this.pk[2];
-      for (let i = 0; i < len; i++) {
+      const i0 = off || 0, end = i0 + len;
+      for (let i = i0; i < end; i++) {
         if (this.ctr-- <= 0) { this.aEnv = aEnv; this.fEnv = fEnv; this.control(); this.ctr = SY_CTRL - 1; }
         // envelopes
         if (this.fStage === 1) { fEnv += this.cFA * (1.25 - fEnv); if (fEnv >= 1) { fEnv = 1; this.fStage = 2; } }
@@ -196,10 +223,15 @@ function autotuneWorkletSource() {
         if (aEnv === 0 && this.aStage === 0) { continue; }
         // osciladores
         let x = 0;
-        if (lv1 > 0) x += lv1 * oscSample(w1, ph[0], dt[0]);
-        if (lv2 > 0) x += lv2 * oscSample(w2, ph[1], dt[1]);
-        if (lv3 > 0) x += lv3 * oscSample(w3, ph[2], dt[2]);
-        for (let j = 0; j < 3; j++) { ph[j] += dt[j]; if (ph[j] >= 1) ph[j] -= 1; }
+        for (let u = 0; u < U; u++) {
+          const a = u, b = SY_UNI + u, c = 2 * SY_UNI + u;
+          if (lv1 > 0) x += lv1 * oscSample(w1, ph[a], dt[a], pwv[0]);
+          if (lv2 > 0) x += lv2 * oscSample(w2, ph[b], dt[b], pwv[1]);
+          if (lv3 > 0) x += lv3 * oscSample(w3, ph[c], dt[c], pwv[2]);
+          ph[a] += dt[a]; if (ph[a] >= 1) ph[a] -= 1;
+          ph[b] += dt[b]; if (ph[b] >= 1) ph[b] -= 1;
+          ph[c] += dt[c]; if (ph[c] >= 1) ph[c] -= 1;
+        }
         const wn = this.rnd();
         if (nz > 0) {
           if (pink) {
@@ -231,15 +263,39 @@ function autotuneWorkletSource() {
 
   // Synth tocado pelo teclado (computador ou piano da tela) e faixa gravada.
   // Mensagens: patch, on/off (ao vivo), seq (toca a faixa a partir de um quadro), seqStop.
+  // Modos: mono (como o Minimoog: a última tecla manda, com legato) ou polifônico
+  // (até 6 notas), arpejador opcional e efeitos próprios (chorus, eco e reverb) em estéreo.
+  const SY_COMB = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]; // Freeverb (a 44,1 kHz)
+  const SY_ALLP = [556, 441, 341, 225];
+
   class MoogProcessor extends AudioWorkletProcessor {
     constructor(options) {
       super();
-      this.sr = sampleRate;
-      this.voice = new MoogVoice(this.sr);
+      const sr = sampleRate;
+      this.sr = sr;
+      this.voices = [];
+      for (let i = 0; i < SY_POLY; i++) this.voices.push(new MoogVoice(sr));
       this.vol = 0.8;
-      this.held = [];        // teclas ao vivo seguradas (prioridade à última)
+      this.bpm = 120;
+      this.poly = 0; this.arp = 0; this.aro = 1; this.arb = 0.25;
+      this.fx = { chm: 0, cho: 0, dly: 0, dlb: 0.5, dlf: 0, dlp: 0, rvb: 0, rvs: 50 };
+      this.held = [];        // teclas ao vivo seguradas (na ordem em que foram apertadas)
       this.seq = null;
       this.frame = 0;
+      this.ageC = 0;
+      this.mono = new Float32Array(128);
+      // arpejador
+      this.ar = { run: false, pos: 0, idx: 0, note: -1, step: 1, seed: 12345 };
+      // chorus (linha de atraso curta modulada)
+      this.chBuf = new Float32Array(Math.ceil(0.03 * sr) + 4); this.chW = 0; this.chPh = 0;
+      // eco (estéreo, até 2,5 s)
+      this.dN = Math.ceil(2.5 * sr) + 2;
+      this.dL = new Float32Array(this.dN); this.dR = new Float32Array(this.dN); this.dW = 0;
+      this.dLpL = 0; this.dLpR = 0;
+      // reverb (Freeverb: 8 filtros pente + 4 passa-tudo por lado)
+      const sc = sr / 44100, mk = (n) => ({ b: new Float32Array(Math.max(8, Math.round(n * sc))), i: 0, f: 0 });
+      this.rv = { cl: SY_COMB.map(mk), cr: SY_COMB.map((n) => mk(n + 23)), al: SY_ALLP.map(mk), ar: SY_ALLP.map((n) => mk(n + 23)) };
+      this.quiet = 0;
       this.port.onmessage = (e) => this.onMessage(e.data);
       // renderização offline: o som e a faixa vêm no construtor
       const o = options && options.processorOptions;
@@ -249,23 +305,38 @@ function autotuneWorkletSource() {
 
     onMessage(d) {
       if (!d) return;
-      const v = this.voice;
       if (d.type === 'patch' && d.patch) {
-        v.setPatch(d.patch);
-        if (typeof d.patch.keys === 'number' && isFinite(d.patch.keys)) this.vol = clamp(d.patch.keys, 0, 100) / 100;
+        const q = d.patch, num = (v, dflt, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : dflt);
+        for (const v of this.voices) v.setPatch(q);
+        this.vol = num(q.keys, this.vol * 100, 0, 100) / 100;
+        this.bpm = num(q.bpm, this.bpm, 30, 300);
+        const poly = Math.round(num(q.poly, this.poly, 0, 1)), arp = Math.round(num(q.arp, this.arp, 0, 4));
+        this.aro = Math.round(num(q.aro, this.aro, 1, 3));
+        this.arb = num(q.arb, this.arb, 1 / 8, 4);
+        const f = this.fx;
+        f.chm = Math.round(num(q.chm, f.chm, 0, 2)); f.cho = num(q.cho, f.cho, 0, 100);
+        f.dly = num(q.dly, f.dly, 0, 100); f.dlb = num(q.dlb, f.dlb, 1 / 8, 4);
+        f.dlf = num(q.dlf, f.dlf, 0, 90); f.dlp = Math.round(num(q.dlp, f.dlp, 0, 1));
+        f.rvb = num(q.rvb, f.rvb, 0, 100); f.rvs = num(q.rvs, f.rvs, 0, 100);
+        if (poly !== this.poly || arp !== this.arp) {
+          // trocou o modo: solta tudo e toca de novo o que estiver segurado no modo novo
+          for (const v of this.voices) v.noteOff();
+          this.ar.run = false; this.ar.note = -1; this.ar.idx = 0;
+          this.poly = poly; this.arp = arp;
+        }
+        this.refresh();
       } else if (d.type === 'on' && typeof d.n === 'number') {
         const i = this.held.indexOf(d.n);
         if (i >= 0) this.held.splice(i, 1);
         this.held.push(d.n);
-        v.noteOn(d.n, this.held.length === 1); // como no Minimoog: legato enquanto houver tecla segurada
+        this.refresh(d.n);
       } else if (d.type === 'off' && typeof d.n === 'number') {
         const i = this.held.indexOf(d.n);
         if (i >= 0) this.held.splice(i, 1);
-        if (this.held.length) v.noteOn(this.held[this.held.length - 1], false);
-        else if (!this.seqNote()) v.noteOff();
+        this.refresh();
       } else if (d.type === 'allOff') {
         this.held.length = 0;
-        if (!this.seqNote()) v.noteOff();
+        this.refresh();
       } else if (d.type === 'seq' && Array.isArray(d.notes)) {
         const ev = [];
         for (const nt of d.notes) {
@@ -274,20 +345,61 @@ function autotuneWorkletSource() {
         }
         ev.sort((a, b) => a.t - b.t || (a.on === b.on ? 0 : a.on ? 1 : -1));
         this.seq = { ev, idx: 0, start: d.start, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0, last: -1, held: [] };
+        this.refresh();
       } else if (d.type === 'seqStop') {
         this.seq = null;
-        if (!this.held.length) v.noteOff();
+        this.refresh();
       }
     }
 
-    seqNote() { return this.seq && this.seq.held.length ? this.seq.held[this.seq.held.length - 1] : null; }
+    /** Notas pedidas agora (teclado ao vivo + faixa), sem repetir. */
+    wanted() {
+      const s = this.seq ? this.seq.held : [];
+      const out = s.slice();
+      for (const n of this.held) { const k = out.indexOf(n); if (k >= 0) out.splice(k, 1); out.push(n); }
+      return out;
+    }
+
+    /** Liga numa voz livre (modo polifônico). Reaproveita a que já tocou essa nota. */
+    polyOn(n) {
+      const V = this.voices;
+      let best = null;
+      for (const v of V) if (v.note === n && !v.gate) { best = v; break; }
+      if (!best) for (const v of V) if (!v.active) { best = v; break; }
+      if (!best) for (const v of V) if (!v.gate && (!best || v.age < best.age)) best = v;
+      if (!best) for (const v of V) if (!best || v.age < best.age) best = v;
+      best.noteOn(n, true);
+      best.age = ++this.ageC;
+    }
+    polyOff(n) { for (const v of this.voices) if (v.gate && v.note === n) v.noteOff(); }
+
+    /** Faz as vozes tocarem o que está pedido. `fresh`: tecla recém-apertada (redispara). */
+    refresh(fresh) {
+      if (this.arp > 0) return; // o arpejador lê as notas pedidas a cada passo
+      const want = this.wanted();
+      if (this.poly) {
+        for (const v of this.voices) if (v.gate && want.indexOf(v.note) < 0) v.noteOff();
+        for (const n of want) {
+          let on = false;
+          for (const v of this.voices) if (v.gate && v.note === n) { on = true; break; }
+          if (!on) this.polyOn(n);
+        }
+        return;
+      }
+      // mono: a última tecla manda; legato enquanto já houver nota soando (como no Minimoog)
+      const v = this.voices[0];
+      const top = this.held.length ? this.held[this.held.length - 1] : want.length ? want[want.length - 1] : null;
+      if (top === null) { v.noteOff(); return; }
+      if (!v.gate) v.noteOn(top, true);
+      else if (top !== v.note || fresh === top) v.noteOn(top, false);
+    }
 
     // avança a faixa até a posição `p1` (s na linha do tempo do projeto)
     runSeq(p0, p1) {
-      const q = this.seq, v = this.voice;
+      const q = this.seq;
       if (p1 < q.last) { // deu a volta (loop)
         q.idx = 0; q.held.length = 0;
-        if (!this.held.length) v.noteOff();
+        this.refresh();
       }
       if (q.last < 0) {
         // começou no meio da faixa: pula o que já passou e liga a nota que estiver soando
@@ -298,41 +410,164 @@ function autotuneWorkletSource() {
           if (e.on) { if (k < 0) q.held.push(e.n); } else if (k >= 0) q.held.splice(k, 1);
         }
         q.idx = idx;
-        if (q.held.length && !this.held.length) v.noteOn(q.held[q.held.length - 1], true);
+        this.refresh();
       }
       q.last = p1;
       while (q.idx < q.ev.length && q.ev[q.idx].t < p1) {
         const e = q.ev[q.idx++];
         const k = q.held.indexOf(e.n);
-        if (e.on) {
-          if (k >= 0) q.held.splice(k, 1);
-          q.held.push(e.n);
-          if (!this.held.length) v.noteOn(e.n, q.held.length === 1);
-        } else {
-          if (k >= 0) q.held.splice(k, 1);
-          if (this.held.length) continue;
-          if (q.held.length) v.noteOn(q.held[q.held.length - 1], false);
-          else v.noteOff();
+        if (k >= 0) q.held.splice(k, 1);
+        if (e.on) q.held.push(e.n);
+        // nota repetida na faixa: redispara (no mono, o legato não redisparia)
+        if (e.on && !this.poly && !this.held.length && this.voices[0].gate && this.voices[0].note === e.n) this.voices[0].noteOff();
+        this.refresh(e.on ? e.n : undefined);
+      }
+    }
+
+    // ------------------------------------------------------------ arpejador
+    arpList() {
+      const base = this.wanted().slice().sort((a, b) => a - b);
+      const up = [];
+      for (let o = 0; o < this.aro; o++) for (const n of base) up.push(n + 12 * o);
+      if (this.arp === 2) return up.reverse();
+      if (this.arp === 3 && up.length > 2) return up.concat(up.slice(1, -1).reverse());
+      return up;
+    }
+    arpOn(n) { if (this.poly) this.polyOn(n); else this.voices[0].noteOn(n, true); this.ar.note = n; }
+    arpOff() { const a = this.ar; if (a.note < 0) return; if (this.poly) this.polyOff(a.note); else this.voices[0].noteOff(); a.note = -1; }
+
+    /** Toca as vozes em mono[0..len), com os passos do arpejador na amostra certa. */
+    renderVoices(m, len) {
+      const g = this.vol * (this.poly ? 0.6 : 1);
+      const a = this.ar;
+      if (this.arp > 0) {
+        const want = this.wanted().length > 0;
+        if (!want && a.run) { this.arpOff(); a.run = false; a.idx = 0; }
+        else if (want && !a.run) { a.run = true; a.pos = 0; }
+        a.step = Math.max(16, Math.round(this.arb * 60 / this.bpm * this.sr));
+      }
+      let i = 0;
+      while (i < len) {
+        let n = len - i;
+        if (this.arp > 0 && a.run) {
+          if (a.pos === 0) {
+            const L = this.arpList();
+            if (L.length) {
+              let k;
+              if (this.arp === 4) { a.seed = (a.seed * 1103515245 + 12345) & 0x7fffffff; k = a.seed % L.length; }
+              else k = a.idx % L.length;
+              a.idx++;
+              this.arpOff();
+              this.arpOn(L[k]);
+            }
+          }
+          const gate = a.step >> 1;
+          const nextEv = a.pos < gate ? gate - a.pos : a.step - a.pos;
+          n = Math.min(n, nextEv);
         }
+        for (const v of this.voices) if (v.active) v.render(m, n, g, i);
+        i += n;
+        if (this.arp > 0 && a.run) {
+          a.pos += n;
+          if (a.pos === (a.step >> 1)) this.arpOff();
+          if (a.pos >= a.step) a.pos = 0;
+        }
+      }
+    }
+
+    // ------------------------------------------------------------ efeitos
+    effects(m, L, R, len) {
+      const f = this.fx, sr = this.sr;
+      // chorus estilo Juno: dois atrasos de ~1,7 a 5,3 ms que oscilam em sentidos opostos
+      if (f.chm > 0 && f.cho > 0) {
+        const B = this.chBuf, N = B.length, wet = f.cho / 100, norm = 1 / (1 + 0.5 * wet);
+        const inc = (f.chm === 1 ? 0.5 : 0.83) / sr;
+        const c = 3.5e-3 * sr, dep = 1.85e-3 * sr;
+        let w = this.chW, ph = this.chPh;
+        for (let i = 0; i < len; i++) {
+          B[w] = m[i];
+          ph += inc; if (ph >= 1) ph -= 1;
+          const tri = 1 - 4 * Math.abs(ph - 0.5);
+          let r = w - (c + dep * tri); if (r < 0) r += N;
+          let ri = r | 0, fr = r - ri; let a = B[ri], b = B[ri + 1 < N ? ri + 1 : 0];
+          const tl = a + (b - a) * fr;
+          r = w - (c - dep * tri); if (r < 0) r += N;
+          ri = r | 0; fr = r - ri; a = B[ri]; b = B[ri + 1 < N ? ri + 1 : 0];
+          const tr = a + (b - a) * fr;
+          L[i] = (m[i] + wet * tl) * norm; R[i] = (m[i] + wet * tr) * norm;
+          if (++w >= N) w = 0;
+        }
+        this.chW = w; this.chPh = ph;
+      } else { L.set(m.subarray(0, len)); R.set(m.subarray(0, len)); }
+      // eco no tempo da música (pingue-pongue: a primeira repetição sai na direita)
+      if (f.dly > 0) {
+        const dL = this.dL, dR = this.dR, N = this.dN;
+        const D = clamp(Math.round(f.dlb * 60 / this.bpm * sr), 1, N - 2);
+        const fb = f.dlf / 100, mix = f.dly / 100, lpA = 1 - Math.exp(-2 * Math.PI * 4500 / sr);
+        let w = this.dW, lpL = this.dLpL, lpR = this.dLpR;
+        for (let i = 0; i < len; i++) {
+          let r = w - D; if (r < 0) r += N;
+          const oL = dL[r], oR = dR[r];
+          lpL += lpA * (oL - lpL); lpR += lpA * (oR - lpR);
+          if (f.dlp) { dR[w] = 0.5 * (L[i] + R[i]) + fb * lpL; dL[w] = fb * lpR; }
+          else { dL[w] = L[i] + fb * lpL; dR[w] = R[i] + fb * lpR; }
+          L[i] += mix * oL; R[i] += mix * oR;
+          if (++w >= N) w = 0;
+        }
+        if (Math.abs(lpL) < 1e-20) lpL = 0; if (Math.abs(lpR) < 1e-20) lpR = 0;
+        this.dW = w; this.dLpL = lpL; this.dLpR = lpR;
+      }
+      // reverb (Freeverb)
+      if (f.rvb > 0) {
+        const rv = this.rv, fb = 0.7 + 0.28 * f.rvs / 100, damp = 0.3, wet = f.rvb / 100 * 0.9;
+        for (let i = 0; i < len; i++) {
+          const x = (L[i] + R[i]) * 0.015;
+          let yl = 0, yr = 0;
+          for (let j = 0; j < 8; j++) {
+            let c = rv.cl[j], o = c.b[c.i]; c.f = o * (1 - damp) + c.f * damp; c.b[c.i] = x + c.f * fb; if (++c.i >= c.b.length) c.i = 0; yl += o;
+            c = rv.cr[j]; o = c.b[c.i]; c.f = o * (1 - damp) + c.f * damp; c.b[c.i] = x + c.f * fb; if (++c.i >= c.b.length) c.i = 0; yr += o;
+          }
+          for (let j = 0; j < 4; j++) {
+            let a = rv.al[j], o = a.b[a.i]; a.b[a.i] = yl + o * 0.5; yl = o - yl; if (++a.i >= a.b.length) a.i = 0;
+            a = rv.ar[j]; o = a.b[a.i]; a.b[a.i] = yr + o * 0.5; yr = o - yr; if (++a.i >= a.b.length) a.i = 0;
+          }
+          L[i] += wet * yl; R[i] += wet * yr;
+        }
+        for (const c of rv.cl.concat(rv.cr)) if (Math.abs(c.f) < 1e-20) c.f = 0;
       }
     }
 
     process(inputs, outputs) {
       const output = outputs[0];
       if (!output || !output.length) return true;
-      const out = output[0];
-      const len = out.length;
+      const L = output[0], R = output.length > 1 ? output[1] : null;
+      const len = L.length;
       const frame = typeof currentFrame === 'number' ? currentFrame : this.frame;
       this.frame = frame + len;
-      out.fill(0);
       const q = this.seq;
       if (q && frame + len > q.start) {
         let p0 = q.pos0 + (frame - q.start) / this.sr;
         if (q.loop > 0) p0 %= q.loop;
         this.runSeq(p0, p0 + len / this.sr);
       }
-      if (this.voice.active) this.voice.render(out, len, this.vol);
-      for (let ch = 1; ch < output.length; ch++) output[ch].set(out);
+      if (this.mono.length < len) this.mono = new Float32Array(len);
+      const m = this.mono;
+      m.fill(0, 0, len);
+      let any = false;
+      for (const v of this.voices) if (v.active) { any = true; break; }
+      if (any || (this.arp > 0 && this.wanted().length)) { this.renderVoices(m, len); this.quiet = 0; }
+      const f = this.fx;
+      const hasFx = (f.chm > 0 && f.cho > 0) || f.dly > 0 || f.rvb > 0;
+      // sem notas e com o rabo dos efeitos já apagado: não gasta processamento
+      if (!any && this.quiet > 6 * this.sr) { L.fill(0); if (R) R.fill(0); for (let ch = 2; ch < output.length; ch++) output[ch].fill(0); return true; }
+      if (!any) this.quiet += len;
+      if (!hasFx) { L.set(m.subarray(0, len)); if (R) R.set(m.subarray(0, len)); }
+      else {
+        const RR = R || (this.tmpR && this.tmpR.length >= len ? this.tmpR : (this.tmpR = new Float32Array(len)));
+        this.effects(m, L, RR, len);
+        if (!R) for (let i = 0; i < len; i++) L[i] = 0.5 * (L[i] + RR[i]);
+      }
+      for (let ch = 2; ch < output.length; ch++) output[ch].set(L);
       return true;
     }
   }

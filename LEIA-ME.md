@@ -68,7 +68,8 @@ Aparece o **teclado do coro** embaixo do gráfico:
 
 ## Synth (estilo Minimoog)
 
-A aba **Synth** do editor tem um sintetizador monofônico inspirado no Minimoog:
+A aba **Synth** do editor tem um sintetizador inspirado no Minimoog, com alguns recursos de synths
+posteriores (Oberheim, Juno) para chegar nos sons de músicas famosas:
 
 | Parte | O que tem |
 |---|---|
@@ -78,9 +79,18 @@ A aba **Synth** do editor tem um sintetizador monofônico inspirado no Minimoog:
 | Envelopes | ADSR do filtro e ADSR do volume |
 | LFO | Triângulo, quadrada ou aleatório; velocidade, vibrato (afinação) e no filtro |
 | Glide | Desliza de uma nota para a outra enquanto a anterior ainda soa |
+| Vozes | **Mono** (a última tecla manda, com legato) ou **Poli** (até 6 notas, para acordes); **unison** de até 5 vozes desafinadas por oscilador (o som "supersaw") |
+| PWM | O LFO abre e fecha a largura das ondas de pulso (o som que "gira" do Juno e do SH-101) |
+| Envelope de afinação | A nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808 |
+| Arpejador | Sobe, desce, sobe e desce ou aleatório, de 1 a 3 oitavas, na divisão escolhida e no BPM do projeto |
+| Efeitos do synth | Chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
 
-Os **sons prontos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad lento, Ácido) são
-pontos de partida; trocar o som não mexe nos dois volumes de saída:
+O menu **Som** tem os **sons básicos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad
+lento, Ácido) e os **sons de músicas famosas**: Jump, The Final Countdown, Axel F, G-funk (Nuthin'
+but a G Thang), I Feel Love, Sweet Dreams, Take On Me, Blinding Lights, Levels, Da Funk, Lucky Man,
+Popcorn, Cars, o arpejo de Stranger Things e o 808 do trap. Como nos presets de voz, cada um mostra o
+selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
+(detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 
 - **Na voz**: o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto
   com a voz: ao vivo, na gravação e na exportação. Em 100% ele fica com o mesmo volume da voz.
@@ -210,8 +220,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 170 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, nível, CPU)
-npm run test:e2e     # 96 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 196 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, nível, CPU)
+npm run test:e2e     # 102 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
