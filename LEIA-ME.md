@@ -151,10 +151,17 @@ O Formant e o Harmonizador têm dois motores, escolhidos sozinhos:
 - **Ao vivo (microfone):** PSOLA, que atrasa pouco. Cada voz do coro tem o timbre um pouco
   diferente e uma afinação que oscila devagar (±4 cents), para soar como cantores diferentes.
 - **Arquivo e exportação:** [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/),
-  que muda a altura no domínio da frequência e mantém o timbre (vozes do coro mais limpas,
-  principalmente as graves, e Formant sem chiado). Ele soma 0,12 s de atraso, compensado no beat,
+  que muda a altura no domínio da frequência e preserva o timbre de cada voz do coro (o PSOLA
+  sofre mais nas vozes graves e em Formant alto). Ele soma 0,12 s de atraso, compensado no beat,
   no synth e no corte da exportação, então nada sai desalinhado. A correção de afinação continua
   a mesma nos dois.
+
+### Reverb (painel de efeitos)
+
+O reverb da voz é algorítmico: reflexões iniciais que dependem do tamanho da sala, difusão e uma
+cauda de 8 linhas realimentadas que oscilam devagar (soa vivo, sem eco metálico). **Tamanho** é o
+tempo para a cauda cair 60 dB; **Escurecer** faz os agudos sumirem antes dos graves;
+**Pré-atraso** espera antes do ambiente começar. Mudar os controles é instantâneo.
 
 ## Como deixar a voz mais robótica (estilo Travis / T-Pain)
 
@@ -220,7 +227,7 @@ studio/                código-fonte da interface (React + TypeScript)
   src/styles/          CSS
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
 js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA) e o synth (Moog), roda no AudioWorklet
-js/effects.js          cadeia de efeitos (Web Audio)
+js/effects.js          cadeia de efeitos (Web Audio); o reverb dela roda no AudioWorklet (dsp-worklet.js)
 js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
 js/wav.js, js/mp3.js   exportação WAV e MP3
@@ -235,7 +242,7 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 228 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, nível, CPU)
+npm test             # 260 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, nível, CPU)
 npm run test:e2e     # 105 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 

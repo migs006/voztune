@@ -585,6 +585,207 @@ function autotuneWorkletSource() {
     }
   }
 
+
+  // ---------------------------------------------------------------- reverb
+  // Reverb algorítmico da cadeia de efeitos da voz (substitui a convolução com ruído):
+  // reflexões iniciais (8 ecos que dependem do tamanho da sala) + difusão (4 passa-tudo,
+  // como no plate de Dattorro) + cauda numa rede de 8 linhas de atraso realimentadas
+  // por uma matriz de Hadamard (FDN), com as linhas oscilando devagar (cauda viva, sem
+  // som metálico) e filtro em cada linha: os agudos morrem antes dos graves.
+  const RV_MS = [31.3, 37.1, 41.9, 47.3, 53.9, 59.1, 66.7, 73.3];   // linhas (sala média)
+  const RV_RATE = [0.13, 0.21, 0.29, 0.37, 0.17, 0.25, 0.33, 0.41]; // Hz da oscilação
+  const RV_AP_MS = [4.77, 3.59, 12.73, 9.31];
+  const RV_AP_G = [0.75, 0.75, 0.625, 0.625];
+  // reflexões iniciais: tempo (ms, sala média), ganho, lado (0 = esquerda, 1 = direita)
+  const RV_ER = [[7.1, 0.62, 0], [11.3, 0.55, 1], [16.9, 0.47, 0], [23.3, 0.42, 1], [29.9, 0.36, 0], [37.7, 0.3, 1], [43.1, 0.26, 0], [53.7, 0.2, 1]];
+  const RV_SCALE_MAX = 1.4;
+  // Energia da resposta ao impulso com ganho 1 (medida a 44,1 kHz, escurecer 50%):
+  // cauda, por segundo de queda, em cada tamanho de RV_TAIL_T; reflexões iniciais.
+  // Servem para o reverb ter a mesma energia da convolução que ele substitui.
+  const RV_TAIL_T = [0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12];
+  const RV_TAIL_E = [14.8231, 8.3389, 6.4247, 4.9843, 4.0807, 3.6018, 2.9751, 2.4843, 1.9567, 1.6261, 1.4735, 1.4321, 1.3885];
+  const RV_ER_E = 1.0286;
+  // Com voz (medido no Chromium com fala gravada) a energia igual ainda soava mais alta
+  // que a convolução, porque a cauda guarda mais energia nos médios: correção em dB por
+  // tamanho (com escurecer 0%) mais um ajuste pelo escurecer (em 0, 35, 70 e 100%).
+  const RV_CORR_T = [0.3, 0.6, 1.2, 2.4, 4.8, 8];
+  const RV_CORR_DB = [-0.58, 0.03, 0.38, 0.67, 0.99, 1.23];
+  const RV_CORR_DD = [0, 0.35, 0.7, 1];
+  const RV_CORR_DDB = [0, -0.07, -0.2, -0.51];
+  /** Interpola y(T) numa tabela com T em escala logarítmica; `geo`: y também em log. */
+  function rvTable(X, Y, T, geo) {
+    if (T <= X[0]) return Y[0];
+    for (let i = 1; i < X.length; i++) {
+      if (T <= X[i]) {
+        const f = Math.log(T / X[i - 1]) / Math.log(X[i] / X[i - 1]);
+        return geo ? Y[i - 1] * Math.pow(Y[i] / Y[i - 1], f) : Y[i - 1] + (Y[i] - Y[i - 1]) * f;
+      }
+    }
+    return Y[Y.length - 1];
+  }
+
+  class ReverbProcessor extends AudioWorkletProcessor {
+    static get parameterDescriptors() {
+      return [
+        // tempo para a cauda cair 60 dB (s) e escurecimento (%)
+        { name: 'size', defaultValue: 1.2, minValue: 0.1, maxValue: 12, automationRate: 'k-rate' },
+        { name: 'damp', defaultValue: 50, minValue: 0, maxValue: 100, automationRate: 'k-rate' },
+      ];
+    }
+
+    constructor() {
+      super();
+      const sr = sampleRate;
+      this.sr = sr;
+      this.dep = 0.0004 * sr; // oscilação das linhas: ±0,2 ms (cerca de 1 cent)
+      this.lines = RV_MS.map((ms) => {
+        let n = 1;
+        while (n < ms * RV_SCALE_MAX * sr / 1000 + this.dep + 8) n <<= 1;
+        return new Float32Array(n);
+      });
+      this.w = 0;
+      this.d = new Float64Array(8);     // atraso atual de cada linha (amostras)
+      this.f = new Float64Array(8);     // estado do filtro de cada linha
+      this.apz = new Float64Array(8);   // estado do passa-tudo de leitura de cada linha
+      this.fa = new Float64Array(8);
+      this.fb = new Float64Array(8);
+      this.ph = RV_RATE.map((_, k) => k * 0.77);
+      this.mod0 = new Float64Array(8);
+      this.mod1 = new Float64Array(8);
+      this.modD = new Float64Array(8);
+      this.v = new Float64Array(8);
+      this.ap = RV_AP_MS.map((ms) => ({ b: new Float32Array(Math.max(1, Math.round(ms * sr / 1000))), i: 0 }));
+      let n = 1;
+      while (n < 60 * RV_SCALE_MAX * sr / 1000 + 4) n <<= 1;
+      this.er = new Float32Array(n);
+      this.erT = new Int32Array(RV_ER.length);
+      this.inA = Math.exp(-2 * Math.PI * Math.min(13000, 0.45 * sr) / sr);
+      this.inLp = 0;
+      this.size = -1; this.damp = -1;
+      this.quiet = 0;
+      this.gT = 0; this.gE = 0;
+    }
+
+    /** Atrasos, reflexões e filtros para o tempo de queda T (s) e escurecimento d (0..1). */
+    coefs(T, d) {
+      const sr = this.sr;
+      // sala pequena: ecos mais próximos e mais densos; grande: mais espaçados
+      const sc = clamp(0.55 + 0.2 * T, 0.6, RV_SCALE_MAX);
+      for (let k = 0; k < 8; k++) this.d[k] = RV_MS[k] * sc * sr / 1000;
+      for (let k = 0; k < RV_ER.length; k++) this.erT[k] = Math.round(RV_ER[k][0] * sc * sr / 1000);
+      // os agudos (perto de Nyquist) caem 60 dB em Tn; os graves, em T
+      const Tn = Math.max(0.06, T * (1 - 0.6 * d));
+      for (let k = 0; k < 8; k++) {
+        const L = this.d[k];
+        const g0 = Math.pow(10, -3 * L / (T * sr)), g1 = Math.pow(10, -3 * L / (Tn * sr));
+        const a = (g0 - g1) / (g0 + g1);
+        this.fa[k] = a; this.fb[k] = g0 * (1 - a);
+      }
+      // Volume: a convolução antiga (normalizada como no Chrome) tinha energia
+      // 2·(0,00125·44100)²/sr por segundo de queda. A cauda fica com a maior parte e as
+      // reflexões iniciais com uma fração que diminui em salas maiores.
+      const cOld = 2 * Math.pow(0.00125 * 44100, 2) / sr;
+      const frac = clamp(0.3 - 0.04 * T, 0.08, 0.28);
+      let cd = 0;
+      for (let i = 1; i < 4; i++) {
+        if (d <= RV_CORR_DD[i]) { const f = (d - RV_CORR_DD[i - 1]) / (RV_CORR_DD[i] - RV_CORR_DD[i - 1]); cd = RV_CORR_DDB[i - 1] + f * (RV_CORR_DDB[i] - RV_CORR_DDB[i - 1]); break; }
+      }
+      const corr = Math.pow(10, -(rvTable(RV_CORR_T, RV_CORR_DB, T, false) + cd) / 20);
+      this.gT = corr * Math.sqrt((1 - frac) * cOld / rvTable(RV_TAIL_T, RV_TAIL_E, T, true));
+      this.gE = corr * Math.sqrt(frac * cOld * T / RV_ER_E);
+      this.size = T; this.damp = d;
+    }
+
+    process(inputs, outputs, parameters) {
+      const out = outputs[0];
+      if (!out || !out.length) return true;
+      const L = out[0], R = out.length > 1 ? out[1] : null, len = L.length;
+      const inp = inputs[0];
+      const iL = inp && inp.length ? inp[0] : null, iR = inp && inp.length > 1 ? inp[1] : iL;
+      const T = clamp(parameters.size[0], 0.1, 12), d = clamp(parameters.damp[0], 0, 100) / 100;
+      if (T !== this.size || d !== this.damp) this.coefs(T, d);
+      // sem entrada e com a cauda já apagada: não gasta processamento
+      let any = false;
+      if (iL) for (let i = 0; i < len; i++) if (iL[i] !== 0 || iR[i] !== 0) { any = true; break; }
+      if (any) this.quiet = 0; else this.quiet += len;
+      if (this.quiet > (T + 0.3) * this.sr) {
+        L.fill(0); if (R) R.fill(0);
+        for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
+        return true;
+      }
+      const sr = this.sr, dep = this.dep, lines = this.lines, D = this.d, F = this.f, FA = this.fa, FB = this.fb, AP = this.apz;
+      const v = this.v, er = this.er, erM = er.length - 1, erT = this.erT, ap = this.ap;
+      // oscilação das linhas: calculada no começo e no fim do bloco e interpolada
+      const m0 = this.mod0, m1 = this.mod1, dm = this.modD;
+      for (let k = 0; k < 8; k++) {
+        this.ph[k] += 2 * Math.PI * RV_RATE[k] * len / sr;
+        if (this.ph[k] > 2 * Math.PI) this.ph[k] -= 2 * Math.PI;
+        m1[k] = dep * (0.5 + 0.5 * Math.sin(this.ph[k]));
+        dm[k] = (m1[k] - m0[k]) / len;
+      }
+      const ia = this.inA, gT = this.gT * Math.SQRT1_2, gE = this.gE;
+      let w = this.w, lp = this.inLp;
+      for (let i = 0; i < len; i++) {
+        const x0 = iL ? 0.5 * (iL[i] + iR[i]) : 0;
+        lp = x0 + ia * (lp - x0);
+        // reflexões iniciais
+        er[w & erM] = lp;
+        let eL = 0, eR = 0;
+        for (let k = 0; k < RV_ER.length; k++) {
+          const e = RV_ER[k], val = er[(w - erT[k]) & erM] * e[1];
+          if (e[2]) eR += val; else eL += val;
+        }
+        // difusão
+        let x = lp;
+        for (let k = 0; k < 4; k++) {
+          const a = ap[k], bo = a.b[a.i], gk = RV_AP_G[k];
+          const y = bo - gk * x;
+          a.b[a.i] = x + gk * y;
+          if (++a.i >= a.b.length) a.i = 0;
+          x = y;
+        }
+        // cauda (FDN 8x8)
+        for (let k = 0; k < 8; k++) {
+          const buf = lines[k], M = buf.length - 1;
+          // atraso fracionário por passa-tudo de 1ª ordem (Thiran): não tira agudos
+          // (interpolação linear ou cúbica escureceria a cauda a cada volta)
+          const dl = D[k] - m0[k] - dm[k] * i;
+          const Mi = Math.floor(dl - 0.5), del = dl - Mi; // del em [0,5; 1,5)
+          const eta = (1 - del) / (1 + del);
+          const o = eta * (buf[(w - Mi) & M] - AP[k]) + buf[(w - Mi - 1) & M];
+          AP[k] = o;
+          v[k] = o;
+          F[k] = FB[k] * o + FA[k] * F[k];
+        }
+        const oL = v[0] - v[1] + v[2] - v[3] + v[4] - v[5] + v[6] - v[7];
+        const oR = v[0] + v[1] - v[2] - v[3] + v[4] + v[5] - v[6] - v[7];
+        // Hadamard 8x8 (3 estágios de borboletas)
+        let a0 = F[0] + F[1], a1 = F[0] - F[1], a2 = F[2] + F[3], a3 = F[2] - F[3];
+        let a4 = F[4] + F[5], a5 = F[4] - F[5], a6 = F[6] + F[7], a7 = F[6] - F[7];
+        let b0 = a0 + a2, b1 = a1 + a3, b2 = a0 - a2, b3 = a1 - a3;
+        let b4 = a4 + a6, b5 = a5 + a7, b6 = a4 - a6, b7 = a5 - a7;
+        const xi = x * 0.5, s8 = 0.35355339059327373;
+        lines[0][w & (lines[0].length - 1)] = (b0 + b4) * s8 + xi;
+        lines[1][w & (lines[1].length - 1)] = (b1 + b5) * s8 - xi;
+        lines[2][w & (lines[2].length - 1)] = (b2 + b6) * s8 + xi;
+        lines[3][w & (lines[3].length - 1)] = (b3 + b7) * s8 - xi;
+        lines[4][w & (lines[4].length - 1)] = (b0 - b4) * s8 + xi;
+        lines[5][w & (lines[5].length - 1)] = (b1 - b5) * s8 - xi;
+        lines[6][w & (lines[6].length - 1)] = (b2 - b6) * s8 + xi;
+        lines[7][w & (lines[7].length - 1)] = (b3 - b7) * s8 - xi;
+        L[i] = gT * oL + gE * eL;
+        if (R) R[i] = gT * oR + gE * eR;
+        w = (w + 1) | 0;
+        if (w > 0x3fffffff) w = 0;
+      }
+      for (let k = 0; k < 8; k++) { m0[k] = m1[k]; if (Math.abs(F[k]) < 1e-20) F[k] = 0; if (Math.abs(AP[k]) < 1e-20) AP[k] = 0; }
+      this.w = w;
+      this.inLp = Math.abs(lp) < 1e-20 ? 0 : lp;
+      for (let ch = 2; ch < out.length; ch++) out[ch].set(L);
+      return true;
+    }
+  }
+
   class AutotuneProcessor extends AudioWorkletProcessor {
     constructor(options) {
       super();
@@ -1630,6 +1831,7 @@ function autotuneWorkletSource() {
   registerProcessor('autotune-processor', AutotuneProcessor);
   registerProcessor('recorder-processor', RecorderProcessor);
   registerProcessor('moog-processor', MoogProcessor);
+  registerProcessor('reverb-processor', ReverbProcessor);
 }
 
 if (typeof module !== 'undefined' && module.exports) {

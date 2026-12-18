@@ -736,6 +736,81 @@ async function hqTests() {
   }
 }
 
+// 12) Reverb algorítmico da cadeia de efeitos (substituiu a convolução com ruído)
+function reverbTests() {
+  // resposta do reverb a um impulso (ou a `sig`), em estéreo
+  const rv = (sr, size, damp, secs, sig) => {
+    const { registry } = loadProcessors(sr);
+    const P = new registry['reverb-processor']();
+    const N = Math.ceil(secs * sr / 128) * 128, L = new Float32Array(N), R = new Float32Array(N);
+    const oL = new Float32Array(128), oR = new Float32Array(128), x = new Float32Array(128);
+    for (let i = 0; i < N; i += 128) {
+      x.fill(0);
+      if (sig) { for (let k = 0; k < 128; k++) x[k] = i + k < sig.length ? sig[i + k] : 0; } else if (i === 0) x[0] = 1;
+      const pr = typeof size === 'function' ? size(i / sr) : { size: [size], damp: [damp] };
+      P.process([[x, x]], [[oL, oR]], pr);
+      L.set(oL, i); R.set(oR, i);
+    }
+    return { L, R, P };
+  };
+  // tempo de queda pela integral de Schroeder (de -5 a -25 dB, extrapolado para 60 dB)
+  const rt = (h, sr) => {
+    const e = new Float64Array(h.length); let acc = 0;
+    for (let i = h.length - 1; i >= 0; i--) { acc += h[i] * h[i]; e[i] = acc; }
+    let a = -1;
+    for (let i = 0; i < h.length; i++) { const d = 10 * Math.log10(e[i] / e[0]); if (a < 0 && d <= -5) a = i; if (d <= -25) return 3 * (i - a) / sr; }
+    return NaN;
+  };
+  const lowp = (h, sr, f) => { const a = Math.exp(-2 * Math.PI * f / sr); let z = 0; return h.map((v) => (z = (1 - a) * v + a * z)); };
+  const highp = (h, sr, f) => { const lo = lowp(h, sr, f); return h.map((v, i) => v - lo[i]); };
+  const energy = (h) => { let e = 0; for (const v of h) e += v * v; return e; };
+  for (const sr of [44100, 48000]) {
+    console.log(`\n=== reverb, sampleRate ${sr} ===`);
+    for (const [T, d] of [[0.5, 50], [1.2, 50], [3.5, 70], [6, 30]]) {
+      const { L, R } = rv(sr, T, d, T * 2.2 + 0.5);
+      const tl = rt(lowp(L, sr, 500), sr);
+      check(`reverb ${T} s: os graves caem 60 dB em ~${T} s`, Math.abs(tl / T - 1) < 0.15, `${tl.toFixed(2)} s`);
+      // mesma energia da convolução antiga (normalizada como no Chrome: 2·(0,00125·44100)²/sr por segundo)
+      const ratio = (energy(L) + energy(R)) / (2 * Math.pow(0.00125 * 44100, 2) / sr * T);
+      const dB = 10 * Math.log10(ratio);
+      check(`reverb ${T} s: volume parecido com o da convolução antiga`, dB > -4.5 && dB < 0.5, `${dB.toFixed(2)} dB (com voz é corrigido para ~0 dB)`);
+      let c = 0, a = 0, b = 0; const s0 = Math.round(0.1 * sr);
+      for (let i = s0; i < s0 + sr * 0.5; i++) { c += L[i] * R[i]; a += L[i] * L[i]; b += R[i] * R[i]; }
+      check(`reverb ${T} s: esquerda e direita diferentes (estéreo)`, Math.abs(c / Math.sqrt(a * b)) < 0.3, (c / Math.sqrt(a * b)).toFixed(3));
+    }
+    {
+      // escurecer: com 100% os agudos morrem bem antes; com 0% quase junto com os graves
+      const d0 = rv(sr, 2, 0, 5).L, d1 = rv(sr, 2, 100, 5).L;
+      const h0 = rt(highp(d0, sr, 4000), sr), h1 = rt(highp(d1, sr, 4000), sr);
+      check('reverb: escurecer encurta a cauda dos agudos', h1 < 0.75 * h0 && h0 > 1.5, `agudos ${h0.toFixed(2)} s -> ${h1.toFixed(2)} s`);
+    }
+    {
+      // a cauda some e depois o processador para de gastar (saída zerada)
+      const x = synthVoice(sr, 0.5, () => 220);
+      const { L, P } = rv(sr, 1, 50, 3, x);
+      let fin = true; for (const v of L) if (!isFinite(v)) fin = false;
+      const tail = rms(L, Math.round(2.6 * sr), Math.round(0.2 * sr)), body = rms(L, Math.round(0.3 * sr), Math.round(0.2 * sr));
+      check('reverb: cauda some e o processador descansa', fin && body > 0.005 && tail === 0 && P.quiet > 0, `meio ${body.toFixed(4)}, fim ${tail}`);
+    }
+    {
+      // mexer no tamanho e no escurecer com som passando: sem NaN nem estouro
+      const x = synthVoice(sr, 3, () => 180);
+      const { L, R } = rv(sr, (t) => ({ size: [0.3 + 7 * (0.5 + 0.5 * Math.sin(t * 5))], damp: [50 + 50 * Math.sin(t * 3)] }), 0, 3, x);
+      let ok = true, pk = 0;
+      for (let i = 0; i < L.length; i++) { if (!isFinite(L[i]) || !isFinite(R[i])) ok = false; pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i])); }
+      check('reverb: mexer nos controles com som passando', ok && pk < 1, `pico ${pk.toFixed(3)}`);
+    }
+    {
+      const x = synthVoice(sr, 10, (t) => 150 + 60 * Math.sin(t));
+      const t0 = process.hrtime.bigint();
+      rv(sr, 8, 50, 10, x);
+      const secs = Number(process.hrtime.bigint() - t0) / 1e9;
+      check('reverb em tempo real', secs / 10 < 0.08, `${(100 * secs / 10).toFixed(1)}% de um núcleo`);
+    }
+  }
+}
+
+reverbTests();
 hqTests().then(() => {
   console.log(`\n${passes} ok, ${failures} falhas`);
   process.exit(failures ? 1 : 0);

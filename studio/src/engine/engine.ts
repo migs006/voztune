@@ -107,7 +107,6 @@ class Engine {
   private volumeDb = 0;
   private monitorMic = false;
   private irKey = '';
-  private irTimer = 0;
 
   last: PitchFrame | null = null;
   private listeners = new Set<() => void>();
@@ -199,9 +198,9 @@ class Engine {
     if (this.synth && this.moog && (!prev || prev.bpm !== s.bpm)) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, s.bpm) });
     this.autotuneOn = flags.autotuneOn;
     this.fxOn = flags.fxOn;
-    this.pushAll(prev);
+    this.pushAll();
   }
-  setCompare(on: boolean) { this.compare = on; this.pushAll(this.settings); this.emit(); }
+  setCompare(on: boolean) { this.compare = on; this.pushAll(); this.emit(); }
   get comparing() { return this.compare; }
 
   setVolume(db: number) {
@@ -300,26 +299,18 @@ class Engine {
     if (this.playing && this.mode === 'file') this.startSeq(this.position());
   }
 
-  private pushAll(prev?: TuneSettings | null) {
+  private pushAll() {
     const s = this.settings;
     if (!s || !this.tuner || !this.chain) return;
     if (fminOf(s) !== this.tunerFmin) this.rebuildTuner(fminOf(s));
     this.tuner.port.postMessage(tunerMessage(s, this.compare || !this.autotuneOn, this.synth));
     const fx = this.fxOn && !this.compare;
     applyChain(this.chain, s, fx, true);
-    // a resposta ao impulso do reverb é cara: só refaz quando tamanho/escurecimento mudam
-    // (o timer lê os ajustes da hora em que dispara: trocar de preset e voltar em menos de 150 ms
-    // não pode deixar o reverb do preset do meio)
-    const irKeyOf = (x: TuneSettings) => x.revSize.toFixed(2) + '|' + x.revDamp.toFixed(0);
-    clearTimeout(this.irTimer);
-    if (irKeyOf(s) !== this.irKey) {
-      const apply = () => {
-        const c = this.settings;
-        if (!c || !this.chain) return;
-        this.irKey = irKeyOf(c);
-        this.chain.setReverb({ size: c.revSize, damp: c.revDamp });
-      };
-      if (!prev || !this.irKey) apply(); else this.irTimer = window.setTimeout(apply, 150);
+    // tamanho e escurecimento do reverb (o reverb é algorítmico: muda na hora)
+    const irKey = s.revSize.toFixed(2) + '|' + s.revDamp.toFixed(0);
+    if (irKey !== this.irKey) {
+      this.irKey = irKey;
+      this.chain.setReverb({ size: s.revSize, damp: s.revDamp });
     }
     this.applyMonitor();
   }

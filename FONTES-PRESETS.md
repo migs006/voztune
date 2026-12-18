@@ -110,6 +110,22 @@ espaço vindo do delay. Além disso, o reverb é colocado na mixagem, depois da 
 
 Os delays não mudaram. Quem quiser a voz mais "molhada" pode subir o reverb no painel de efeitos.
 
+## Reverb novo: algorítmico no lugar da convolução (dezembro de 2026)
+
+O reverb da voz deixou de ser uma convolução com ruído e virou um reverb algorítmico: reflexões
+iniciais, difusão (como no plate de Dattorro) e uma cauda de 8 linhas realimentadas (FDN) que
+oscilam devagar. Os agudos agora morrem antes dos graves, como numa sala de verdade.
+
+Os valores dos presets **não precisaram mudar**. O reverb novo foi calibrado contra o antigo nos
+mesmos controles:
+
+- **Tamanho**: a cauda cai 60 dB no tempo escolhido (ex.: 3,5 s no Travis), como antes;
+- **Volume**: medido no Chromium com uma voz falada gravada passando pelos dois, em 6 tamanhos
+  (0,3 a 8 s) e 4 escurecimentos: o novo fica a no máximo 0,4 dB do antigo;
+- **Escurecer**: no antigo ele só mudava o timbre; no novo ele encurta a cauda dos agudos. Foi
+  suavizado para que, nos valores dos presets, a diferença de timbre fique entre +0,9 e −1,6 dB
+  por banda de oitava (de 250 Hz a 8 kHz).
+
 ## Synth: sons de músicas famosas (dezembro de 2026)
 
 Quase nenhum artista publicou o patch exato. As fontes são receitas de recriação (Syntorial,

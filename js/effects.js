@@ -5,7 +5,7 @@
  *  voz -> centro ----------------------------\
  *  voz -> dobra (2 cópias moduladas L/R) ------> soma estéreo -> master
  *  soma -> delay ping-pong ------------------/
- *  soma -> pre-delay -> reverb (convolução) -/
+ *  soma -> pre-delay -> reverb (algorítmico, no AudioWorklet) -/
  *  master -> limitador -> volume -> [retorno p/ fone] + [gravador]
  */
 'use strict';
@@ -114,13 +114,17 @@ class VocalChain {
     this.revSend.gain.value = 0;
     this.preDelay = c.createDelay(0.5);
     this.revHP = this._biquad('highpass', 200, 0.707);
-    this.convolver = c.createConvolver();
+    // reverb-processor fica em js/dsp-worklet.js (o worklet precisa estar carregado)
+    this.reverb = new AudioWorkletNode(c, 'reverb-processor', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
+      channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers',
+    });
     this.sum.connect(this.revSend);
     this.revSend.connect(this.preDelay);
     this.preDelay.connect(this.revHP);
-    this.revHP.connect(this.convolver);
-    this.convolver.connect(this.master);
-    this._irKey = '';
+    this.revHP.connect(this.reverb);
+    this.reverb.connect(this.master);
+    this._revKey = '';
 
     // ---- saída
     this.limiter = c.createDynamicsCompressor();
@@ -226,9 +230,10 @@ class VocalChain {
     if (mix !== undefined) this._set(this.revSend.gain, (mix / 100) * 0.9);
     if (size !== undefined && damp !== undefined) {
       const key = size.toFixed(2) + '|' + damp.toFixed(0);
-      if (key !== this._irKey) {
-        this._irKey = key;
-        this.convolver.buffer = makeImpulseResponse(this.ctx, size, damp / 100);
+      if (key !== this._revKey) {
+        this._revKey = key;
+        this._set(this.reverb.parameters.get('size'), size);
+        this._set(this.reverb.parameters.get('damp'), damp);
       }
     }
   }
@@ -236,35 +241,4 @@ class VocalChain {
   setOutput(db) {
     this._set(this.output.gain, Math.pow(10, db / 20));
   }
-}
-
-/**
- * Resposta ao impulso sintética: ruído estéreo com decaimento exponencial
- * (cai 60 dB em `seconds`) e filtro passa-baixas que fecha com o tempo
- * (damping: caudas mais escuras, como salas reais).
- */
-function makeImpulseResponse(ctx, seconds, damping) {
-  const sr = ctx.sampleRate;
-  const len = Math.max(1, Math.floor(sr * seconds));
-  const buf = ctx.createBuffer(2, len, sr);
-  const fStart = 14000;
-  const fEnd = 14000 + (1200 - 14000) * damping;
-  const fade = Math.floor(sr * 0.002);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = buf.getChannelData(ch);
-    let lp = 0;
-    let seed = ch ? 987654321 : 123456789;
-    for (let i = 0; i < len; i++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      const noise = seed / 4294967296 * 2 - 1;
-      const t = i / sr;
-      const fc = fStart * Math.pow(fEnd / fStart, t / seconds);
-      const a = Math.exp(-2 * Math.PI * Math.min(fc, sr * 0.45) / sr);
-      lp = (1 - a) * noise + a * lp;
-      let env = Math.exp(-6.9078 * t / seconds);
-      if (i < fade) env *= i / fade;
-      data[i] = lp * env;
-    }
-  }
-  return buf;
 }
