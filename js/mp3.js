@@ -25,13 +25,17 @@ async function resampleForMp3(L, R, sampleRate) {
   return { L: out.getChannelData(0), R: out.getChannelData(1), sampleRate: target };
 }
 
-function floatToInt16(x) {
-  const y = new Int16Array(x.length);
-  for (let i = 0; i < x.length; i++) {
-    const s = Math.max(-1, Math.min(1, x[i]));
-    y[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+/** Converte n amostras de x (a partir de from) para 16 bits dentro de out. */
+function toInt16(x, from, n, out) {
+  for (let k = 0; k < n; k++) {
+    const s = Math.max(-1, Math.min(1, x[from + k]));
+    out[k] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
   }
-  return y;
+  return out;
+}
+
+function floatToInt16(x) {
+  return toInt16(x, 0, x.length, new Int16Array(x.length));
 }
 
 /**
@@ -45,20 +49,26 @@ async function encodeMp3(L, R, sampleRate, onProgress) {
   if (typeof lamejs === 'undefined' || !lamejs.Mp3Encoder) {
     throw new Error('codificador MP3 não carregou (js/vendor/lame.min.js)');
   }
+  if (!R || R.length !== L.length) throw new Error('MP3: os dois canais precisam ter o mesmo tamanho.');
   const src = await resampleForMp3(L, R, sampleRate);
-  const l16 = floatToInt16(src.L), r16 = floatToInt16(src.R);
   const encoder = new lamejs.Mp3Encoder(2, src.sampleRate, MP3_BITRATE);
   const parts = [];
   const FRAME = 1152;              // amostras por quadro MP3
   const SLICE = FRAME * 40;        // ~1 s de áudio por pedaço antes de ceder a vez
-  for (let start = 0; start < l16.length; start += SLICE) {
-    const end = Math.min(l16.length, start + SLICE);
+  const total = src.L.length;
+  // a conversão para 16 bits é feita quadro a quadro em dois buffers reaproveitados,
+  // em vez de duas cópias inteiras do áudio (economiza 4 bytes por amostra estéreo)
+  const l16 = new Int16Array(FRAME), r16 = new Int16Array(FRAME);
+  for (let start = 0; start < total; start += SLICE) {
+    const end = Math.min(total, start + SLICE);
     for (let i = start; i < end; i += FRAME) {
-      const j = Math.min(end, i + FRAME);
-      const chunk = encoder.encodeBuffer(l16.subarray(i, j), r16.subarray(i, j));
+      const n = Math.min(end, i + FRAME) - i;
+      toInt16(src.L, i, n, l16);
+      toInt16(src.R, i, n, r16);
+      const chunk = n === FRAME ? encoder.encodeBuffer(l16, r16) : encoder.encodeBuffer(l16.subarray(0, n), r16.subarray(0, n));
       if (chunk.length > 0) parts.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.length).slice());
     }
-    if (onProgress) onProgress(end / l16.length);
+    if (onProgress) onProgress(end / total);
     await new Promise((r) => setTimeout(r, 0));
   }
   const tail = encoder.flush();

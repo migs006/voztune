@@ -52,8 +52,8 @@ function load<T>(key: string, fallback: T): T {
   } catch { return fallback; }
 }
 
-function initialData(): Data {
-  const d = load<Partial<Data>>(KEY_DATA, {});
+/** Dados lidos (do localStorage ou da cópia de segurança) no formato atual. */
+function normalizeData(d: Partial<Data>): Data {
   const data: Data = {
     projects: Array.isArray(d.projects) ? d.projects : [],
     audio: Array.isArray(d.audio) ? d.audio : [],
@@ -77,26 +77,111 @@ function initialData(): Data {
   return data;
 }
 
+const loaded = load<Partial<Data> & { savedAt?: number }>(KEY_DATA, {});
+/** Quando os dados do localStorage foram gravados (0 = antes de existir essa marca). */
+const loadedAt = typeof loaded.savedAt === 'number' ? loaded.savedAt : 0;
+
 /** Projeto salvo pelo usuário (rascunhos não aparecem nas listas). */
 export const isSaved = (p: Project) => p.saved !== false;
 
 interface State { data: Data; prefs: Prefs }
-let state: State = { data: initialData(), prefs: { ...DEFAULT_PREFS, ...load<Partial<Prefs>>(KEY_PREFS, {}) } };
+let state: State = { data: normalizeData(loaded), prefs: { ...DEFAULT_PREFS, ...load<Partial<Prefs>>(KEY_PREFS, {}) } };
 const listeners = new Set<() => void>();
 let saveTimer = 0;
+let changedSinceLoad = false;
 
-function saveNow() {
+// ------------------------------------------------------------------ salvamento
+/*
+ * Os dados (projetos, lista de áudios, histórico, presets) ficam no localStorage, que tem
+ * pouco espaço (~5 MB). Se gravar falhar (espaço cheio, armazenamento bloqueado), os dados
+ * vão para uma cópia de segurança no IndexedDB, que tem muito mais espaço; ao abrir o site,
+ * a cópia mais nova que o localStorage é recuperada. O estado em memória nunca muda por
+ * causa de uma falha: só o aviso (useSaveStatus) diz se o que está na tela foi guardado.
+ */
+export type SaveProblem = 'quota' | 'blocked' | 'other';
+export type SaveStatus =
+  | { state: 'ok'; recovered?: boolean }
+  | { state: 'backup'; problem: SaveProblem }          // localStorage falhou, cópia no IndexedDB está em dia
+  | { state: 'pending'; problem: SaveProblem }         // localStorage falhou, cópia sendo gravada
+  | { state: 'failed'; problem: SaveProblem; message: string }; // nada foi guardado
+const BACKUP_KEY = '__voztune_backup__';
+let saveStatus: SaveStatus = { state: 'ok' };
+const statusListeners = new Set<() => void>();
+function setSaveStatus(s: SaveStatus) { saveStatus = s; statusListeners.forEach((l) => l()); }
+export const getSaveStatus = () => saveStatus;
+export function useSaveStatus(): SaveStatus {
+  return useSyncExternalStore((l) => { statusListeners.add(l); return () => statusListeners.delete(l); }, () => saveStatus);
+}
+
+/** Classifica o erro do localStorage: espaço cheio (cada navegador usa um nome/código), bloqueado ou outro. */
+export function storageProblem(e: unknown): SaveProblem {
+  const err = e as { name?: string; code?: number } | null;
+  const name = err && err.name;
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || (err && (err.code === 22 || err.code === 1014))) return 'quota';
+  if (name === 'SecurityError') return 'blocked';
+  return 'other';
+}
+
+let backupSeq = 0;
+let hasBackup = false;
+
+/** Grava agora. Devolve o resultado do localStorage (a cópia de segurança, se precisar, segue em segundo plano). */
+function saveNow(): boolean {
   clearTimeout(saveTimer);
   saveTimer = 0;
+  const savedAt = Date.now();
   try {
-    localStorage.setItem(KEY_DATA, JSON.stringify(state.data));
+    localStorage.setItem(KEY_DATA, JSON.stringify({ ...state.data, savedAt }));
     localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
-  } catch { /* sem espaço: segue só em memória */ }
+  } catch (e) {
+    const problem = storageProblem(e);
+    console.error('VozTune: não foi possível salvar no localStorage', e);
+    void writeBackup(problem, savedAt);
+    return false;
+  }
+  if (hasBackup) {
+    // o localStorage voltou a funcionar: a cópia ficou velha
+    hasBackup = false;
+    backupSeq++;
+    blobs.del(BACKUP_KEY).catch((e) => console.warn('VozTune: cópia de segurança antiga não foi apagada', e));
+  }
+  if (saveStatus.state !== 'ok' || saveStatus.recovered) setSaveStatus({ state: 'ok' });
+  return true;
 }
+
+async function writeBackup(problem: SaveProblem, savedAt: number) {
+  const seq = ++backupSeq;
+  setSaveStatus({ state: 'pending', problem });
+  try {
+    const json = JSON.stringify({ data: state.data, prefs: state.prefs, savedAt });
+    await blobs.put(BACKUP_KEY, new Blob([json], { type: 'application/json' }));
+    hasBackup = true;
+    if (seq === backupSeq) setSaveStatus({ state: 'backup', problem });
+  } catch (e) {
+    console.error('VozTune: a cópia de segurança também falhou', e);
+    if (seq === backupSeq) setSaveStatus({ state: 'failed', problem, message: (e as Error)?.message || String(e) });
+  }
+}
+
+/**
+ * Salva agora e espera a cópia de segurança, se ela for necessária.
+ * 'saved' = no localStorage; 'backup' = só na cópia do IndexedDB; 'failed' = em lugar nenhum.
+ */
+export async function flushSave(): Promise<'saved' | 'backup' | 'failed'> {
+  if (saveNow()) return 'saved';
+  await new Promise<void>((resolve) => {
+    const check = () => { if (saveStatus.state !== 'pending') { statusListeners.delete(check); resolve(); } };
+    statusListeners.add(check);
+    check();
+  });
+  return saveStatus.state === 'backup' ? 'backup' : 'failed';
+}
+
 window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); });
 
 function commit(next: Partial<State>) {
+  changedSinceLoad = true;
   state = { ...state, ...next };
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 250);
@@ -119,19 +204,23 @@ export const actions = {
 
   async addAudio(blob: Blob, meta: Omit<AudioItem, 'id' | 'createdAt' | 'size' | 'mime'>): Promise<AudioItem> {
     const item: AudioItem = { ...meta, id: 'a_' + uid(), createdAt: Date.now(), size: blob.size, mime: blob.type || 'audio/*' };
-    await blobs.put(item.id, blob);
-    setData((d) => ({ audio: [item, ...d.audio] }));
+    writing.add(item.id);
+    try {
+      await blobs.put(item.id, blob);
+      setData((d) => ({ audio: [item, ...d.audio] }));
+    } finally { writing.delete(item.id); }
     return item;
   },
   renameAudio(id: string, name: string) {
     setData((d) => ({ audio: d.audio.map((a) => (a.id === id ? { ...a, name } : a)) }));
   },
   async deleteAudio(id: string) {
-    await blobs.del(id).catch(() => undefined);
+    // primeiro some da lista; se o arquivo não for apagado agora, a limpeza da próxima visita apaga
     setData((d) => ({
       audio: d.audio.filter((a) => a.id !== id),
       projects: d.projects.map((p) => (p.audioId === id ? { ...p, audioId: null } : p.beatId === id ? { ...p, beatId: null } : p)),
     }));
+    await deleteBlob(id);
   },
 
   createProject(name: string, audioId: string | null): Project {
@@ -178,21 +267,31 @@ export const actions = {
     };
     const drop = orphan(p.audioId);
     setData((d) => ({ projects: d.projects.filter((x) => x.id !== id), audio: drop ? d.audio.filter((a) => a.id !== drop) : d.audio }));
-    if (drop) await blobs.del(drop).catch(() => undefined);
+    if (drop) await deleteBlob(drop);
   },
 
   async addHistory(blob: Blob, item: Omit<HistoryItem, 'id' | 'blobId' | 'size' | 'createdAt'>) {
     const id = 'h_' + uid();
     const blobId = 'x_' + uid();
-    await blobs.put(blobId, blob);
     const h: HistoryItem = { ...item, id, blobId, size: blob.size, createdAt: Date.now() };
-    setData((d) => ({ history: [h, ...d.history].slice(0, 200) }));
+    writing.add(blobId);
+    let dropped: HistoryItem[] = [];
+    try {
+      await blobs.put(blobId, blob);
+      // o histórico guarda as HISTORY_MAX exportações mais novas; as que saem levam o arquivo junto
+      const next = [h, ...state.data.history];
+      const keep = next.slice(0, HISTORY_MAX);
+      const kept = new Set(keep.map((x) => x.blobId));
+      dropped = next.slice(HISTORY_MAX).filter((x) => !kept.has(x.blobId));
+      setData(() => ({ history: keep }));
+    } finally { writing.delete(blobId); }
+    for (const x of dropped) await deleteBlob(x.blobId);
     return h;
   },
   async deleteHistory(id: string) {
     const h = state.data.history.find((x) => x.id === id);
-    if (h) await blobs.del(h.blobId).catch(() => undefined);
     setData((d) => ({ history: d.history.filter((x) => x.id !== id) }));
+    if (h && !state.data.history.some((x) => x.blobId === h.blobId)) await deleteBlob(h.blobId);
   },
 
   saveUserPreset(name: string, s: TuneSettings): UserPreset {
@@ -206,10 +305,17 @@ export const actions = {
     setData((d) => ({ userPresets: d.userPresets.filter((p) => p.id !== id) }));
   },
 
-  async clearAll() {
-    await blobs.clear().catch(() => undefined);
+  /** Apaga tudo. Devolve false se os arquivos de áudio não puderam ser apagados agora. */
+  async clearAll(): Promise<boolean> {
+    let ok = true;
+    try { await blobs.clear(); } catch (e) {
+      ok = false;
+      console.error('VozTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
+    }
+    hasBackup = false;
     commit({ data: { projects: [], audio: [], history: [], userPresets: [] }, prefs: { ...DEFAULT_PREFS } });
     saveNow();
+    return ok;
   },
 };
 
@@ -221,10 +327,86 @@ export function presetName(id: string): string {
   return u ? u.name : 'Personalizado';
 }
 
-// Rascunhos de visitas anteriores (o site foi fechado sem salvar) são descartados.
-// O que está aberto agora no editor fica (a página pode ter sido só recarregada).
-{
+// ------------------------------------------------------------------ arquivos no IndexedDB
+const HISTORY_MAX = 200;
+/** Arquivos sendo gravados agora (ainda sem entrada na lista): a limpeza não pode apagá-los. */
+const writing = new Set<string>();
+
+const ORPHAN_AGE = 10 * 60 * 1000;
+/** Quando o arquivo foi criado: os ids começam com Date.now() em base 36 (lib/util uid). */
+function keyTime(id: string): number {
+  const t = parseInt(id.slice(2, 10), 36);
+  return isFinite(t) && t > 1.5e12 && t < Date.now() + 864e5 ? t : Date.now();
+}
+
+/** Apaga um arquivo; se falhar, ele vira órfão e a limpeza da próxima visita tenta de novo. */
+async function deleteBlob(id: string) {
+  try { await blobs.del(id); } catch (e) { console.warn(`VozTune: o arquivo ${id} não foi apagado agora`, e); }
+}
+
+/**
+ * Confere o IndexedDB com a lista salva: apaga arquivos que nenhum áudio ou exportação usa
+ * (sobras de exclusões que falharam ou de versões antigas) e tira do histórico as
+ * exportações cujo arquivo sumiu (não dá mais para baixá-las). Os áudios sem arquivo ficam
+ * na lista: os projetos que os usam mostram o aviso de áudio não encontrado.
+ */
+export async function checkStorage(): Promise<{ removedFiles: number; removedHistory: number; missingAudio: number }> {
+  const keys = await blobs.keys();
+  const have = new Set(keys);
+  const used = new Set<string>([BACKUP_KEY, ...state.data.audio.map((a) => a.id), ...state.data.history.map((h) => h.blobId)]);
+  // só arquivos do próprio VozTune (a_ áudio, x_ exportação) e com mais de 10 minutos: outra aba
+  // aberta pode ter acabado de gravar um arquivo que esta aba ainda não conhece
+  const now = Date.now();
+  const orphans = keys.filter((k) => /^[ax]_/.test(k) && !used.has(k) && !writing.has(k) && now - keyTime(k) > ORPHAN_AGE);
+  for (const k of orphans) await deleteBlob(k);
+  const lost = state.data.history.filter((h) => !have.has(h.blobId) && !writing.has(h.blobId));
+  if (lost.length) {
+    const ids = new Set(lost.map((h) => h.id));
+    setData((d) => ({ history: d.history.filter((h) => !ids.has(h.id)) }));
+  }
+  const missingAudio = state.data.audio.filter((a) => !have.has(a.id) && !writing.has(a.id)).length;
+  return { removedFiles: orphans.length, removedHistory: lost.length, missingAudio };
+}
+
+/** Recupera a cópia de segurança do IndexedDB se ela for mais nova que o localStorage. */
+async function recoverBackup(): Promise<'none' | 'recovered' | 'skipped'> {
+  const b = await blobs.get(BACKUP_KEY);
+  if (!b) return 'none';
+  hasBackup = true;
+  const saved = JSON.parse(await b.text()) as { data?: Partial<Data>; prefs?: Partial<Prefs>; savedAt?: number };
+  if (!saved || !saved.data || typeof saved.savedAt !== 'number' || saved.savedAt <= loadedAt) {
+    // o localStorage já tem o que está na cópia (ou mais novo)
+    hasBackup = false;
+    await blobs.del(BACKUP_KEY);
+    return 'none';
+  }
+  if (changedSinceLoad) return 'skipped'; // já mexeram nos dados nesta visita: não troca nada por baixo
+  state = { data: normalizeData(saved.data), prefs: { ...DEFAULT_PREFS, ...(saved.prefs || {}) } };
+  listeners.forEach((l) => l());
+  saveNow();
+  if (saveStatus.state === 'ok') setSaveStatus({ state: 'ok', recovered: true });
+  return 'recovered';
+}
+
+/**
+ * Ao abrir o site: recupera a cópia de segurança, descarta rascunhos de visitas anteriores
+ * (o que está aberto agora no editor fica: a página pode ter sido só recarregada) e confere
+ * os arquivos. A conferência só roda se a lista carregada for a mais nova.
+ */
+export const storageReady: Promise<void> = (async () => {
+  let rec: 'none' | 'recovered' | 'skipped' | 'error' = 'none';
+  try { rec = await recoverBackup(); } catch (e) {
+    rec = 'error';
+    console.error('VozTune: não foi possível ler a cópia de segurança', e);
+  }
   const m = location.hash.match(/^#\/editor\/([^/?]+)/);
   const open = m ? decodeURIComponent(m[1]) : '';
-  for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open) void actions.discardDraft(p.id);
-}
+  for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open) await actions.discardDraft(p.id);
+  if (rec === 'skipped' || rec === 'error') return;
+  try {
+    const r = await checkStorage();
+    if (r.removedFiles || r.removedHistory || r.missingAudio) console.info('VozTune: conferência do armazenamento', r);
+  } catch (e) {
+    console.warn('VozTune: não foi possível conferir os arquivos do IndexedDB', e);
+  }
+})();

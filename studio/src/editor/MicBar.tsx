@@ -85,6 +85,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
       if (!prefs.monitor && !engine.callOn) toast('Microfone ligado. Ponha o fone e ative "Ouvir no fone" para se escutar com o Auto-Tune.', 'info', 6000);
     } catch (e) {
       const err = e as DOMException;
+      if (err.name === 'AbortError') return; // desligado (ou trocado) antes de terminar de ligar
       let msg = 'Não foi possível ligar o microfone: ' + err.message;
       if (err.name === 'NotAllowedError') msg = 'Permissão do microfone negada. Libere no ícone ao lado do endereço do site e tente de novo.';
       if (err.name === 'NotFoundError') msg = 'Nenhum microfone encontrado.';
@@ -130,7 +131,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
 
       <div className="tp-group tp-dev">
         <select className="select" aria-label="Microfone" value={prefs.deviceId}
-          onChange={async (e) => { actions.setPrefs({ deviceId: e.target.value }); if (engine.micOn) { try { await engine.startMic(e.target.value); } catch (err) { toast((err as Error).message, 'error'); } } }}>
+          onChange={async (e) => { actions.setPrefs({ deviceId: e.target.value }); if (engine.micOn) { try { await engine.startMic(e.target.value); } catch (err) { if ((err as Error).name !== 'AbortError') toast((err as Error).message, 'error'); } } }}>
           <option value="">Microfone padrão</option>
           {devices.map((d, i) => <option key={d.deviceId || i} value={d.deviceId}>{d.label || `Microfone ${i + 1}`}{isVirtual(d.label) ? ' (cabo virtual, não use aqui)' : ''}</option>)}
         </select>

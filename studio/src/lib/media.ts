@@ -3,7 +3,7 @@ import { demoVoice } from '../engine/demo';
 import { actions, getState } from '../store/store';
 import { blobs } from '../store/idb';
 import type { AudioItem } from './types';
-import { computePeaks } from './util';
+import { computePeaks, downloadBlob, safeFileName } from './util';
 
 export const ACCEPT = 'audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.flac,.webm,.opus';
 export const MAX_BYTES = 200 * 1024 * 1024;
@@ -50,10 +50,18 @@ export async function importFile(file: File, kind: 'import' | 'beat' = 'import')
 export async function saveTake(buf: AudioBuffer, name: string): Promise<AudioItem> {
   const data = buf.getChannelData(0);
   const blob = encodeWav(data, data, buf.sampleRate);
-  const item = await actions.addAudio(blob, {
-    name, kind: 'take', duration: buf.duration, sampleRate: buf.sampleRate, channels: 1,
-    peaks: computePeaks(data, 120),
-  });
+  let item: AudioItem;
+  try {
+    item = await actions.addAudio(blob, {
+      name, kind: 'take', duration: buf.duration, sampleRate: buf.sampleRate, channels: 1,
+      peaks: computePeaks(data, 120),
+    });
+  } catch (e) {
+    // sem espaço no navegador: a gravação não pode se perder, vai para a pasta de downloads
+    console.error('VozTune: a gravação não coube no navegador', e);
+    downloadBlob(blob, safeFileName(name) + '.wav');
+    throw new Error('A gravação não coube no navegador (sem espaço) e foi baixada como WAV. Libere espaço na Biblioteca e importe o arquivo baixado.');
+  }
   cache.set(item.id, buf);
   return item;
 }

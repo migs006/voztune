@@ -39,6 +39,14 @@ usava; beats ficam na Biblioteca. Depois de salvo, as mudanças do projeto são 
 Projetos, áudios e exportações ficam salvos **no próprio navegador** (IndexedDB). Limpar os dados
 do site apaga tudo; a aba **Armazenamento** das configurações mostra o espaço usado.
 
+Se o navegador ficar sem espaço, aparece um aviso no topo da tela. As mudanças vão para uma
+cópia de segurança e voltam sozinhas ao abrir o site de novo. Se nem a cópia couber, o aviso
+pede para não fechar a aba e liberar espaço (apague exportações ou áudios antigos na Biblioteca);
+o botão **Tentar de novo** salva assim que houver espaço. Uma exportação que não couber em
+Arquivos processados é baixada do mesmo jeito, e uma gravação que não couber na Biblioteca é
+baixada como WAV para não se perder. Arquivos processados guarda as 200 exportações mais
+novas; as mais antigas saem com o arquivo junto.
+
 ## Cantar em cima de um beat
 
 1. No editor, clique em **Adicionar beat** (no topo) e escolha o instrumental (WAV, MP3…).
@@ -269,7 +277,9 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 302 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
+npm test             # + 27 testes de robustez: limite de 4 GB do WAV, MP3 longo, caminhos do servidor de desenvolvimento
 npm run test:e2e     # 117 verificações no Chromium com microfone simulado (precisa do Playwright)
+                     # + 38 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

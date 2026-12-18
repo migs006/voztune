@@ -1,8 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { resolve, join, normalize } from 'node:path';
+import { resolve, join } from 'node:path';
+import { engineFile } from './scripts/engine-path.mjs';
 
 /*
  * O código-fonte da interface fica em studio/. O build sai na raiz do
@@ -17,10 +18,8 @@ function serveEngine(): Plugin {
     name: 'voztune-engine',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const url = (req.url || '').split('?')[0];
-        if (!url.startsWith('/js/')) return next();
-        const file = normalize(join(ROOT, url));
-        if (!file.startsWith(join(ROOT, 'js')) || !existsSync(file) || !statSync(file).isFile()) return next();
+        const file = engineFile(ROOT, req.url || '');
+        if (!file) return next();
         res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
         createReadStream(file).pipe(res);
       });

@@ -13,7 +13,7 @@ import { go, href } from '../lib/router';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { moveNote, type NoteBlob } from '../lib/notes';
 import { cx, fmtClock } from '../lib/util';
-import { actions, defaultTune, getState, isSaved, presetName, presetToSettings, useStore } from '../store/store';
+import { actions, defaultTune, flushSave, getState, isSaved, presetName, presetToSettings, useSaveStatus, useStore } from '../store/store';
 import { Arrange } from './Arrange';
 import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
@@ -194,14 +194,24 @@ export function Editor({ id }: { id: string }) {
   // ---------------------------------------------------------------- salvar
   // Projeto novo é rascunho: só vai para Meus projetos quando você salva (botão ou Ctrl+S).
   const saved = project ? isSaved(project) : true;
+  const saveSt = useSaveStatus();
   const saveNow = useCallback(async () => {
     const p = id ? getState().data.projects.find((x) => x.id === id) : undefined;
     if (!p) return;
-    if (isSaved(p)) { toast('Projeto salvo. Daqui em diante as mudanças dele são guardadas sozinhas.', 'info', 3500); return; }
+    if (isSaved(p)) {
+      const r = await flushSave();
+      if (r === 'saved') toast('Projeto salvo. Daqui em diante as mudanças dele são guardadas sozinhas.', 'info', 3500);
+      else toast(r === 'backup' ? 'O navegador está sem espaço: o projeto foi para a cópia de segurança. Libere espaço na Biblioteca.' : 'Não foi possível salvar o projeto no navegador.', 'error', 7000);
+      return;
+    }
     const n = await promptDialog('Salvar projeto', 'Nome do projeto', p.name);
     if (!n) return;
     actions.saveProject(p.id, n.trim() || p.name);
-    toast(`"${n.trim() || p.name}" salvo em Meus projetos.`);
+    // só diz que salvou depois de gravar de verdade
+    const r = await flushSave();
+    if (r === 'saved') toast(`"${n.trim() || p.name}" salvo em Meus projetos.`);
+    else if (r === 'backup') toast(`"${n.trim() || p.name}" está em Meus projetos, mas o navegador está sem espaço: ele foi para a cópia de segurança. Libere espaço na Biblioteca.`, 'error', 8000);
+    else toast(`Não foi possível salvar "${n.trim() || p.name}" no navegador. Não feche o site e libere espaço na Biblioteca.`, 'error', 8000);
   }, [id]);
   // saiu do editor sem salvar: o rascunho (e a gravação que só ele usava) é apagado
   useEffect(() => () => {
@@ -307,7 +317,13 @@ export function Editor({ id }: { id: string }) {
     if (!project) return;
     const keys = engine.takeKeys(); // teclas tocadas durante a tomada
     const n = project.audioId ? 2 : 1;
-    const item = await saveTake(buf, `${project.name}: tomada ${fmtClock(buf.duration)}`);
+    let item;
+    try {
+      item = await saveTake(buf, `${project.name}: tomada ${fmtClock(buf.duration)}`);
+    } catch (e) {
+      toast((e as Error).message, 'error', 10000);
+      return;
+    }
     if (project.audioId) {
       const ok = await confirmDialog('Usar a gravação nova?', 'Ela substitui o áudio deste projeto. O áudio anterior continua na Biblioteca.', 'Usar gravação nova');
       if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
@@ -462,9 +478,13 @@ export function Editor({ id }: { id: string }) {
           <span className="ed-meta">
             {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
             {beatItem && <> · beat: {beatItem.name}</>}
-            {saved
-              ? <span className="saved"><span className="dot" /> Salvo</span>
-              : <span className="unsaved" title="Rascunho: se você sair do editor sem salvar, ele é descartado.">Não salvo</span>}
+            {!saved
+              ? <span className="unsaved" title="Rascunho: se você sair do editor sem salvar, ele é descartado.">Não salvo</span>
+              : saveSt.state === 'failed'
+                ? <span className="unsaved save-err" title="O navegador recusou a gravação. Veja o aviso no topo.">Não salvo no navegador</span>
+                : saveSt.state === 'backup'
+                  ? <span className="saved" title="O navegador está sem espaço: o projeto está na cópia de segurança."><span className="dot" /> Salvo na cópia de segurança</span>
+                  : <span className="saved"><span className="dot" /> Salvo</span>}
           </span>
         </div>
 

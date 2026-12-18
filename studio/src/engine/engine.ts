@@ -64,6 +64,7 @@ class Engine {
 
   private stream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
+  private micGen = 0;
   micOn = false;
   recording = false;
   private recChunks: Float32Array[] = [];
@@ -123,10 +124,25 @@ class Engine {
     if (this.initP) return this.initP;
     const err = supported();
     if (err) return Promise.reject(new Error(err));
-    this.initP = (async () => {
+    const p = (async () => {
       // latencyHint 0 pede o menor buffer que o sistema aceitar (o navegador arredonda para o mínimo)
       const ctx = new AudioContext({ latencyHint: 0 });
       this.ctx = ctx;
+      try {
+        await this.build(ctx);
+      } catch (e) {
+        // inicialização pela metade: fecha este contexto e solta os nós, para a próxima tentativa começar limpa
+        this.teardown(ctx);
+        throw e;
+      }
+    })();
+    this.initP = p;
+    p.catch(() => { if (this.initP === p) this.initP = null; });
+    return p;
+  }
+
+  /** Monta os nós no contexto novo (parte do init que pode falhar). */
+  private async build(ctx: AudioContext) {
       await loadWorklet(ctx);
       this.inGain = ctx.createGain();
       this.tunerFmin = this.settings ? fminOf(this.settings) : 70;
@@ -162,9 +178,21 @@ class Engine {
       this.moogOut.connect(ctx.destination);
       if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, this.settings?.bpm) });
       this.pushAll();
-    })();
-    this.initP.catch(() => { this.initP = null; });
-    return this.initP;
+  }
+
+  /** Desfaz uma inicialização que falhou: desconecta o que foi criado e fecha o contexto. */
+  private teardown(ctx: AudioContext) {
+    const nodes: (AudioNode | null)[] = [this.inGain, this.tuner, this.chain?.input ?? null, this.chain?.out ?? null, this.monitor,
+      this.analyser, this.recorder, this.beatDelay, this.beatOut, this.moog, this.moogOut];
+    for (const n of nodes) {
+      if (!n) continue;
+      try { n.disconnect(); } catch (e) { console.warn('VozTune: nó de áudio não desconectou', e); }
+    }
+    for (const w of [this.tuner, this.recorder, this.moog]) if (w) w.port.onmessage = null;
+    this.inGain = null; this.tuner = null; this.chain = null; this.monitor = null; this.analyser = null;
+    this.recorder = null; this.beatDelay = null; this.beatOut = null; this.moog = null; this.moogOut = null;
+    if (this.ctx === ctx) this.ctx = null;
+    if (ctx.state !== 'closed') ctx.close().catch((e) => console.warn('VozTune: o contexto de áudio não fechou', e));
   }
 
   /**
@@ -434,8 +462,18 @@ class Engine {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('O navegador só libera o microfone em páginas seguras (https ou localhost).');
     }
+    // cada pedido tem um número: se pedirem para parar (ou outro microfone) enquanto este ainda
+    // prepara o áudio ou espera o navegador, ele é cancelado e o fluxo que chegar atrasado é desligado
+    const gen = ++this.micGen;
+    const cancelled = () => {
+      const ab = new Error('Ligação do microfone cancelada.');
+      ab.name = 'AbortError';
+      return ab;
+    };
     await this.init();
+    if (gen !== this.micGen) throw cancelled();
     await this.setMode('mic');
+    if (gen !== this.micGen) throw cancelled();
     const constraints: MediaStreamConstraints = {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } },
     };
@@ -450,15 +488,40 @@ class Engine {
         stream = await navigator.mediaDevices.getUserMedia(constraints);
       } else throw e;
     }
+    if (gen !== this.micGen || this.mode !== 'mic' || !this.ctx || !this.inGain) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw cancelled();
+    }
     this.releaseStream();
     this.stream = stream;
-    this.micSource = this.ctx!.createMediaStreamSource(stream);
-    this.micSource.connect(this.inGain!);
-    await this.ctx!.resume();
+    try {
+      this.micSource = this.ctx.createMediaStreamSource(stream);
+      this.micSource.connect(this.inGain);
+      await this.ctx.resume();
+    } catch (e) {
+      // o fluxo já foi aberto: sem desligá-lo, o microfone ficaria aceso sem uso
+      if (this.stream === stream) this.releaseStream();
+      else stream.getTracks().forEach((t) => t.stop());
+      this.micOn = false;
+      this.emit();
+      if ((e as DOMException).name === 'NotSupportedError') {
+        const err = new Error('O navegador não conseguiu ligar este microfone ao áudio do site (taxa de amostragem diferente da saída de som). Escolha a mesma taxa (por exemplo 48 kHz) para o microfone e para a saída nas configurações de som do sistema.');
+        err.name = 'NotSupportedError';
+        throw err;
+      }
+      throw e;
+    }
+    if (gen !== this.micGen) {
+      // desligado (ou trocado) enquanto o áudio retomava: não marca como ligado
+      if (this.stream === stream) this.releaseStream();
+      throw cancelled();
+    }
     this.micOn = true;
+    const track = stream.getAudioTracks()[0];
+    // microfone desconectado (cabo, Bluetooth): desliga em vez de ficar "ligado" sem som
+    if (track) track.addEventListener('ended', () => { if (this.stream === stream && !this.recording) void this.stopMic(); });
     this.applyMonitor();
     this.emit();
-    const track = stream.getAudioTracks()[0];
     return track?.getSettings?.().deviceId || '';
   }
 
@@ -468,6 +531,7 @@ class Engine {
   }
 
   async stopMic() {
+    this.micGen++;   // cancela um pedido de microfone que ainda esteja esperando o navegador
     if (this.recording) await this.stopRecording();
     if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.releaseStream();

@@ -8,7 +8,13 @@ function open(): Promise<IDBDatabase> {
     dbp = new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        // outra aba atualizou o banco ou o navegador fechou a conexão: abre de novo na próxima vez
+        db.onversionchange = () => { db.close(); dbp = null; };
+        db.onclose = () => { dbp = null; };
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
     });
     dbp.catch(() => { dbp = null; });
@@ -31,4 +37,5 @@ export const blobs = {
   get: (id: string) => tx<Blob | undefined>('readonly', (s) => s.get(id)),
   del: (id: string) => tx('readwrite', (s) => s.delete(id)).then(() => undefined),
   clear: () => tx('readwrite', (s) => s.clear()).then(() => undefined),
+  keys: () => tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys()).then((k) => k.map(String)),
 };

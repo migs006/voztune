@@ -2,6 +2,7 @@ import { Dialogs } from './components/Dialogs';
 import { NewProjectModal } from './components/NewProject';
 import { SettingsModal } from './components/Settings';
 import { Sidebar } from './components/Sidebar';
+import { SaveNotice } from './components/SaveNotice';
 import { Toasts } from './components/Toasts';
 import { useRoute } from './lib/router';
 import { useUI } from './lib/ui';
@@ -26,6 +27,7 @@ export function App() {
       {ui.settings && <SettingsModal />}
       {ui.newProject && <NewProjectModal />}
       <Dialogs />
+      <SaveNotice />
       <Toasts />
     </div>
   );

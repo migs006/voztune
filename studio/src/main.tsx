@@ -8,7 +8,8 @@ import './styles/pages.css';
 import './styles/editor.css';
 
 import { engine } from './engine/engine';
-import { getState, subscribe } from './store/store';
+import { actions, checkStorage, flushSave, getSaveStatus, getState, storageReady, subscribe } from './store/store';
+import { blobs } from './store/idb';
 import { setThemePref } from './lib/theme';
 
 // tema: aplica já (index.html também aplica antes do primeiro desenho) e acompanha as preferências
@@ -16,7 +17,7 @@ setThemePref(getState().prefs.theme);
 subscribe(() => setThemePref(getState().prefs.theme));
 
 // usado pelos testes automáticos (tests/e2e.cjs)
-(window as unknown as { __voztune: unknown }).__voztune = { engine, getState };
+(window as unknown as { __voztune: unknown }).__voztune = { engine, getState, actions, checkStorage, flushSave, getSaveStatus, storageReady, blobs };
 
 // cópia antiga do motor em cache (o navegador não pegou os js/*.js novos): pede para recarregar
 if (typeof (DEFAULT_SETTINGS as unknown as Record<string, unknown>).vibDepth !== 'number') {

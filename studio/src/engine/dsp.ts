@@ -65,14 +65,17 @@ export function loadWorklet(ctx: BaseAudioContext): Promise<void> {
       let lib = '';
       try {
         lib = (await import('../../../js/vendor/signalsmith-stretch.js?raw')).default + '\n';
-      } catch {
+      } catch (e) {
+        console.warn('VozTune: pitch shift de alta qualidade indisponível, usando o PSOLA', e);
         lib = ''; // sem ela o modo de alta qualidade usa o PSOLA
       }
       const src = lib + '(' + autotuneWorkletSource.toString() + ')();';
       const url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
       try {
         await ctx.audioWorklet.addModule(url);
-      } catch {
+      } catch (e) {
+        // alguns navegadores recusam módulo vindo de blob: tenta o mesmo código como data: URL
+        console.warn('VozTune: módulo de áudio via blob recusado, tentando data: URL', e);
         await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(src));
       } finally {
         URL.revokeObjectURL(url);

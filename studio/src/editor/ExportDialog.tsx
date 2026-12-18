@@ -8,7 +8,7 @@ import type { Project } from '../lib/types';
 import { downloadBlob, fmtBytes, fmtClock, safeFileName } from '../lib/util';
 import { actions, presetName, useStore } from '../store/store';
 
-type Stage = { kind: 'idle' } | { kind: 'work'; label: string; p: number } | { kind: 'done'; blob: Blob; name: string } | { kind: 'error'; msg: string };
+type Stage = { kind: 'idle' } | { kind: 'work'; label: string; p: number } | { kind: 'done'; blob: Blob; name: string; kept: boolean } | { kind: 'error'; msg: string };
 
 export function ExportDialog({ project, buffer, beat, onClose }: { project: Project; buffer: AudioBuffer; beat: AudioBuffer | null; onClose: () => void }) {
   const prefs = useStore((s) => s.prefs);
@@ -47,13 +47,21 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
         blob = encodeWav(mix.L, mix.R, mix.sampleRate);
       }
       const file = safeFileName(name) + '.' + format;
-      await actions.addHistory(blob, {
-        projectId: project.id, projectName: project.name, fileName: file, format,
-        duration: mix.L.length / mix.sampleRate, preset,
-      });
+      // o arquivo baixa primeiro: se não couber no histórico (navegador sem espaço), a exportação não se perde
       downloadBlob(blob, file);
-      setStage({ kind: 'done', blob, name: file });
-      toast(`${file} exportado.`);
+      let kept = true;
+      try {
+        await actions.addHistory(blob, {
+          projectId: project.id, projectName: project.name, fileName: file, format,
+          duration: mix.L.length / mix.sampleRate, preset,
+        });
+      } catch (e) {
+        kept = false;
+        console.error('VozTune: a exportação não foi guardada em Arquivos processados', e);
+      }
+      setStage({ kind: 'done', blob, name: file, kept });
+      if (kept) toast(`${file} exportado.`);
+      else toast(`${file} foi baixado, mas não coube em Arquivos processados (o navegador está sem espaço).`, 'info', 7000);
     } catch (e) {
       console.error(e);
       setStage({ kind: 'error', msg: (e as Error).message || String(e) });
@@ -81,7 +89,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
           <span className="done-icon"><Icon name="check" size={22} stroke={2.2} /></span>
           <div>
             <strong>{stage.name}</strong>
-            <p className="muted">{fmtBytes(stage.blob.size)} · salvo também em Arquivos processados</p>
+            <p className="muted">{fmtBytes(stage.blob.size)} · {stage.kept ? 'salvo também em Arquivos processados' : 'baixado (não coube em Arquivos processados)'}</p>
           </div>
         </div>
       ) : (

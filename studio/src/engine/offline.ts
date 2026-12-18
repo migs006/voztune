@@ -150,17 +150,22 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   if (o.onProgress) {
     const dur = frames / sr;
     const steps = Math.min(40, Math.max(4, Math.floor(dur)));
-    for (let i = 1; i < steps; i++) {
-      const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
-      ctx.suspend(t).then(() => { o.onProgress!(i / steps); ctx.resume(); }).catch(() => undefined);
+    // suspend() num contexto offline não existe em navegadores antigos (Firefox antes da versão 128):
+    // sem ele a barra só pula para 100% no fim, mas a exportação funciona igual
+    if (typeof ctx.suspend === 'function') {
+      for (let i = 1; i < steps; i++) {
+        const t = Math.round(((dur * i) / steps) * sr / 128) * 128 / sr;
+        ctx.suspend(t).then(() => { o.onProgress!(i / steps); return ctx.resume(); })
+          .catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
+      }
     }
   }
   await hqReady;
   const out = await ctx.startRendering();
   o.onProgress?.(1);
-  // remove o atraso fixo do autotune do começo
-  const L = out.getChannelData(0).slice(lat, lat + body + tail);
-  const R = out.getChannelData(1).slice(lat, lat + body + tail);
+  // remove o atraso fixo do autotune do começo (visão sobre o buffer renderizado: sem copiar o áudio)
+  const L = out.getChannelData(0).subarray(lat, lat + body + tail);
+  const R = out.getChannelData(1).subarray(lat, lat + body + tail);
   {
     // voz + synth + beat pode passar de 0 dBFS: abaixa tudo junto até caber (pico em −0,3 dB).
     // Só mexe quando passaria do limite; abaixo disso o volume fica como está.

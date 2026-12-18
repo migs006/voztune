@@ -4,33 +4,16 @@
  * Usa um microfone falso tocando uma melodia desafinada.
  */
 'use strict';
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const { measurePitch, cents, midiToHz } = require('./harness.cjs');
+const { serve, checker } = require('./web.cjs');
 
-const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.SHOTS || '';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wav': 'audio/wav' };
-
-let fails = 0, oks = 0;
-function check(name, cond, detail) {
-  if (cond) { oks++; console.log(`  ok   ${name}${detail ? '  (' + detail + ')' : ''}`); }
-  else { fails++; console.log(`  FAIL ${name}${detail ? '  (' + detail + ')' : ''}`); }
-}
-
-function serve() {
-  const srv = http.createServer((req, res) => {
-    const u = decodeURIComponent(req.url.split('?')[0]);
-    let f = path.normalize(path.join(ROOT, u === '/' ? 'index.html' : u));
-    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
-    fs.createReadStream(f).pipe(res);
-  });
-  return new Promise((r) => srv.listen(0, () => r(srv)));
-}
+const C = checker();
+const check = C.check;
 
 function parseWav(buf) {
   const ch = buf.readUInt16LE(22), sr = buf.readUInt32LE(24);
@@ -711,6 +694,6 @@ function parseWav(buf) {
   check('nenhum erro no console', errors.length === 0, errors.join(' | '));
   await browser.close();
   srv.close();
-  console.log(`\n${oks} ok, ${fails} falhas`);
-  process.exit(fails ? 1 : 0);
+  console.log(`\n${C.oks} ok, ${C.fails} falhas`);
+  process.exit(C.fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

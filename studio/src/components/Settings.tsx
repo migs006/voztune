@@ -174,10 +174,10 @@ export function SettingsModal() {
               <Row title="Apagar tudo" hint="Remove projetos, áudios, exportações e presets deste navegador. Não dá para desfazer.">
                 <button type="button" className="btn btn-danger" onClick={async () => {
                   if (await confirmDialog('Apagar todos os dados?', 'Todos os projetos, áudios importados, gravações, exportações e presets salvos neste navegador serão apagados. Não dá para desfazer.', 'Apagar tudo', true)) {
-                    await actions.clearAll();
+                    const ok = await actions.clearAll();
                     close();
                     go({ page: 'home' });
-                    toast('Tudo apagado.');
+                    toast(ok ? 'Tudo apagado.' : 'Projetos e listas apagados. Alguns arquivos de áudio só serão apagados na próxima vez que você abrir o site.', ok ? 'ok' : 'info', ok ? 4200 : 7000);
                   }
                 }}><Icon name="trash" size={16} /> Apagar tudo</button>
               </Row>

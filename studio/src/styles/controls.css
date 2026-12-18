@@ -212,6 +212,16 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
 
 /* ------------------------------------------------------------------ avisos */
+.save-notice {
+  position: fixed; z-index: 95; top: 12px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: var(--r-2);
+  background: var(--bg-2); border: 1px solid var(--warn-line); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  font-size: 13px; line-height: 1.45; color: var(--text-2); animation: fade 0.2s;
+}
+.save-notice.failed { border-color: var(--danger-line); }
+.save-notice p { margin: 0; flex: 1; }
+.save-notice strong { color: var(--warn); font-weight: 600; }
+.save-notice.failed strong { color: var(--danger); }
 .toasts { position: fixed; z-index: 90; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
 @media (max-width: 720px) { .toasts { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); } }
 .toast {
