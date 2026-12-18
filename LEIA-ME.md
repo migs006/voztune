@@ -141,6 +141,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Formant | Muda o timbre (mais grosso ou mais fino) sem mudar a nota. |
 | Mix | Proporção entre voz afinada e voz original. |
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
+| Vibrato criado | Faz a nota já corrigida oscilar, como o "Create Vibrato" do Auto-Tune. **Vibrato** é a profundidade (cents para cada lado, 0 desliga), **Velocidade** quantas vezes por segundo (cantores: 5 a 6,5 Hz) e **Atraso** quanto tempo depois do início da nota ele começa (notas curtas ficam retas). Aparece na linha verde do gráfico. Combina com Retune rápido, que tira o vibrato original. |
 | Distorção | Distorce a voz já afinada, com o volume igual. Estilos: **Leve** (válvula, aquece), **Rádio** (megafone/telefone) e **Fuzz** (voz virando guitarra, como no final de Runaway). Diferente da Saturação dos Efeitos, funciona mesmo com os Efeitos desligados. |
 | Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
@@ -254,8 +255,8 @@ tests/                 testes automáticos
 npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
-npm test             # 280 testes do DSP (precisão, escala, retune, flex-tune, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
-npm run test:e2e     # 108 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # 292 testes do DSP (precisão, escala, retune, flex-tune, vibrato, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
+npm run test:e2e     # 110 verificações no Chromium com microfone simulado (precisa do Playwright)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

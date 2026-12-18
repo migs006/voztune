@@ -188,6 +188,18 @@ function parseWav(buf) {
   await page.keyboard.press('Home');
   s = await st();
   check('knob Harmonizador desliga', s.data.projects[0].settings.harm === 0);
+  {
+    await page.locator('#k-vibDepth').focus();
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp');
+    const v1 = (await st()).data.projects[0].settings;
+    check('knob Vibrato na aba Auto-Tune', v1.vibDepth === 30 && v1.vibRate === 5.5 && v1.vibDelay === 300, `±${v1.vibDepth} cents, ${v1.vibRate} Hz, ${v1.vibDelay} ms`);
+    await page.waitForTimeout(400);
+    await page.waitForFunction(() => !document.querySelector('.arrange .analyzing, .analyzing'), null, { timeout: 15000 }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+    await shot('03b-vibrato');
+    await page.locator('#k-vibDepth').dblclick();
+    check('duplo clique desliga o vibrato', (await st()).data.projects[0].settings.vibDepth === 0);
+  }
   await page.locator('#k-dist').focus();
   await page.keyboard.press('End');
   await page.getByRole('group', { name: 'Estilo da distorção' }).getByRole('button', { name: 'Rádio' }).click();

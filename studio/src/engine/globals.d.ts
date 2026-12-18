@@ -11,6 +11,7 @@ declare global {
     retune: number; humanize: number; mix: number;
     transpose: number; formant: number; octave: number;
     harm: number; harmMode: number; dist: number; distStyle: number;
+    vibDepth: number; vibRate: number; vibDelay: number;
     hp: number; body: number; presence: number; air: number; lp: number; drive: number;
     gate: number; deess: number;
     dblAmount: number; dblDetune: number; dblWidth: number;

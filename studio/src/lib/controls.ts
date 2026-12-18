@@ -53,6 +53,19 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain', ControlDe
     label: 'Harmonizador', short: 'Coro', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : v + '%'),
     help: 'Volume das cópias da sua voz cantando as outras notas do acorde, como em Hide and Seek da Imogen Heap. Nos modos Terça, Acorde e Coral as notas saem da escala escolhida; no modo Teclado, das teclas que você segura.',
   },
+  vibDepth: {
+    label: 'Vibrato', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : '±' + v + ' cents'),
+    help: 'Cria vibrato nas notas longas, como o "Create Vibrato" do Auto-Tune: a nota já corrigida oscila para cima e para baixo. 20 a 40 cents soa natural; 100 cents é meio tom para cada lado. Funciona melhor com Retune rápido, que tira o vibrato original.',
+  },
+  vibRate: {
+    label: 'Velocidade do vibrato', short: 'Velocidade', min: 3, max: 9, step: 0.1,
+    fmt: (v) => v.toFixed(1).replace('.', ',') + ' Hz',
+    help: 'Quantas vezes por segundo a nota sobe e desce. Cantores costumam ficar entre 5 e 6,5 Hz; mais rápido soa nervoso, mais lento soa como ópera.',
+  },
+  vibDelay: {
+    label: 'Atraso do vibrato', short: 'Atraso', min: 0, max: 1000, step: 10, fmt: (v) => v + ' ms',
+    help: 'Quanto tempo depois do início da nota o vibrato começa. Notas mais curtas que isso ficam retas, como um cantor faz.',
+  },
   hp: {
     label: 'Corta graves', min: 20, max: 400, step: 1, fmt: (v) => v + ' Hz',
     help: 'Remove o grave abafado e ruídos baixos (sopro, vibração da mesa). Entre 80 e 120 Hz costuma ficar bom.',
@@ -151,4 +164,4 @@ export const INFO = {
   idle: 'Passe o mouse sobre um controle para ver o que ele faz.',
 };
 
-export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave', 'harm', 'dist'];
+export const TUNER_KEYS: NumKey[] = ['retune', 'humanize', 'flex', 'transpose', 'formant', 'mix', 'octave', 'harm', 'dist', 'vibDepth', 'vibRate', 'vibDelay'];

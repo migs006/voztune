@@ -164,6 +164,14 @@ export function TuneRack(p: RackProps) {
           {knob('mix', 48)}
           {knob('octave', 48)}
         </div>
+        <div className="vib-row">
+          <span className="field-label">Vibrato criado</span>
+          <div className="vib-knobs">
+            {knob('vibDepth', 48)}
+            {knob('vibRate', 48)}
+            {knob('vibDelay', 48)}
+          </div>
+        </div>
         <div className="talk-row" onMouseEnter={() => p.setInfo(INFO.distStyle)} onMouseLeave={() => p.setInfo(null)}>
           {knob('dist', 48)}
           <div className="talk-harm">

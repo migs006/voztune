@@ -187,6 +187,10 @@
 .knobs-side .knob .knob-value { align-self: start; min-width: 74px; text-align: left; }
 .knobs-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .knobs-row .knob-value { min-width: 0; width: 100%; font-size: 11px; padding: 2px 2px; }
+.vib-row { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+[data-theme='light'] .vib-row { border-top-color: var(--line-2); }
+.vib-knobs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.vib-knobs .knob-value { min-width: 0; width: 100%; font-size: 11px; padding: 2px 2px; }
 
 /* efeitos */
 .fx-body { display: grid; padding: 0 16px 20px; transition: opacity 0.2s; }

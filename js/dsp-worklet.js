@@ -1063,7 +1063,13 @@ function autotuneWorkletSource() {
         dist: 0,          // 0..1 distorção
         distStyle: 2,     // 0 = leve (válvula), 1 = rádio, 2 = fuzz (guitarra)
         synth: 0,         // 0..1 synth tocando a nota corrigida junto com a voz
+        vibDepth: 0,      // cents (de pico) do vibrato criado; 0 = desligado
+        vibRate: 5.5,     // Hz
+        vibDelay: 0.3,    // s depois do início da nota até o vibrato começar
       };
+      this.vibPh = 0;     // fase do vibrato
+      this.vibDr = 0;     // fase da oscilação lenta da velocidade (vibrato menos mecânico)
+      this.vibEnv = 0;    // quanto do vibrato está entrando (0..1)
       this.allowed = new Array(12).fill(true);
 
       // Synth que segue a voz: a nota sai da análise, que olha ~Tmax amostras à frente
@@ -1267,6 +1273,9 @@ function autotuneWorkletSource() {
       if (num(d.dist)) p.dist = clamp(d.dist, 0, 100) / 100;
       if (num(d.distStyle)) p.distStyle = clamp(Math.round(d.distStyle), 0, 2);
       if (num(d.synth)) p.synth = clamp(d.synth, 0, 100) / 100;
+      if (num(d.vibDepth)) p.vibDepth = clamp(d.vibDepth, 0, 200);
+      if (num(d.vibRate)) p.vibRate = clamp(d.vibRate, 1, 12);
+      if (num(d.vibDelay)) p.vibDelay = clamp(d.vibDelay, 0, 3000) / 1000;
       if (d.synthPatch && typeof d.synthPatch === 'object') this.sy.setPatch(d.synthPatch);
       if (typeof d.bypass === 'boolean') p.bypass = d.bypass;
       if (Array.isArray(d.allowed) && d.allowed.length === 12) {
@@ -1421,7 +1430,7 @@ function autotuneWorkletSource() {
         this.unvoicedTime += dt;
       }
 
-      if (!this.voiced) { this.shift = 0; return; }
+      if (!this.voiced) { this.shift = 0; this.vibEnv = 0; return; }
 
       const p = this.p;
       const m = median(this.hist);
@@ -1446,7 +1455,21 @@ function autotuneWorkletSource() {
       tau += p.humanize * 0.3 * Math.min(1, this.hold / 0.25);
       const a = tau <= 1e-4 ? 1 : 1 - Math.exp(-dt / tau);
       this.cS += a * (raw - this.cS);
-      this.shift = clamp(this.cS + p.transpose, -14, 14);
+      // Vibrato criado (como o "Create Vibrato" do Auto-Tune): oscilação somada à nota já
+      // corrigida. Começa `vibDelay` depois do início da nota e cresce em 0,25 s; numa nota
+      // nova some em ~50 ms (sem salto). A velocidade varia ±4% devagar, como um cantor.
+      let vib = 0;
+      if (p.vibDepth > 0 || this.vibEnv > 1e-4) {
+        const u = clamp((this.hold - p.vibDelay) / 0.25, 0, 1);
+        const want = p.vibDepth > 0 ? u * u * (3 - 2 * u) : 0;
+        this.vibEnv = want >= this.vibEnv ? want : this.vibEnv + (1 - Math.exp(-dt / 0.05)) * (want - this.vibEnv);
+        this.vibDr += 2 * Math.PI * 0.37 * dt;
+        this.vibPh += 2 * Math.PI * p.vibRate * (1 + 0.04 * Math.sin(this.vibDr)) * dt;
+        if (this.vibPh > 2 * Math.PI) this.vibPh -= 2 * Math.PI;
+        if (this.vibDr > 2 * Math.PI) this.vibDr -= 2 * Math.PI;
+        vib = (this.vibEnv * p.vibDepth / 100) * Math.sin(this.vibPh);
+      } else this.vibEnv = 0;
+      this.shift = clamp(this.cS + p.transpose + vib, -14, 14);
       this.midiOut = m + this.shift;
     }
 

@@ -888,7 +888,54 @@ function cleanTests() {
   }
 }
 
+function vibratoTests() {
+  for (const sr of [44100, 48000]) {
+    console.log(`\n=== vibrato criado, sampleRate ${sr} ===`);
+    const f = midiToHz(57);
+    const x = synthVoice(sr, 2.2, () => f * Math.pow(2, 20 / 1200), { noise: 0.002 });   // A3 cantado 20 cents acima, reto
+    const curve = (params) => {
+      const { proc, messages } = createAutotune(sr, Object.assign({ retune: 0, humanize: 0, mix: 100, allowed: ALL }, params));
+      const y = run(proc, x);
+      const lat = messages.find((m) => m.type === 'ready').latency / sr;
+      const out = [];
+      for (let t = 0.06; t < 2.1 - lat; t += 0.01) out.push([t, cents(measurePitch(y, sr, Math.round((t + lat) * sr), Math.round(0.02 * sr), f).f, f)]);
+      return out;
+    };
+    {
+      const c = curve({ vibDepth: 50, vibRate: 5, vibDelay: 300 });
+      const early = c.filter(([t]) => t < 0.25).map(([, v]) => Math.abs(v));
+      check('vibrato: espera o atraso antes de começar', Math.max(...early) < 6, `${Math.max(...early).toFixed(1)} cents antes de 0,25 s`);
+      const late = c.filter(([t]) => t > 0.8 && t < 1.9).map(([, v]) => v);
+      const hi = Math.max(...late), lo = Math.min(...late);
+      check('vibrato: profundidade de ±50 cents', hi > 40 && hi < 60 && lo < -40 && lo > -60, `${lo.toFixed(1)} .. +${hi.toFixed(1)} cents`);
+      let zc = 0; for (let i = 1; i < late.length; i++) if ((late[i - 1] < 0) !== (late[i] < 0)) zc++;
+      const hz = zc / 2 / 1.1;
+      check('vibrato: velocidade de 5 Hz', Math.abs(hz - 5) < 0.6, `${hz.toFixed(2)} Hz`);
+      const mean = late.reduce((a, b) => a + b, 0) / late.length;
+      check('vibrato: oscila em volta da nota certa', Math.abs(mean) < 5, `média ${mean.toFixed(1)} cents`);
+    }
+    {
+      const c = curve({ vibDepth: 0, vibRate: 5, vibDelay: 0 });
+      const all = c.filter(([t]) => t > 0.3).map(([, v]) => Math.abs(v));
+      check('vibrato desligado: nota reta', Math.max(...all) < 6, `${Math.max(...all).toFixed(1)} cents`);
+    }
+    {
+      // nota nova: o vibrato some sem salto e volta depois do atraso
+      const y2 = synthVoice(sr, 2, (t) => (t < 1 ? f : midiToHz(60)), { noise: 0.002 });
+      const { proc, messages } = createAutotune(sr, { retune: 0, humanize: 0, mix: 100, allowed: ALL, vibDepth: 60, vibRate: 6, vibDelay: 200 });
+      const z = run(proc, y2);
+      const lat = messages.find((m) => m.type === 'ready').latency / sr;
+      const ref = midiToHz(60);
+      let mx = 0;
+      for (let t = 1.12; t < 1.18; t += 0.01) mx = Math.max(mx, Math.abs(cents(measurePitch(z, sr, Math.round((t + lat) * sr), Math.round(0.02 * sr), ref).f, ref)));
+      let ok = true; for (const v of z) if (!isFinite(v)) ok = false;
+      check('vibrato: recomeça em cada nota nova', ok && mx < 15, `${mx.toFixed(1)} cents logo depois da troca`);
+    }
+  }
+}
+
 reverbTests();
+vibratoTests();
 cleanTests();
 hqTests().then(() => {
   console.log(`\n${passes} ok, ${failures} falhas`);

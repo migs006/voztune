@@ -21,6 +21,7 @@ export function tunerMessage(s: TuneSettings, bypass: boolean, synth?: SynthPatc
     retune: s.retune, humanize: s.humanize, mix: s.mix, flex: s.flex,
     transpose: s.transpose, formant: s.formant, octave: s.octave,
     harm: s.harm, harmMode: s.harmMode, dist: s.dist, distStyle: s.distStyle,
+    vibDepth: s.vibDepth ?? 0, vibRate: s.vibRate ?? 5.5, vibDelay: s.vibDelay ?? 300,
     allowed: allowedNotes(s), bypass,
   };
 }

@@ -23,6 +23,10 @@ const DEFAULT_SETTINGS = {
   harmMode: 2,       // vozes: 0 terça, 1 acorde, 2 coral
   dist: 0,           // % distorção da voz
   distStyle: 2,      // estilo: 0 leve (válvula), 1 rádio, 2 fuzz (guitarra)
+  // Vibrato criado (somado à nota corrigida)
+  vibDepth: 0,       // cents de pico (0 = desligado)
+  vibRate: 5.5,      // Hz
+  vibDelay: 300,     // ms depois do início da nota
   // Timbre
   hp: 80,            // Hz (corta graves)
   body: 0,           // dB (200 Hz)

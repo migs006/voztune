@@ -24,7 +24,7 @@ import { Transport, ZoomControls, useEngine } from './Transport';
 import { GUTTER, type View } from './view';
 
 const SESSION_KEYS = new Set(['key', 'scale', 'customNotes', 'bpm']);
-const PITCH_KEYS: (keyof TuneSettings)[] = ['retune', 'humanize', 'flex', 'transpose', 'key', 'scale', 'customNotes'];
+const PITCH_KEYS: (keyof TuneSettings)[] = ['retune', 'humanize', 'flex', 'transpose', 'key', 'scale', 'customNotes', 'vibDepth', 'vibRate', 'vibDelay'];
 
 function sameSound(a: TuneSettings, b: TuneSettings) {
   for (const k of Object.keys(a) as (keyof TuneSettings)[]) {
