@@ -523,6 +523,51 @@ for (const sr of [44100, 48000]) {
         check('synth: envelope de afinação cai da oitava até a nota', a > 330 && Math.abs(cents(z, 220)) < 3, `${a.toFixed(0)} Hz no ataque, ${z.toFixed(1)} Hz depois`);
       }
       {
+        // afinação ao soltar: a nota cai uma oitava depois de soltar a tecla
+        const y = play({ ...base, ar: 400, pr: -12, prd: 30 }, [on(0.02, 57), off(0.5, 57)], 0.9);
+        const a = measurePitch(y, sr, Math.round(0.3 * sr), 2400, 220).f, z = measurePitch(y, sr, Math.round(0.6 * sr), 2400, 110).f;
+        check('synth: afinação ao soltar cai uma oitava', Math.abs(cents(a, 220)) < 3 && Math.abs(cents(z, 110)) < 15, `${a.toFixed(1)} Hz tocando, ${z.toFixed(1)} Hz depois de soltar`);
+      }
+      {
+        // pitch bend: −1 com alcance de 2 st desce um tom; 0 volta; o alcance vem do som
+        const y = play({ ...base, pbr: 2 }, [on(0.02, 57), [0.3, { type: 'bend', v: -1 }], [0.6, { type: 'bend', v: 0 }]], 0.9);
+        const y12 = play({ ...base, pbr: 12 }, [on(0.02, 57), [0.3, { type: 'bend', v: 1 }]], 0.6);
+        const b = measurePitch(y, sr, Math.round(0.45 * sr), 2400, 196).f, c = measurePitch(y, sr, Math.round(0.75 * sr), 2400, 220).f;
+        const u = measurePitch(y12, sr, Math.round(0.45 * sr), 2400, 440).f;
+        const stuck = play({ ...base, pbr: 2 }, [[0.0, { type: 'bend', v: -1 }], [0.05, { type: 'allOff' }], on(0.1, 57)], 0.5);
+        const s1 = measurePitch(stuck, sr, Math.round(0.3 * sr), 2400, 220).f;
+        check('synth: pitch bend desce, volta e respeita o alcance', Math.abs(cents(b, 196)) < 5 && Math.abs(cents(c, 220)) < 3 && Math.abs(cents(u, 440)) < 5 && Math.abs(cents(s1, 220)) < 3,
+          `${b.toFixed(1)} / ${c.toFixed(1)} / ${u.toFixed(1)} Hz, depois de soltar tudo ${s1.toFixed(1)} Hz`);
+      }
+      {
+        // EQ: grave e agudo mexem nas pontas do espectro e quase nada no meio
+        const flat = play(base, [on(0.02, 45)], 0.8), eq = play({ ...base, eqg: -12, eqa: 12 }, [on(0.02, 45)], 0.8);
+        // tone() é energia relativa ao total: compara cada harmônico com o de 880 Hz (o meio, que o EQ não mexe)
+        const t = Math.round(0.3 * sr), rel = (y, f) => tone(y, t, 8192, f) / tone(y, t, 8192, 880);
+        const db = (f) => 10 * Math.log10(rel(eq, f) / rel(flat, f));
+        const lo = db(110), mid = db(660), hi = db(110 * 80);
+        check('synth: EQ de grave e agudo', lo < -8 && hi > 9 && Math.abs(mid) < 1.5 && eq.every(Number.isFinite), `grave ${lo.toFixed(1)} dB, meio ${mid.toFixed(1)} dB, agudo ${hi.toFixed(1)} dB`);
+      }
+      {
+        // Analógico: cada nota sai um pouco desafinada (diferente a cada uma), no máximo ±15 cents
+        const ev = []; for (let i = 0; i < 6; i++) ev.push(on(0.02 + i * 0.25, 57), off(0.22 + i * 0.25, 57));
+        const y = play({ ...base, ana: 100 }, ev, 1.55), y0 = play(base, ev, 1.55);
+        const cs = [], c0 = [];
+        for (let i = 0; i < 6; i++) { const t = Math.round((0.08 + i * 0.25) * sr); cs.push(cents(measurePitch(y, sr, t, 4096, 220).f, 220)); c0.push(cents(measurePitch(y0, sr, t, 4096, 220).f, 220)); }
+        const spread = Math.max(...cs) - Math.min(...cs);
+        check('synth: Analógico desafina cada nota um pouco', spread > 4 && cs.every((c) => Math.abs(c) < 16) && c0.every((c) => Math.abs(c) < 1),
+          cs.map((c) => c.toFixed(1)).join(' ') + ' cents');
+      }
+      {
+        // dobra da onda: muda o timbre sem mudar a nota nem estourar
+        const d = play({ ...base, bn1: -100 }, [on(0.02, 57)], 0.6), r = play(base, [on(0.02, 57)], 0.6);
+        const m = measurePitch(d, sr, Math.round(0.3 * sr), 4096, 220);
+        const t = Math.round(0.3 * sr), h = (y, k) => tone(y, t, 8192, 220 * k);
+        const diff = Math.abs(20 * Math.log10((h(d, 3) / h(d, 1)) / (h(r, 3) / h(r, 1))));
+        check('synth: dobra muda o timbre e mantém a nota', Math.abs(cents(m.f, 220)) < 3 && diff > 1 && pk(d) < 1.2 && d.every(Number.isFinite),
+          `${cents(m.f, 220).toFixed(1)} c, 3º harmônico mudou ${diff.toFixed(1)} dB`);
+      }
+      {
         // polifonia: as duas notas soam juntas; no mono só a última
         const ev = [on(0.02, 57), on(0.05, 64)];
         const poly = play({ ...base, poly: 1 }, ev, 0.6), mono = play(base, ev, 0.6);

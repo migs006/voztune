@@ -90,24 +90,25 @@ posteriores (Oberheim, Juno) para chegar nos sons das músicas:
 
 | Parte | O que tem |
 |---|---|
-| Osciladores | 3, cada um com forma de onda (Triângulo, Tri-serra, Serra, Quadrada, Pulso largo, Pulso estreito), oitava em pés (32' a 2'), semitom, ajuste fino em cents e volume |
+| Osciladores | 3, cada um com forma de onda (Triângulo, Tri-serra, Serra, Quadrada, Pulso largo, Pulso estreito), oitava em pés (32' a 2'), semitom, ajuste fino em cents, volume e **dobra** (entorta a onda sem mudar a nota, como o Bend +/- do Serum) |
 | Ruído | Branco ou rosa, com volume |
 | Filtro | Ladder de 4 polos (24 dB/oitava): corte, ressonância (no máximo ele assobia sozinho), quantidade do envelope, teclado no filtro e saturação do mixer |
 | Envelopes | ADSR do filtro e ADSR do volume |
 | LFO | Triângulo, quadrada ou aleatório; velocidade, vibrato (afinação) e no filtro |
 | Glide | Desliza de uma nota para a outra enquanto a anterior ainda soa |
-| Vozes | **Mono** (a última tecla manda, com legato) ou **Poli** (até 6 notas, para acordes); **unison** de até 5 vozes desafinadas por oscilador (o som "supersaw") |
+| Vozes | **Mono** (a última tecla manda, com legato) ou **Poli** (até 6 notas, para acordes); **unison** de até 5 vozes desafinadas por oscilador (o som "supersaw"); **Analógico** desafina cada nota um pouco, diferente a cada vez (como o knob Analog do ES2) |
 | PWM | O LFO abre e fecha a largura das ondas de pulso (o som que "gira" do Juno e do SH-101) |
-| Envelope de afinação | A nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808 |
+| Afinação | No ataque, a nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808. **Ao soltar**, a nota escorrega para cima ou para baixo enquanto some (o lead de 20 Min). **Pitch bend**: a faixa ao lado do piano ou as setas ↑ e ↓, com alcance de 1 a 12 semitons (os mergulhos de FE!N); ainda não é gravado na faixa |
 | Arpejador | Sobe, desce, sobe e desce ou aleatório, de 1 a 3 oitavas, na divisão escolhida e no BPM do projeto |
-| Efeitos do synth | Chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
+| Efeitos do synth | EQ de grave e agudo, chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
 
 O menu **Som** tem os **sons básicos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad
-lento, Ácido) e os **sons de músicas de trap**: 20 Min e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
+lento, Ácido) e os **sons de músicas de trap**: os três synths de 20 Min (lead, lead 2 e o hit de
+serra, do tutorial em Serum) e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
 de Run It Up, o baixo rasgado de SICKO MODE, os sinos de STARGAZING e ASTROTHUNDER, o lead de
 HIGHEST IN THE ROOM, o synth de FE!N, o pad de I No Longer Fear the Razor ($uicideboy$) e o 808 do
-trap. Os sons que têm receita publicada foram ajustados medindo o áudio da recriação, não de
-ouvido. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
+trap. Os sons que têm receita ou tutorial publicado foram ajustados medindo o áudio da recriação,
+não de ouvido. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
 (detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 
 - **Na voz**: o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto
@@ -115,7 +116,8 @@ ouvido. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte c
   Use as oitavas dos osciladores para ele tocar abaixo ou acima de você. Desliga junto com o Auto-Tune.
 - **Teclado**: volume do synth tocado à mão. Com a aba Synth aberta aparece um piano embaixo da
   linha do tempo: clique (ou arraste) nas teclas, ou use o teclado do computador como nas DAWs:
-  **A W S E D F T G Y H U J K O L P Ç** (A = Dó, W = Dó#…); **Z** e **X** descem e sobem uma oitava.
+  **A W S E D F T G Y H U J K O L P Ç** (A = Dó, W = Dó#…); **Z** e **X** descem e sobem uma oitava;
+  segurar **↓** ou **↑** faz pitch bend (volta ao soltar).
   Cada tecla do piano mostra a letra correspondente (as letras somem em telas de toque).
   Como no Minimoog, tocando ligado (sem soltar a tecla anterior) os envelopes não recomeçam e o glide aparece.
 

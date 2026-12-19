@@ -22,6 +22,11 @@ export interface SynthPatch {
   uni: number; uds: number; poly: number;
   pe: number; pd: number;                      // envelope de afinação: semitons, queda
   lpw: number;                                 // LFO na largura do pulso (PWM)
+  pr: number; prd: number;                     // queda da afinação ao soltar a nota: semitons, tempo
+  bn1: number; bn2: number; bn3: number;       // dobra da onda de cada oscilador (−100..100)
+  ana: number;                                 // "Analógico": desafinação sorteada a cada nota
+  pbr: number;                                 // alcance do pitch bend (semitons)
+  eqg: number; eqa: number;                    // EQ do synth: grave e agudo (dB)
   arp: number; ard: number; aro: number;       // arpejador: modo, divisão, oitavas
   chm: number; cho: number;                    // chorus: modo (0, I, II), quantidade
   dly: number; dld: number; dlf: number; dlp: number; // eco: volume, divisão, repetições, pingue-pongue
@@ -70,7 +75,7 @@ export function synthToDsp(p: SynthPatch, bpm = 120) {
     cut: cutHz(p.cut),
     fa: timeMs(p.fa), fd: timeMs(p.fd), fr: timeMs(p.fr),
     aa: timeMs(p.aa), ad: timeMs(p.ad), ar: timeMs(p.ar),
-    pd: timeMs(p.pd),
+    pd: timeMs(p.pd), prd: timeMs(p.prd),
     lfr: lfoHz(p.lfr), glide: glideMs(p.glide),
     arb: divBeats(p.ard), dlb: divBeats(p.dld),
     bpm: bpm > 0 ? bpm : 120,
@@ -92,7 +97,7 @@ export type DspPatch = ReturnType<typeof synthToDsp>;
 
 // ---------------------------------------------------------------- knobs
 const lvl = (n: number): ControlDef => ({
-  label: `Volume do oscilador ${n}`, short: 'Volume', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : pct(v)),
+  label: `Volume do oscilador ${n}`, short: 'Volume', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'mudo' : pct(v)),
   help: `Quanto do oscilador ${n} entra no mixer. Em 0 ele fica desligado. Somar vários osciladores no máximo satura o filtro, como no Minimoog.`,
 });
 const semi = (n: number): ControlDef => ({
@@ -103,12 +108,17 @@ const fine = (n: number): ControlDef => ({
   label: `Ajuste fino do oscilador ${n}`, short: 'Fino', min: -50, max: 50, step: 1, fmt: (v) => signed(v, ' c'), bipolar: true,
   help: `Desafina o oscilador ${n} em cents (centésimos de semitom). Uns 5 a 10 cents de diferença entre os osciladores dão o batimento gordo típico do Moog.`,
 });
+const bend = (n: number): ControlDef => ({
+  label: `Dobra da onda do oscilador ${n}`, short: 'Dobra', min: -100, max: 100, step: 1, fmt: (v) => (v === 0 ? 'reta' : signed(v, '%')), bipolar: true,
+  help: `Entorta a forma de onda do oscilador ${n} sem mudar a nota, como o "Bend +/-" do Serum: o timbre fica mais anasalado ou mais oco. Usado no lead 2 de 20 Min.`,
+});
 const time = (label: string, short: string, help: string): ControlDef => ({ label, short, min: 0, max: 100, step: 0.5, fmt: (v) => fmtMs(timeMs(v)), help });
 
 export const SYNTH_CONTROLS: Partial<Record<SynthKey, ControlDef>> = {
   lv1: lvl(1), lv2: lvl(2), lv3: lvl(3),
   st1: semi(1), st2: semi(2), st3: semi(3),
   fn1: fine(1), fn2: fine(2), fn3: fine(3),
+  bn1: bend(1), bn2: bend(2), bn3: bend(3),
   nz: {
     label: 'Ruído', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : pct(v)),
     help: 'Ruído no mixer: sopro em flautas, ataque em percussão, vento com o filtro fechado. Branco é mais brilhante, rosa mais grave.',
@@ -166,6 +176,27 @@ export const SYNTH_CONTROLS: Partial<Record<SynthKey, ControlDef>> = {
     help: 'Cada nota começa esse tanto de semitons acima (ou abaixo) e desliza até a nota certa. É a "pancada" do 808 do trap e o "piu" dos sons de laser.',
   },
   pd: time('Queda da afinação', 'Queda', 'Tempo que a afinação leva para chegar na nota depois do ataque.'),
+  pr: {
+    label: 'Afinação ao soltar', short: 'Ao soltar', min: -24, max: 24, step: 1, fmt: (v) => (v === 0 ? 'desligado' : signed(v, ' st')), bipolar: true,
+    help: 'Quando você solta a tecla, a nota escorrega esse tanto de semitons enquanto some. Com −12, cai uma oitava no fim de cada nota, como no lead de 20 Min. Use com a soltura do volume longa o bastante para ouvir.',
+  },
+  prd: time('Tempo da queda ao soltar', 'Tempo', 'Quanto tempo a nota leva para escorregar depois que você solta a tecla.'),
+  ana: {
+    label: 'Analógico', short: 'Analógico', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : pct(v)),
+    help: 'A cada nota, cada oscilador sai um pouco desafinado, diferente da nota anterior (até ±15 cents), como os synths analógicos. Igual ao knob Analog do ES2 do Logic. Deixa acordes mais vivos.',
+  },
+  pbr: {
+    label: 'Alcance do pitch bend', short: 'Alcance', min: 1, max: 12, step: 1, fmt: (v) => v + ' st',
+    help: 'Quantos semitons a faixa de pitch bend sobe ou desce no extremo. 2 é o padrão dos teclados; 12 é uma oitava.',
+  },
+  eqg: {
+    label: 'Grave do synth', short: 'Grave', min: -12, max: 12, step: 0.5, fmt: (v) => (v === 0 ? '0 dB' : signed(v, ' dB').replace('.', ',')), bipolar: true,
+    help: 'Prateleira de grave (abaixo de uns 250 Hz). Tirar um pouco limpa o synth para não brigar com o 808.',
+  },
+  eqa: {
+    label: 'Agudo do synth', short: 'Agudo', min: -12, max: 12, step: 0.5, fmt: (v) => (v === 0 ? '0 dB' : signed(v, ' dB').replace('.', ',')), bipolar: true,
+    help: 'Prateleira de agudo (acima de uns 3 kHz). Subir deixa o synth mais brilhante e na frente, como no tutorial de FE!N.',
+  },
   lpw: {
     label: 'LFO no pulso (PWM)', short: 'PWM', min: 0, max: 100, step: 1, fmt: (v) => (v === 0 ? 'desligado' : pct(v)),
     help: 'O LFO abre e fecha a largura das ondas de pulso (Quadrada e Pulsos): o som que "gira" e engrossa dos Juno e do SH-101. Não muda Triângulo nem Serra.',
@@ -222,6 +253,7 @@ const BASE: Sound = {
   lfr: 74, lfw: 0, lfp: 0, lff: 0,
   glide: 45,
   uni: 1, uds: 15, poly: 0, pe: 0, pd: 40, lpw: 0,
+  pr: 0, prd: 47, bn1: 0, bn2: 0, bn3: 0, ana: 0, pbr: 2, eqg: 0, eqa: 0,
   arp: 0, ard: D('1/16'), aro: 1,
   chm: 0, cho: 50, dly: 0, dld: D('1/8'), dlf: 30, dlp: 0, rvb: 0, rvs: 50,
 };
@@ -256,16 +288,37 @@ export const SYNTH_SOUNDS: SynthSound[] = [
     lv2: 0, lv3: 0, lv1: 100, cut: 25, res: 80, env: 75, kbd: 30, drv: 45, fa: 0, fd: 55, fs: 0, fr: 45, aa: 0, ad: 60, as: 100, ar: 35, glide: 35 }) },
 
   // ------------------------------------------------------------ sons de músicas de trap
-  { id: '20min', name: '20 Min', desc: 'Lil Uzi Vert (2017): o loop brilhante e saltitante do synth. Quadrada com uma serra uma oitava acima, notas curtas com um pouco de sustentação, chorus e eco pontuado.', v: s({
-    w1: 3, oc1: 0, lv1: 75, w2: 2, oc2: 1, fn2: 6, lv2: 35, lv3: 0,
-    cut: 55, res: 20, env: 45, kbd: 60, drv: 10, fa: 0, fd: 55, fs: 30, fr: 50,
-    aa: 0, ad: 65, as: 45, ar: 55, glide: 0,
-    chm: 1, cho: 40, dly: 15, dld: D('1/8 pontuada'), dlf: 25, rvb: 25, rvs: 60 }),
-    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Não divulgado', basis: 'estimativa',
-      sourced: 'Ninguém publicou o patch desse synth e ainda não tenho um trecho do som para medir, então os valores são estimativa minha, sem comparação com o original. O que tem fonte: o produtor contou à Complex que a música é praticamente um loop que ele mandou para o Uzi, e o Uzi quis deixar do jeito que estava; a faixa saiu na versão deluxe de Luv Is Rage 2 (Wikipedia). Para tocar junto: uns 123 BPM, em Sol sustenido menor (listagem da Karaoke Version).',
+  { id: '20min', name: '20 Min (lead)', desc: 'Lil Uzi Vert (2017): o lead principal. Serra, filtro passa-baixa e sem efeitos; cada nota sobe uma oitava no ataque e cai uma oitava ao soltar. Mono com legato.', v: s({
+    w1: 2, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 1, uds: 0,
+    cut: 68.5, res: 10, env: 0, kbd: 0, drv: 30, fa: 0, fd: 60, fs: 100, fr: 50,
+    aa: 0, ad: 60, as: 100, ar: 42, glide: 65, pe: -12, pd: 37, pr: -12, prd: 47 }),
+    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
+      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma serra com unison quase sem desafinar (0,02); volume com ataque bem curto e soltura de 76 ms; filtro passa-baixa em 1 kHz com um pouco de drive; mono com legato e portamento; e o truque da personalidade: a afinação começa uma oitava abaixo e sobe no ataque (um LFO em modo envelope na afinação) e cai no fim da nota (o envelope de volume também mexe na afinação). Sem efeitos. Aqui a subida é o Envelope de afinação (−12 st) e a queda é o novo knob Afinação ao soltar (−12 st em 76 ms). Medi no áudio do vídeo: a nota sobe uma oitava em uns 30 ms e cai uma oitava logo depois de soltar. Ajustado por medição: toquei as mesmas notas do trecho final do lead e comparei espectro e volume; a diferença média do espectro caiu de 9,7 para 2,9 dB. O filtro do Serum (12 dB/oitava) é mais suave que o daqui (24 dB/oitava), então o corte medido ficou em 2,2 kHz, não 1 kHz. A medição também pediu uma voz só (com o desafino de 0,02 o unison quase não aparece), glide de ~180 ms e soltura de ~48 ms.',
       sources: [
+        { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
         { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
-        { label: 'Wikipedia: 20 Min', url: 'https://en.wikipedia.org/wiki/20_Min' },
+        { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
+      ] } },
+  { id: '20min2', name: '20 Min (lead 2)', desc: 'Lil Uzi Vert (2017): o lead secundário. Pulso largo dobrado, com unison, filtro bem fechado que abre a cada nota com o envelope, chorus e um pouco de reverb. Mono.', v: s({
+    w1: 4, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 3, uds: 5, bn1: 100,
+    cut: 34, res: 15, env: 90, kbd: 0, drv: 70, fa: 0, fd: 70, fs: 10, fr: 50,
+    aa: 0, ad: 90, as: 0, ar: 47, glide: 0, chm: 1, cho: 50, rvb: 55, rvs: 80 }),
+    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
+      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma forma de onda das "analog basic shapes" do Serum (o próprio autor não sabe qual), com unison e um pouco de desafino e o Bend +/- em 83; o envelope 1 (volume) com queda longa; o filtro passa-baixa bem fechado, com um pouco de ressonância e drive, aberto a cada nota pelo envelope 2 (em 63%); mono; chorus e um pouco de reverb. Aqui o Bend +/- é o novo knob Dobra. Ajustado por medição: toquei as mesmas notas do trecho do vídeo em que o filtro abre a cada nota (ainda sem efeitos) e comparei espectro e volume; a diferença média do espectro caiu de 11,2 para 4,7 dB. A forma que mais se aproximou foi o Pulso largo com a dobra no máximo; corte em ~210 Hz, envelope em 90%, queda de ~4 s e saturação em 70%. Depois ajustei chorus e reverb no trecho final, com efeitos: o vídeo diz "um pouco de reverb", mas a medição pediu 55% (a diferença caiu de 13,4 para 8,1 dB). O reverb daqui não é o do vídeo.',
+      sources: [
+        { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
+        { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
+        { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
+      ] } },
+  { id: '20min3', name: '20 Min (hit de serra)', desc: 'Lil Uzi Vert (2017): a serra curta que aparece antes da frase. Serra com duas vozes de unison quase sem desafinar, filtro aberto e saturação.', v: s({
+    w1: 2, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 2, uds: 4,
+    cut: 79.5, res: 0, env: 0, kbd: 0, drv: 30, fa: 0, fd: 60, fs: 100, fr: 50,
+    aa: 5, ad: 44, as: 55, ar: 27, glide: 0 }),
+    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
+      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: a serra curta que toca antes da frase; ataque curto, filtro passa-baixa em 1,6 kHz, um pouco de drive, unison de 2 vozes quase sem desafinar. Ajustado por medição: toquei as mesmas 4 notas do trecho do vídeo e comparei espectro e volume; a diferença média do espectro caiu de 9,3 para 3,8 dB. Como nos outros, o filtro daqui é mais íngreme, então o corte medido ficou mais alto (~4,9 kHz); a medição também pediu a nota mais curta (queda de ~60 ms até 55%).',
+      sources: [
+        { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
+        { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
         { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
       ] } },
   { id: 'xotour', name: 'XO Tour Llif3', desc: 'Lil Uzi Vert (2017): a melodia triste e espacial de TM88. Triângulo com um pulso uma oitava acima, ataque macio e muito reverb.', v: s({
@@ -328,11 +381,13 @@ export const SYNTH_SOUNDS: SynthSound[] = [
   { id: 'fein', name: 'FE!N', desc: 'Travis Scott e Playboi Carti (2023): o synth largo do começo da música. Duas serras (uma oitava acima, no mesmo volume), unison, filtro aberto e uma leve oscilação na afinação. Polifônico.', v: s({
     poly: 1, w1: 2, oc1: 0, lv1: 50, w2: 2, oc2: 1, fn2: 0, lv2: 50, lv3: 0, uni: 2, uds: 8,
     cut: 100, res: 0, env: 0, kbd: 50, drv: 0, fa: 0, fd: 60, fs: 100, fr: 50,
-    aa: 0, ad: 74, as: 60, ar: 32.5, lfw: 0, lfr: 60, lfp: 9, glide: 0 }),
+    aa: 0, ad: 74, as: 60, ar: 32.5, lfw: 0, lfr: 60, lfp: 9, glide: 0,
+    ana: 30, chm: 1, cho: 20, eqg: -2, eqa: 2, pbr: 2 }),
     famous: { song: 'FE!N, Travis Scott e Playboi Carti (2023)', gear: 'Não divulgado', basis: 'parcial',
-      sourced: 'Receita da Syntorial: polifônico; volume com ataque 0, sustentação 60% e soltura de 20 ms; duas serras, a segunda uma oitava acima; 2 vozes de unison; sem filtro; LFO triangular na afinação, em 1/4 da música. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O erro principal era o filtro: a receita não tem filtro e eu tinha deixado em 85%, o que escurecia o som (agora está todo aberto). A medição também pediu a segunda serra no mesmo volume da primeira, unison de ±8 cents e queda de ~0,9 s. Vibrato: a velocidade bate com a gravação (~2,5 Hz); a profundidade medida na gravação é de uns 30 cents de pico a pico, então usei ±18 cents. A diferença média do espectro caiu de 7,7 para 1,9 dB.',
+      sourced: 'Receita da Syntorial: polifônico; volume com ataque 0, sustentação 60% e soltura de 20 ms; duas serras, a segunda uma oitava acima; 2 vozes de unison; sem filtro; LFO triangular na afinação, em 1/4 da música. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O erro principal era o filtro: a receita não tem filtro e eu tinha deixado em 85%, o que escurecia o som (agora está todo aberto). A medição também pediu a segunda serra no mesmo volume da primeira, unison de ±8 cents e queda de ~0,9 s. Vibrato: a velocidade bate com a gravação (~2,5 Hz); a profundidade medida na gravação é de uns 30 cents de pico a pico, então usei ±18 cents. A diferença média do espectro caiu de 7,7 para 1,9 dB. Tutorial em vídeo (imamusicmogul, no ES2 do Logic): o som padrão do ES2 com o filtro todo aberto, pouco drive, o knob Analog para desafinar os osciladores, um pouco de chorus e um EQ que tira grave e sobe o agudo. Daqui entraram o Analógico (30%), o chorus I (20%) e o EQ (−2 dB no grave, +2 dB no agudo); com esse EQ a diferença para a recriação da Syntorial, que não usa EQ, sobe de 1,9 para 2,2 dB, então fiquei no meio do caminho entre as duas. O vídeo também mostra o mergulho de afinação antes de cada troca de acorde, feito com pitch bend; medi no áudio do vídeo e ele desce e sobe por volta de 1 a 2 semitons. Para tocar: segure a seta ↓ (ou arraste a faixa de bend para baixo) um pouco antes de trocar de acorde, e na troca seguinte use a seta ↑. Os acordes do vídeo: Mi bemol menor e Si bemol com quarta suspensa (Si♭, Mi♭, Fá).',
       sources: [
         { label: 'Syntorial: Travis Scott e Playboi Carti, FE!N (keys)', url: 'https://www.syntorial.com/preset-recipe/travis-scott-playboy-carti-fen-keys/' },
+        { label: 'Tutorial em vídeo: Making the SYNTH from FE!N (ES2 do Logic)', url: 'https://www.youtube.com/watch?v=vmsxL-rp1r0' },
       ] } },
   { id: 'razor', name: 'I No Longer Fear the Razor (pad)', desc: '$uicideboy$ (2015): o pad enorme e lavado que abre a música. Serra e senoide, entrada lenta, chorus e reverb gigante.', v: s({
     poly: 1, w1: 2, oc1: 0, lv1: 31, w2: 0, oc2: 0, fn2: 0, lv2: 79, lv3: 0, uni: 2, uds: 8,

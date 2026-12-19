@@ -678,6 +678,12 @@ class Engine {
   /** Teclas tocadas na última tomada do microfone (null se nenhuma). Lê uma vez só. */
   takeKeys() { const k = this.lastTake; this.lastTake = null; return k; }
 
+  /** Pitch bend do synth tocado no teclado: −1 (abaixo) .. 1 (acima); o alcance vem do som. */
+  synthBend(v: number) {
+    if (this.keyTarget !== 'synth') return;
+    this.moog?.port.postMessage({ type: 'bend', v: Math.max(-1, Math.min(1, v)) });
+  }
+
   /** Tecla do synth apertada (on = true) ou solta. Ao gravar, vira nota na faixa. */
   async synthKey(n: number, on: boolean) {
     if (on) {

@@ -633,7 +633,7 @@ function parseWav(buf) {
 
   // sons de músicas de trap: menu, fonte e recursos novos (poli, arpejador)
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  check('menu de sons tem as músicas de trap', await page.getByText('Músicas de trap', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^20 Min/ }).isVisible()
+  check('menu de sons tem as músicas de trap', await page.getByText('Músicas de trap', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^20 Min \(lead 2\)/ }).isVisible()
     && await page.getByRole('menuitemradio', { name: /^XO Tour Llif3/ }).isVisible());
   await page.getByRole('menuitemradio', { name: /^STARGAZING/ }).click();
   {
@@ -651,8 +651,25 @@ function parseWav(buf) {
   for (const k of ['a', 'd', 'g']) await page.keyboard.up(k);
   check('acorde no modo poli soa', pChord > 0.05, pChord.toFixed(3));
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  await page.getByRole('menuitemradio', { name: /^20 Min/ }).click();
-  check('preset 20 Min: estimativa', (await syProj()).synth.w1 === 3 && await page.locator('.synth-meta .tag').innerText() === 'Estimativa');
+  await page.getByRole('menuitemradio', { name: /^20 Min \(lead\)/ }).click();
+  {
+    const sy = (await syProj()).synth;
+    check('preset 20 Min (lead): sobe no ataque e cai ao soltar', sy.w1 === 2 && sy.pe === -12 && sy.pr === -12 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
+  }
+  {
+    // pitch bend pela seta ↓: a faixa desce e volta ao meio ao soltar
+    await page.keyboard.down('ArrowDown');
+    await page.waitForTimeout(400);
+    const down = Number(await page.locator('.sk-bend').getAttribute('aria-valuenow'));
+    await page.keyboard.up('ArrowDown');
+    await page.waitForTimeout(400);
+    const back = Number(await page.locator('.sk-bend').getAttribute('aria-valuenow'));
+    check('pitch bend pela seta ↓ desce e volta', down === -1 && back === 0, `${down} -> ${back}`);
+  }
+  await page.getByRole('heading', { name: 'Afinação', exact: true }).scrollIntoViewIfNeeded();
+  await shot('17b-synth-afinacao');
+  await page.getByRole('heading', { name: 'Efeitos do synth', exact: true }).scrollIntoViewIfNeeded();
+  await shot('17c-synth-efeitos');
   await page.getByRole('combobox', { name: 'Modo do arpejador' }).selectOption('3');
   await page.getByRole('combobox', { name: 'Divisão do arpejador' }).selectOption({ label: '1/16' });
   check('arpejador liga pelo menu', (await syProj()).synth.arp === 3 && await page.getByRole('combobox', { name: 'Modo do arpejador' }).inputValue() === '3');

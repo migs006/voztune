@@ -83,6 +83,22 @@ function autotuneWorkletSource() {
   const SY_UNI = 5;   // vozes de unison por oscilador (no máximo)
   const SY_POLY = 6;  // vozes do modo polifônico
 
+  // Dobra da onda (como o "Bend +/-" do Serum): entorta a fase sem mudar a nota.
+  // Cada metade do ciclo vira uma curva de potência com expoente p = 3^b (b = −1..1):
+  // b > 0 espreme o começo e o fim do ciclo e estica o meio, b < 0 faz o contrário.
+  // Os saltos da serra continuam no mesmo lugar (t = 0), então o polyBLEP usa a fase reta;
+  // nos pulsos, entortar a fase só muda onde cai a borda do meio (a largura).
+  function bendPh(t, p) { return t < 0.5 ? 0.5 * Math.pow(2 * t, p) : 1 - 0.5 * Math.pow(2 - 2 * t, p); }
+  function oscBent(w, t, dt, pw, b) {
+    const p = Math.pow(3, b);
+    if (w >= 3) return oscSample(w, t, dt, bendPh(pw, 1 / p));
+    const tb = bendPh(t, p);
+    const tri = 1 - 4 * Math.abs(tb - 0.5);
+    if (w === 0) return tri;
+    const saw = 2 * tb - 1 - polyBlep(t, dt);
+    return w === 2 ? saw : 0.5 * (tri + saw);
+  }
+
   // pw: largura do pulso (só para as formas 3..5, que podem ter PWM)
   function oscSample(w, t, dt, pw) {
     switch (w) {
@@ -94,6 +110,20 @@ function autotuneWorkletSource() {
         return (t < pw ? 1 : -1) + polyBlep(t, dt) - polyBlep(t2, dt) - (2 * pw - 1);
       }
     }
+  }
+
+  // Prateleira (shelf) RBJ com inclinação S = 1: `high` = agudo, senão grave. Devolve b0,b1,b2,a1,a2 (a0 = 1).
+  function shelfCoefs(high, f0, dB, sr) {
+    const A = Math.pow(10, dB / 40), w = 2 * Math.PI * f0 / sr, cs = Math.cos(w);
+    const al = Math.sin(w) / 2 * Math.SQRT2, sq = 2 * Math.sqrt(A) * al;
+    const sg = high ? 1 : -1;
+    const b0 = A * ((A + 1) + sg * (A - 1) * cs + sq);
+    const b1 = -2 * sg * A * ((A - 1) + sg * (A + 1) * cs);
+    const b2 = A * ((A + 1) + sg * (A - 1) * cs - sq);
+    const a0 = (A + 1) - sg * (A - 1) * cs + sq;
+    const a1 = 2 * sg * ((A - 1) - sg * (A + 1) * cs);
+    const a2 = (A + 1) - sg * (A - 1) * cs - sq;
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
   }
 
   // coeficiente de um passo exponencial que cobre ~95% do caminho em `ms`
@@ -116,6 +146,9 @@ function autotuneWorkletSource() {
       this.dt = new Float64Array(3 * SY_UNI);
       this.pw = new Float64Array(3);
       this.pEnv = 0;                      // envelope de afinação (1 no ataque, cai até 0)
+      this.pRel = 0;                      // queda no fim da nota (0 tocando, vai a 1 depois de soltar)
+      this.bend = 0; this.bendT = 0;      // pitch bend em semitons (atual e pedido)
+      this.anaR = new Float64Array(3 * SY_UNI); // sorteio do "Analógico" por oscilador e voz (−1..1)
       this.note = -1;                     // nota pedida (para o modo polifônico)
       this.age = 0;
       this.setPatch({});
@@ -134,6 +167,7 @@ function autotuneWorkletSource() {
         n['st' + i] = g('st' + i, 0, -12, 12);
         n['fn' + i] = g('fn' + i, i === 2 ? 7 : 0, -50, 50);
         n['lv' + i] = g('lv' + i, i === 3 ? 0 : 80, 0, 100);
+        n['bn' + i] = g('bn' + i, 0, -100, 100);
       }
       n.nz = g('nz', 0, 0, 100); n.nzc = Math.round(g('nzc', 0, 0, 1));
       n.cut = g('cut', 1200, 20, 20000); n.res = g('res', 30, 0, 100);
@@ -146,6 +180,8 @@ function autotuneWorkletSource() {
       n.uni = Math.round(g('uni', 1, 1, SY_UNI)); n.uds = g('uds', 15, 0, 50);
       n.pe = g('pe', 0, -24, 24); n.pd = g('pd', 60, 1, 5000);
       n.lpw = g('lpw', 0, 0, 100);
+      n.pr = g('pr', 0, -24, 24); n.prd = g('prd', 76, 1, 5000);
+      n.ana = g('ana', 0, 0, 100);
       this.P = n;
       const sr = this.sr;
       this.cFA = envCoef(n.fa, sr) * 1.6 / 3; // ataque mira 1,25 (como no analógico): ~ln5 constantes de tempo
@@ -154,6 +190,8 @@ function autotuneWorkletSource() {
       this.cAD = envCoef(n.ad, sr); this.cAR = envCoef(n.ar, sr);
       this.cGl = n.glide > 0 ? envCoef(n.glide, sr / SY_CTRL) : 1;
       this.cPE = envCoef(n.pd, sr / SY_CTRL);
+      this.cPR = envCoef(n.prd, sr / SY_CTRL);
+      this.cBd = envCoef(25, sr / SY_CTRL); // o bend segue o controle em ~25 ms (sem degraus)
       this.uGain = 1 / Math.sqrt(n.uni);
       this.ctr = 0;
     }
@@ -163,7 +201,12 @@ function autotuneWorkletSource() {
       const sounding = this.gate || this.aEnv > 1e-3;
       this.target = note;
       if (!sounding || this.P.glide <= 0) this.midi = note;
-      if (!this.gate || retrig) { this.aStage = 1; this.fStage = 1; this.pEnv = 1; }
+      if (!this.gate || retrig) {
+        this.aStage = 1; this.fStage = 1; this.pEnv = 1;
+        // "Analógico": cada oscilador (e cada voz do unison) sai um pouco desafinado, diferente a cada nota
+        for (let i = 0; i < this.anaR.length; i++) this.anaR[i] = this.rnd();
+      }
+      this.pRel = 0;
       this.gate = true;
       this.note = note;
       this.ctr = 0;
@@ -189,15 +232,18 @@ function autotuneWorkletSource() {
       const lp = this.lfoPh;
       this.lfoVal = P.lfw === 0 ? 1 - 4 * Math.abs(lp - 0.5) : P.lfw === 1 ? (lp < 0.5 ? 1 : -1) : this.shVal;
       const vib = this.lfoVal * P.lfp * 0.02; // até ±2 semitons
-      const m = this.midi + vib + P.pe * this.pEnv;
+      this.bend += this.cBd * (this.bendT - this.bend);
+      if (!this.gate) this.pRel += this.cPR * (1 - this.pRel);
+      const m = this.midi + vib + P.pe * this.pEnv + P.pr * this.pRel + this.bend;
       this.pEnv -= this.cPE * this.pEnv;
+      const ana = P.ana * 0.15; // até ±15 cents
       const U = P.uni;
       for (let i = 0; i < 3; i++) {
         const o = i + 1;
         const f = 440 * Math.pow(2, (m + 12 * P['oc' + o] + P['st' + o] + P['fn' + o] / 100 - 69) / 12);
         // unison: vozes espalhadas por igual entre −uds e +uds cents
         for (let u = 0; u < U; u++) {
-          const c = U > 1 ? P.uds * (2 * u / (U - 1) - 1) : 0;
+          const c = (U > 1 ? P.uds * (2 * u / (U - 1) - 1) : 0) + ana * this.anaR[i * SY_UNI + u];
           this.dt[i * SY_UNI + u] = Math.min(0.45, f * Math.pow(2, c / 1200) / sr);
         }
         // PWM: o LFO abre e fecha o pulso (só nas formas de pulso)
@@ -220,6 +266,7 @@ function autotuneWorkletSource() {
       const U = P.uni, ug = this.uGain;
       const lv1 = P.lv1 / 100 * ug, lv2 = P.lv2 / 100 * ug, lv3 = P.lv3 / 100 * ug, nz = P.nz / 100;
       const w1 = P.w1, w2 = P.w2, w3 = P.w3, pink = P.nzc === 1;
+      const bw1 = P.bn1 / 100, bw2 = P.bn2 / 100, bw3 = P.bn3 / 100;
       const pre = 0.45 * (1 + 3 * P.drv / 100);
       const post = 1 / Math.tanh(Math.min(3, pre)) * 0.9;
       const fS = P.fs / 100, aS = P.as / 100;
@@ -240,9 +287,9 @@ function autotuneWorkletSource() {
         let x = 0;
         for (let u = 0; u < U; u++) {
           const a = u, b = SY_UNI + u, c = 2 * SY_UNI + u;
-          if (lv1 > 0) x += lv1 * oscSample(w1, ph[a], dt[a], pwv[0]);
-          if (lv2 > 0) x += lv2 * oscSample(w2, ph[b], dt[b], pwv[1]);
-          if (lv3 > 0) x += lv3 * oscSample(w3, ph[c], dt[c], pwv[2]);
+          if (lv1 > 0) x += lv1 * (bw1 === 0 ? oscSample(w1, ph[a], dt[a], pwv[0]) : oscBent(w1, ph[a], dt[a], pwv[0], bw1));
+          if (lv2 > 0) x += lv2 * (bw2 === 0 ? oscSample(w2, ph[b], dt[b], pwv[1]) : oscBent(w2, ph[b], dt[b], pwv[1], bw2));
+          if (lv3 > 0) x += lv3 * (bw3 === 0 ? oscSample(w3, ph[c], dt[c], pwv[2]) : oscBent(w3, ph[c], dt[c], pwv[2], bw3));
           ph[a] += dt[a]; if (ph[a] >= 1) ph[a] -= 1;
           ph[b] += dt[b]; if (ph[b] >= 1) ph[b] -= 1;
           ph[c] += dt[c]; if (ph[c] >= 1) ph[c] -= 1;
@@ -293,7 +340,10 @@ function autotuneWorkletSource() {
       this.vol = 0.8;
       this.bpm = 120;
       this.poly = 0; this.arp = 0; this.aro = 1; this.arb = 0.25;
-      this.fx = { chm: 0, cho: 0, dly: 0, dlb: 0.5, dlf: 0, dlp: 0, rvb: 0, rvs: 50 };
+      this.fx = { chm: 0, cho: 0, dly: 0, dlb: 0.5, dlf: 0, dlp: 0, rvb: 0, rvs: 50, eqg: 0, eqa: 0 };
+      this.pbr = 2; this.bendV = 0;   // pitch bend: alcance (semitons) e posição (−1..1)
+      // EQ: prateleira de grave (250 Hz) e de agudo (3 kHz), biquads RBJ
+      this.eq = [{ c: null, z1: 0, z2: 0 }, { c: null, z1: 0, z2: 0 }];
       this.held = [];        // teclas ao vivo seguradas (na ordem em que foram apertadas)
       this.seq = null;
       this.frame = 0;
@@ -333,6 +383,11 @@ function autotuneWorkletSource() {
         f.dly = num(q.dly, f.dly, 0, 100); f.dlb = num(q.dlb, f.dlb, 1 / 8, 4);
         f.dlf = num(q.dlf, f.dlf, 0, 90); f.dlp = Math.round(num(q.dlp, f.dlp, 0, 1));
         f.rvb = num(q.rvb, f.rvb, 0, 100); f.rvs = num(q.rvs, f.rvs, 0, 100);
+        f.eqg = num(q.eqg, f.eqg, -12, 12); f.eqa = num(q.eqa, f.eqa, -12, 12);
+        this.eq[0].c = f.eqg ? shelfCoefs(false, 250, f.eqg, this.sr) : null;
+        this.eq[1].c = f.eqa ? shelfCoefs(true, 3000, f.eqa, this.sr) : null;
+        this.pbr = num(q.pbr, this.pbr, 0, 12);
+        this.setBend(this.bendV);
         if (poly !== this.poly || arp !== this.arp) {
           // trocou o modo: solta tudo e toca de novo o que estiver segurado no modo novo
           for (const v of this.voices) v.noteOff();
@@ -351,7 +406,10 @@ function autotuneWorkletSource() {
         this.refresh();
       } else if (d.type === 'allOff') {
         this.held.length = 0;
+        this.setBend(0);
         this.refresh();
+      } else if (d.type === 'bend' && typeof d.v === 'number' && isFinite(d.v)) {
+        this.setBend(d.v);
       } else if (d.type === 'seq' && Array.isArray(d.notes)) {
         const ev = [];
         for (const nt of d.notes) {
@@ -365,6 +423,11 @@ function autotuneWorkletSource() {
         this.seq = null;
         this.refresh();
       }
+    }
+
+    setBend(v) {
+      this.bendV = clamp(v, -1, 1);
+      for (const x of this.voices) x.bendT = this.bendV * this.pbr;
     }
 
     /** Notas pedidas agora (teclado ao vivo + faixa), sem repetir. */
@@ -571,6 +634,14 @@ function autotuneWorkletSource() {
       let any = false;
       for (const v of this.voices) if (v.active) { any = true; break; }
       if (any || (this.arp > 0 && this.wanted().length)) { this.renderVoices(m, len); this.quiet = 0; }
+      // EQ (grave e agudo), antes dos efeitos
+      for (const e of this.eq) {
+        const c = e.c; if (!c) continue;
+        const b0 = c[0], b1 = c[1], b2 = c[2], a1 = c[3], a2 = c[4];
+        let z1 = e.z1, z2 = e.z2;
+        for (let i = 0; i < len; i++) { const x = m[i], y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; m[i] = y; }
+        e.z1 = Math.abs(z1) < 1e-20 ? 0 : z1; e.z2 = Math.abs(z2) < 1e-20 ? 0 : z2;
+      }
       const f = this.fx;
       const hasFx = (f.chm > 0 && f.cho > 0) || f.dly > 0 || f.rvb > 0;
       // sem notas e com o rabo dos efeitos já apagado: não gasta processamento

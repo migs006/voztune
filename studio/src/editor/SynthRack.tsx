@@ -85,8 +85,8 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
             <Seg<string> label="Modo das vozes" value={String(synth.poly)} onChange={(v) => set({ poly: Number(v) }, true)}
               options={[{ value: '0', label: 'Mono' }, { value: '1', label: 'Poli (acordes)' }]} />
           </div>
-          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-            {knob('uni')}{knob('uds')}
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            {knob('uni')}{knob('uds')}{knob('ana')}
           </div>
         </section>
 
@@ -112,6 +112,7 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
                 {knob(('st' + o) as SynthKey, 38)}
                 {knob(('fn' + o) as SynthKey, 38)}
                 {knob(('lv' + o) as SynthKey, 38)}
+                {knob(('bn' + o) as SynthKey, 38)}
               </div>
             );
           })}
@@ -161,9 +162,10 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
         </section>
 
         <section className="fx-sec">
-          <h3>Envelope de afinação</h3>
-          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-            {knob('pe')}{knob('pd')}
+          <h3>Afinação</h3>
+          <p className="synth-note">No começo da nota, ao soltar a tecla e no pitch bend (a faixa ao lado do teclado, ou as setas ↑ e ↓).</p>
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+            {knob('pe', 40)}{knob('pd', 40)}{knob('pr', 40)}{knob('prd', 40)}{knob('pbr', 40)}
           </div>
         </section>
 
@@ -195,6 +197,9 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
           </div>
           <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
             {knob('cho', 40)}{knob('dly', 40)}{knob('dlf', 40)}{knob('rvb', 40)}{knob('rvs', 40)}
+          </div>
+          <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+            {knob('eqg', 40)}{knob('eqa', 40)}
           </div>
         </section>
       </div>

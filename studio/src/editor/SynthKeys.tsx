@@ -46,10 +46,37 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
     mq.addEventListener?.('change', upd);
     return () => mq.removeEventListener?.('change', upd);
   }, []);
+  const targetRef = useRef(target);
+  targetRef.current = target;
   const baseRef = useRef(base);
   baseRef.current = base;
   const pcKeys = useRef(new Map<string, number>()); // tecla do computador -> nota tocada
   const mouse = useRef<number | null>(null);
+
+  // pitch bend: faixa de arrastar (volta ao meio ao soltar) e setas ↑ ↓ (sobem até o fim em ~0,2 s)
+  const [bend, setBendState] = useState(0);
+  const bendRef = useRef(0);
+  const setBend = (v: number) => {
+    v = Math.max(-1, Math.min(1, v));
+    if (v === bendRef.current) return;
+    bendRef.current = v; setBendState(v); engine.synthBend(v);
+  };
+  const arrow = useRef(0);   // −1, 0 ou 1: seta segurada
+  const raf = useRef(0);
+  const stepArrow = () => {
+    raf.current = 0;
+    const want = arrow.current, cur = bendRef.current;
+    if (want === cur) return;
+    const step = 1 / 12; // ~0,2 s a 60 quadros por segundo
+    setBend(Math.abs(want - cur) <= step ? want : cur + Math.sign(want - cur) * step);
+    raf.current = requestAnimationFrame(stepArrow);
+  };
+  const goArrow = (v: number) => { arrow.current = v; if (!raf.current) raf.current = requestAnimationFrame(stepArrow); };
+  const bendDrag = useRef(false);
+  const bendAt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setBend((r.top + r.height / 2 - e.clientY) / (r.height / 2 - 6));
+  };
 
   const press = (n: number, on: boolean) => {
     void engine.synthKey(n, on);
@@ -64,6 +91,11 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
     };
     const kd = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || busy(e) || document.querySelector('.scrim')) return;
+      if (targetRef.current === 'synth' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+        e.preventDefault();
+        if (!e.repeat) goArrow(e.code === 'ArrowUp' ? 1 : -1);
+        return;
+      }
       if (e.code === 'KeyZ' || e.code === 'KeyX') {
         e.preventDefault();
         if (!e.repeat) setBase((b) => Math.max(24, Math.min(84, b + (e.code === 'KeyZ' ? -12 : 12))));
@@ -78,12 +110,13 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
       press(n, true);
     };
     const ku = (e: KeyboardEvent) => {
+      if ((e.code === 'ArrowUp' && arrow.current === 1) || (e.code === 'ArrowDown' && arrow.current === -1)) { goArrow(0); return; }
       const n = pcKeys.current.get(e.code);
       if (n === undefined) return;
       pcKeys.current.delete(e.code);
       press(n, false);
     };
-    const blur = () => { pcKeys.current.clear(); mouse.current = null; setDown(new Set()); engine.synthAllOff(); };
+    const blur = () => { pcKeys.current.clear(); mouse.current = null; setDown(new Set()); engine.synthAllOff(); arrow.current = 0; bendRef.current = 0; setBendState(0); };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     window.addEventListener('blur', blur);
@@ -93,6 +126,7 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
       window.removeEventListener('blur', blur);
       if (engine.synthRecording) engine.stopSynthRec();
       engine.synthAllOff();
+      if (raf.current) cancelAnimationFrame(raf.current);
     };
   }, []);
 
@@ -131,7 +165,7 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
   return (
     <div className={cx('synth-keys', target === 'coro' && 'sk-coro')} onMouseEnter={() => onInfo(target === 'coro'
       ? 'Teclado do coro: segure as notas do acorde (até 4) e cante. Cada nota vira uma cópia da sua voz, como o harmonizador da Imogen Heap em Hide and Seek. Sem tecla segurada, só sai a sua voz. Use o teclado do computador (A = Dó, W = Dó#… até Ç; Z e X mudam a oitava). No Microfone, os acordes tocados durante a gravação entram junto; no Arquivo, use "Gravar acordes".'
-      : 'Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
+      : 'Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Setas ↑ e ↓ (ou a faixa ao lado do piano) fazem pitch bend. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
       <div className="sk-side">
         <span className="sk-title">{target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}</span>
         <div className="sk-oct" role="group" aria-label="Oitava do teclado">
@@ -155,6 +189,18 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
           )}
         </div>
       </div>
+      {target === 'synth' && (
+        <div className={cx('sk-bend', bend !== 0 && 'on')} role="slider" tabIndex={-1} aria-label="Pitch bend" aria-orientation="vertical"
+          aria-valuemin={-1} aria-valuemax={1} aria-valuenow={Math.round(bend * 100) / 100}
+          title="Pitch bend: arraste para cima ou para baixo (volta ao meio ao soltar). Setas ↑ e ↓ também."
+          onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); bendDrag.current = true; bendAt(e); }}
+          onPointerMove={(e) => { if (bendDrag.current) bendAt(e); }}
+          onPointerUp={() => { bendDrag.current = false; setBend(0); }}
+          onPointerCancel={() => { bendDrag.current = false; setBend(0); }}>
+          <span className="sk-bend-mid" aria-hidden="true" />
+          <span className="sk-bend-dot" aria-hidden="true" style={{ top: `calc(50% - ${bend * 50}% + ${bend * 6}px)` }} />
+        </div>
+      )}
       <div className="sk-piano" role="group" aria-label={target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}>
         {whites.map((n) => (
           <button key={n} type="button" tabIndex={-1} className={cx('sk-w', down.has(n) && 'down')} aria-label={`Tocar ${noteLabel(n)}`}
