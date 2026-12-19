@@ -86,7 +86,7 @@ Aparece o **teclado do coro** embaixo do gráfico:
 ## Synth (estilo Minimoog)
 
 A aba **Synth** do editor tem um sintetizador inspirado no Minimoog, com alguns recursos de synths
-posteriores (Oberheim, Juno) para chegar nos sons de músicas famosas:
+posteriores (Oberheim, Juno) para chegar nos sons das músicas:
 
 | Parte | O que tem |
 |---|---|
@@ -103,9 +103,10 @@ posteriores (Oberheim, Juno) para chegar nos sons de músicas famosas:
 | Efeitos do synth | Chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
 
 O menu **Som** tem os **sons básicos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad
-lento, Ácido) e os **sons de músicas famosas**: Jump, The Final Countdown, Axel F, G-funk (Nuthin'
-but a G Thang), I Feel Love, Sweet Dreams, Take On Me, Blinding Lights, Levels, Da Funk, Lucky Man,
-Popcorn, Cars, o arpejo de Stranger Things e o 808 do trap. Como nos presets de voz, cada um mostra o
+lento, Ácido) e os **sons de músicas de trap**: 20 Min e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
+de Run It Up, o baixo rasgado de SICKO MODE, os sinos de STARGAZING e ASTROTHUNDER, o lead de
+HIGHEST IN THE ROOM, o synth de FE!N, o pad de I No Longer Fear the Razor ($uicideboy$) e o 808 do
+trap. Como nos presets de voz, cada um mostra o
 selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
 (detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 

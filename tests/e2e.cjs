@@ -628,16 +628,17 @@ function parseWav(buf) {
   }
   check('synth na voz entra na exportação', voiceSynth.rms > noSynth.rms * 1.1, `${voiceSynth.rms.toFixed(3)} vs ${noSynth.rms.toFixed(3)}`);
 
-  // sons de músicas famosas: menu, fonte e recursos novos (poli, arpejador)
+  // sons de músicas de trap: menu, fonte e recursos novos (poli, arpejador)
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  check('menu de sons tem as músicas famosas', await page.getByText('Músicas famosas', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).isVisible());
-  await page.getByRole('menuitemradio', { name: /^Jump/ }).click();
+  check('menu de sons tem as músicas de trap', await page.getByText('Músicas de trap', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^20 Min/ }).isVisible()
+    && await page.getByRole('menuitemradio', { name: /^XO Tour Llif3/ }).isVisible());
+  await page.getByRole('menuitemradio', { name: /^STARGAZING/ }).click();
   {
     const sy = (await syProj()).synth;
-    check('preset Jump: polifônico, com chorus e reverb', sy.poly === 1 && sy.chm === 1 && sy.rvb === 30 && sy.voice === 100 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
+    check('preset STARGAZING: polifônico, com unison e reverb', sy.poly === 1 && sy.uni === 2 && sy.rvb === 30 && sy.voice === 100 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
   }
   await page.locator('.synth-meta').getByRole('button', { name: 'De onde vêm esses valores?' }).click();
-  check('fontes do preset de synth', await page.getByRole('dialog').getByRole('link').count() >= 2 && await page.getByRole('dialog').getByText(/Syntorial/).first().isVisible());
+  check('fontes do preset de synth', await page.getByRole('dialog').getByRole('link').count() >= 1 && await page.getByRole('dialog').getByText(/Syntorial/).first().isVisible());
   await shot('16-synth-fontes');
   await page.keyboard.press('Escape');
   await synthPeak();
@@ -647,8 +648,11 @@ function parseWav(buf) {
   for (const k of ['a', 'd', 'g']) await page.keyboard.up(k);
   check('acorde no modo poli soa', pChord > 0.05, pChord.toFixed(3));
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  await page.getByRole('menuitemradio', { name: /^Stranger Things/ }).click();
-  check('preset Stranger Things liga o arpejador', (await syProj()).synth.arp === 3 && await page.getByRole('combobox', { name: 'Modo do arpejador' }).inputValue() === '3');
+  await page.getByRole('menuitemradio', { name: /^20 Min/ }).click();
+  check('preset 20 Min: estimativa', (await syProj()).synth.w1 === 3 && await page.locator('.synth-meta .tag').innerText() === 'Estimativa');
+  await page.getByRole('combobox', { name: 'Modo do arpejador' }).selectOption('3');
+  await page.getByRole('combobox', { name: 'Divisão do arpejador' }).selectOption({ label: '1/16' });
+  check('arpejador liga pelo menu', (await syProj()).synth.arp === 3 && await page.getByRole('combobox', { name: 'Modo do arpejador' }).inputValue() === '3');
   await page.waitForTimeout(1500);
   {
     // arpejo: com as teclas seguradas o som pulsa (liga e desliga a cada passo)

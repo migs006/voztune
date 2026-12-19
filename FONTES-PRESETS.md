@@ -126,145 +126,87 @@ mesmos controles:
   suavizado para que, nos valores dos presets, a diferença de timbre fique entre +0,9 e −1,6 dB
   por banda de oitava (de 250 Hz a 8 kHz).
 
-## Synth: sons de músicas famosas (dezembro de 2026)
+## Synth: sons de músicas de trap (dezembro de 2026)
 
-Quase nenhum artista publicou o patch exato. As fontes são receitas de recriação (Syntorial,
-MusicRadar, Reverb e outras), entrevistas e reportagens. As receitas usam a escala de knobs de outros
-synths ("cutoff 85%" não é igual em todos), então traduzi esses números de ouvido. Tempos em ms,
-semitons, cents, divisões de eco e quantidades de unison foram usados como estão.
-
-Para chegar nesses sons o synth ganhou: modo **Poli** (acordes), **unison**, **PWM**, **envelope de
-afinação**, **arpejador** e **chorus/eco/reverb** próprios. O chorus imita o do Juno (dois atrasos de
-1,7 a 5,3 ms oscilando em sentidos opostos, ~0,5 Hz no I e ~0,8 Hz no II): esses números são
-aproximados, não achei a especificação oficial.
+Os sons de músicas famosas de outros gêneros (Jump, Axel F, Stranger Things e outros) foram
+trocados por sons de músicas de trap. Quase nenhum produtor publicou o patch exato. As fontes são
+receitas de recriação (quase todas da Syntorial), entrevistas e reportagens. As receitas usam a
+escala de knobs de outros synths ("cutoff 50%" não é igual em todos), então traduzi esses números
+de ouvido. Tempos em ms, semitons, cents, porcentagens de volume e quantidades de unison foram
+usados como estão. O que este synth não tem (FM, filtro passa-banda, LFO no volume, LFO no tempo da
+música) está anotado em cada som. **20 Min** e **XO Tour Llif3** não têm receita publicada: o som é
+estimativa minha, e só os dados da música (tempo, tom, produtor) têm fonte.
 
 | Som | Música | Aparelho original | Selo |
 |---|---|---|---|
-| Jump | Jump, Van Halen (1984) | Oberheim OB-X / OB-Xa (as fontes divergem) | Parte com fonte |
-| The Final Countdown | The Final Countdown, Europe (1986) | Roland JX-8P + Yamaha TX816 (o riff foi composto num Korg Polysix) | Parte com fonte |
-| Axel F | Axel F, Harold Faltermeyer (1984) | Roland Jupiter-8 | Parte com fonte |
-| G-funk (Nuthin' but a G Thang) | Nuthin' but a "G" Thang, Dr. Dre (1992) | Minimoog | Parte com fonte |
-| I Feel Love | I Feel Love, Donna Summer (1977) | Moog modular | Parte com fonte |
-| Sweet Dreams | Sweet Dreams (Are Made of This), Eurythmics (1983) | Roland SH-101 + Oberheim OB-X | Parte com fonte |
-| Take On Me | Take On Me, a-ha (1985) | Roland Juno-60 (dobrado por outro synth, talvez um DX7) | Parte com fonte |
-| Blinding Lights | Blinding Lights, The Weeknd (2019) | Nunca confirmado (a aposta mais comum é um Roland Juno-60) | Estimativa |
-| Levels (supersaw) | Levels, Avicii (2011) | Não confirmado (provavelmente um synth de software, como o Sylenth1) | Parte com fonte |
-| Da Funk | Da Funk, Daft Punk (1995) | Roland TB-303 + pedal de distorção | Estimativa |
-| Lucky Man | Lucky Man, Emerson, Lake & Palmer (1970) | Moog modular | Parte com fonte |
-| Popcorn | Popcorn, Hot Butter (1972) | Moog | Parte com fonte |
-| Cars | Cars, Gary Numan (1979) | Minimoog (e um Polymoog nas camadas de cima) | Parte com fonte |
-| Stranger Things (arpejo) | Tema de Stranger Things, Kyle Dixon e Michael Stein (2016) | Oberheim Two-Voice (arpejo), Roland SH-2 (baixo) | Parte com fonte |
+| 20 Min | 20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.) | Não divulgado | Estimativa |
+| XO Tour Llif3 | XO Tour Llif3, Lil Uzi Vert (2017, prod. TM88) | FL Studio (o plugin do synth não foi confirmado) | Estimativa |
+| Run It Up (808 sujo) | Run It Up, Lil Uzi Vert (2016) | Não divulgado (a receita é para qualquer synth subtrativo) | Parte com fonte |
+| Sicko Mode (baixo rasgado) | SICKO MODE, Travis Scott (2018) | Não divulgado (a receita é para qualquer synth subtrativo) | Parte com fonte |
+| STARGAZING (sino) | STARGAZING, Travis Scott (2018) | Não divulgado (a Syntorial acha que pode ser um sample) | Parte com fonte |
+| ASTROTHUNDER (sino) | ASTROTHUNDER, Travis Scott (2018) | Não divulgado | Parte com fonte |
+| HIGHEST IN THE ROOM | HIGHEST IN THE ROOM, Travis Scott (2019) | Não divulgado | Parte com fonte |
+| FE!N | FE!N, Travis Scott e Playboi Carti (2023) | Não divulgado | Parte com fonte |
+| I No Longer Fear the Razor (pad) | I No Longer Fear the Razor Guarding My Heel, $uicideboy$ (2015) | Não divulgado (a receita é para o Vital) | Parte com fonte |
 | 808 do trap | O 808 de quase todo trap (Travis Scott, Future, Metro Boomin…) | Roland TR-808 (bumbo afinado, hoje tocado como synth) | Parte com fonte |
 
-### Jump
+### 20 Min
 
-Receita da Syntorial: volume com ataque 0, queda de 10 s, sustentação 0 e soltura de 80 ms (usei esses); filtro passa-baixa com ressonância de 25% (usei 25%); reverb médio a 30% (usei 30%); serras desafinadas. MusicRadar: o envelope do filtro abre um pouco mais devagar que o do volume, e cada uma das 8 vozes do Oberheim soava um pouco diferente (por isso o unison e a desafinação entre osciladores). Reverb.com: um chorus/eco de BBD deixa o som perto da gravação. O corte e a quantidade de envelope são estimativa minha, porque a escala dos knobs muda de synth para synth.
+Ninguém publicou o patch desse synth, então os valores do som são estimativa minha, de ouvido. O que tem fonte: o produtor contou à Complex que a música é praticamente um loop que ele mandou para o Uzi, e o Uzi quis deixar do jeito que estava; a faixa saiu na versão deluxe de Luv Is Rage 2 (Wikipedia). Para tocar junto: uns 123 BPM, em Sol sustenido menor (listagem da Karaoke Version).
 
-- Syntorial: Van Halen, Jump (brass): https://www.syntorial.com/preset-recipe/van-halen-jump-brass/
-- MusicRadar: como fazer o som de Jump: https://www.musicradar.com/tuition/tech/how-to-make-a-van-halen-jump-style-synth-sound-213604
-- Reverb.com: os synths de Jump: https://reverb.com/news/the-synth-sounds-of-van-halens-jump
+- Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
+- Wikipedia: 20 Min: https://en.wikipedia.org/wiki/20_Min
+- Karaoke Version: 20 Min (tempo e tom): https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html
 
-### The Final Countdown
+### XO Tour Llif3
 
-MusicRadar cita entrevista do tecladista Mic Michaeli: o som era o Roland JX-8P somado a um Yamaha TX816. A receita da MusicRadar usa corte baixo (37%), envelope alto (75%) e envelope do filtro com ataque 26%, queda 18% e sustentação 66% (usei sustentação 66%). Outras recriações descrevem duas serras levemente desafinadas, ressonância baixa e um ataque do filtro de uns 50 a 100 ms para o metal "inchar" (usei 80 ms). O TX816 é FM, que este synth não faz: a camada FM fica de fora.
+Os valores do som são estimativa minha, de ouvido: não achei fonte confiável para o synth da melodia. O que tem fonte (Wikipedia, HotNewHipHop): TM88 fez o beat no FL Studio, a partir de um beat de uns três anos antes que ele acelerou e picotou, com o Gross Beat mexendo no volume e no tempo; a música está em Si menor, a 155 BPM, com os acordes Sol com sétima maior, Mi menor, Si menor e Lá. O Gross Beat não existe aqui: o "picote" fica por sua conta no teclado.
 
-- MusicRadar: os 40 maiores sons de synth, nº 19: https://www.musicradar.com/how-to/the-40-greatest-synth-sounds-of-all-time-no-19-europe-the-final-countdown
-- The Synth Source: os synths de The Final Countdown: https://thesynthsource.com/what-synths-were-used-in-the-final-countdown/
-- Syntorial: Europe, Final Countdown (lead): https://www.syntorial.com/preset-recipe/final-countdown-europe-lead/
+- Wikipedia: XO Tour Llif3: https://en.wikipedia.org/wiki/XO_Tour_Llif3
+- HotNewHipHop: TM88 explica como fez XO Tour Llif3: https://hotnewhiphop.com/64463-tm88-breaks-down-the-making-of-lil-uzi-verts-xo-tour-life-news
 
-### Axel F
+### Run It Up (808 sujo)
 
-Receita da Syntorial: mono, uma onda de pulso largo (80%), unison de 2 vozes com 4 cents de diferença (usei ±2), volume com ataque de 10 ms, sustentação 100% e soltura de 70 ms (usei esses); eco de 1/8 com 30% de volume e 30% de repetição (usei esses). MusicRadar: filtro em uns três quartos, pouca ressonância e um pouco de vibrato no LFO. O corte e o vibrato são estimativa minha.
+Receita da Syntorial: mono; volume com ataque 0, queda de 3,75 s, sustentação 0 e soltura de 950 ms (usei esses); serra e senoide a 50% cada (usei 50/50, com o triângulo no lugar da senoide); filtro passa-baixa com ressonância de 50% e envelope de 20% com queda de 90 ms e sustentação 0 (usei esses); distorção de 59% (usei 59%). A Syntorial também observa que o bumbo da música quase não tem grave: o 808 carrega o grave sozinho. O corte e a ressonância foram traduzidos de ouvido, porque a escala dos knobs muda de synth para synth.
 
-- Syntorial: Harold Faltermeyer, Axel F: https://www.syntorial.com/preset-recipe/harold-faltermeyer-axel-f-lead/
-- MusicRadar: o som de Axel F: https://www.musicradar.com/tuition/tech/get-the-sound-of-harold-faltermeyers-axel-f-541573
-- Wikipedia: Axel F: https://en.wikipedia.org/wiki/Axel_F
+- Syntorial: Lil Uzi Vert, Run It Up (bass): https://www.syntorial.com/preset-recipe/lil-uzi-vert-run-it-up-bass/
 
-### G-funk (Nuthin' but a G Thang)
+### Sicko Mode (baixo rasgado)
 
-Receita da Syntorial: mono com legato e glide de 10 ms; duas serras, uma +1 e outra −1 cent, cada uma a 50%; passa-baixa; envelope do filtro com ataque de 2150 ms e quantidade de 10%; volume com ataque 0, sustentação 100% e soltura de 20 ms (usei todos esses). O corte é estimativa minha. Toque nas notas agudas: o "chorinho" vem do glide entre notas seguradas.
+Receita da Syntorial: mono; volume com ataque 0, sustentação 100% e soltura de 20 ms (usei esses); uma serra a 100% e um sub-oscilador de pulso uma oitava abaixo a 55% (usei a Quadrada, uma oitava abaixo, a 55%); envelope do filtro de 35% com ataque 0, queda de 1,55 s e sustentação 0 (usei esses); distorção no máximo (usei 100%). A receita usa um filtro passa-banda com ressonância de 45%; este synth só tem o passa-baixa do Moog, então usei ressonância de 45% com o corte baixo, que chega perto. O corte foi traduzido de ouvido.
 
-- Syntorial: Dr. Dre, Nuthin' But a G Thang: https://www.syntorial.com/preset-recipe/dr-dre-nuthin-but-a-g-thang-lead/
-- Wikipedia: Funky Worm (a origem do som): https://en.wikipedia.org/wiki/Funky_Worm
+- Syntorial: Travis Scott, Sicko Mode (bass): https://www.syntorial.com/preset-recipe/travis-scott-sicko-mode-bass/
 
-### I Feel Love
+### STARGAZING (sino)
 
-Receita da Syntorial: mono, passa-baixa a 40%, envelope do filtro com 50% e queda de 250 ms, volume com queda de 650 ms, sustentação 0 e soltura de 220 ms, chorus a 50% (usei esses). MusicRadar: serra de 16', ataque 0 e a queda do filtro um pouco maior que a do volume; ressonância perto de 32 e eco de 1/16 com pouca repetição. O próprio Moroder contou que deixou o baixo original na esquerda e o eco na direita: o eco pingue-pongue faz a repetição sair na direita. A MusicRadar também fala em eco de tercina, então vale testar 1/16 tercina.
+Receita da Syntorial: polifônico; volume com ataque de 40 ms, queda de 2,9 s, sustentação 0 e soltura de 2,6 s (usei esses); 2 vozes de unison espalhadas em 12 cents (usei 2 vozes, ±6 cents); ruído a 35%; filtro com ressonância de 70% e 80% de teclado (usei 80%); reverb grande a 30% (usei 30%, tamanho 85%). A receita faz o sino com FM (uma senoide modulada por um pulso 19 semitons acima), que este synth não tem: no lugar coloquei um triângulo e uma quadrada baixinha uma oitava e uma quinta acima (os mesmos 19 semitons), o que dá um brilho de sino parecido mas não igual. O tremolo da receita (LFO no volume) também não existe aqui. Filtro passa-banda virou passa-baixa; corte, ressonância e ruído foram ajustados de ouvido.
 
-- Syntorial: Donna Summer, I Feel Love (bass): https://www.syntorial.com/preset-recipe/donna-summer-i-feel-love-bass/
-- MusicRadar: baixo no estilo Giorgio Moroder: https://www.musicradar.com/tuition/tech/how-to-make-a-giorgio-moroder-style-bassline-209902
-- MusicRadar: os 40 maiores sons de synth, nº 3: https://www.musicradar.com/news/donna-summer-i-fee-love-best-synth-sound
-- Sound On Sound: Classic Tracks, I Feel Love: https://www.soundonsound.com/techniques/classic-tracks-donna-summer-feel-love
+- Syntorial: Travis Scott, Stargazing (keys): https://www.syntorial.com/preset-recipe/travis-scott-stargazing-keys/
 
-### Sweet Dreams
+### ASTROTHUNDER (sino)
 
-Receita da Syntorial (baixo): onda de pulso a 50%, passa-baixa a 80%, LFO triângulo de 1/8 na largura do pulso com 20%, chorus a 40% lento e eco de 1/16 com 10% e sem repetição (usei esses; o LFO daqui é em Hz, então ajustei para ~4 Hz, que é 1/8 a 125 BPM). MusicRadar e Gearnews: o riff junta um SH-101 com um OB-X, um de cada lado. O corte e o envelope são estimativa minha.
+Receita da Syntorial: mono com legato e portamento de 40 ms (usei glide de 40 ms); volume com ataque 0, queda de 2,45 s, sustentação 0 e soltura de 600 ms (usei esses); um pulso de largura 90% (equivale ao pulso estreito, que usei); filtro passa-baixa a 50% com ressonância de 95% e 40% de teclado (usei 40% de teclado e 88% de ressonância, porque perto de 100% o filtro daqui começa a assobiar sozinho); chorus lento a 35% e reverb pequeno a 20% (usei esses).
 
-- Syntorial: Eurythmics, Sweet Dreams (bass): https://www.syntorial.com/preset-recipe/eurythmics-sweet-dreams-are-made-of-this-bass/
-- MusicRadar: os 40 maiores sons de synth, nº 7: https://www.musicradar.com/news/the-40-greatest-synth-sounds-of-all-time-no-7-eurythmics-sweet-dreams-are-made-of-this
-- Gearnews: como soar como Eurythmics: https://www.gearnews.com/how-to-sound-like-eurythmics/
+- Syntorial: Travis Scott, Astrothunder (bells): https://www.syntorial.com/preset-recipe/travis-scott-astrothunder-bells/
 
-### Take On Me
+### HIGHEST IN THE ROOM
 
-Receita da Syntorial: mono, onda de pulso a 50% (quadrada), volume com ataque 0, sustentação 100% e soltura de 240 ms, reverb a 10% (usei a quadrada, a soltura e o reverb). Receita da Synthsounds: quadrada + serra uma oitava abaixo, unison de 2, corte baixo com envelope perto do máximo, envelope do filtro com sustentação de 45% e chorus (usei esses). A sustentação do volume (60%) é um meio-termo meu entre as duas receitas.
+Receita da Syntorial: mono com legato e portamento de 40 ms (usei glide de 40 ms); volume com ataque de 30 ms, sustentação 100% e soltura de 20 ms (usei esses); duas senoides, uma a 80% e outra uma oitava acima a 20% (usei triângulos com o filtro acompanhando o teclado, o que tira quase todos os harmônicos); LFO triangular na afinação de 42 cents (usei ±42 cents); distorção de 3%, eco de 1/4 a 5% com 50% de repetição e reverb pequeno a 10% (usei esses). A receita sincroniza o LFO em 1/32 da música; aqui o LFO é em Hz, então usei uns 10 Hz (estimativa minha).
 
-- Syntorial: a-ha, Take On Me: https://www.syntorial.com/preset-recipe/a-ha-take-on-me-lead/
-- Synthsounds: o lead de Take On Me: https://www.synthsounds.co/patch/a-ha/take-on-me/synth-lead
-- MusicRadar: os 40 maiores sons de synth, nº 8: https://www.musicradar.com/how-to/the-40-greatest-synth-sounds-of-all-time-no-8-a-ha-take-on-me
+- Syntorial: Travis Scott, Highest In The Room (lead): https://www.syntorial.com/preset-recipe/travis-scott-highest-in-the-room-lead/
+- Wikipedia: Highest in the Room: https://en.wikipedia.org/wiki/Highest_in_the_Room
 
-### Blinding Lights
+### FE!N
 
-O synth do lead nunca foi confirmado. Reverb Machine: a onda é uma mistura de pulso e serra, e a largura vem do unison e do chorus. Soundfly: unison de 4 vozes e chorus. Recriações em Serum usam serras com 4 vozes levemente desafinadas. Usei serra + pulso, unison de 4 e chorus II. O eco e o reverb são estimativa minha. A música é rápida (~171 BPM): acerte o BPM do projeto para o eco cair no tempo.
+Receita da Syntorial: polifônico; volume com ataque 0, queda de 1,3 s, sustentação 60% e soltura de 20 ms (usei esses); serra a 80% e outra serra uma oitava acima a 20% (usei esses); 2 vozes de unison espalhadas em 4 cents (usei 2 vozes, ±2 cents); sem filtro (deixei o filtro aberto); LFO triangular na afinação de 28 cents (usei ±28 cents). A receita sincroniza o LFO em 1/4 da música; aqui o LFO é em Hz, então usei uns 2,4 Hz (estimativa minha). O espalhamento estéreo de 10% do unison não existe aqui.
 
-- Reverb Machine: como The Weeknd fez Blinding Lights: https://reverbmachine.com/blog/how-the-weeknd-created-blinding-lights/
-- Soundfly: o lead de Blinding Lights no Analog: https://flypaper.soundfly.com/produce/how-to-build-the-weeknds-blinding-lights-synth-lead-in-abletons-analog/
-- Notetracks: análise de Blinding Lights: https://notetracks.com/blog/behind-the-track-the-weeknds-blinding-lights-production-and-arrangement-breakdown
+- Syntorial: Travis Scott e Playboi Carti, FE!N (keys): https://www.syntorial.com/preset-recipe/travis-scott-playboy-carti-fen-keys/
 
-### Levels (supersaw)
+### I No Longer Fear the Razor (pad)
 
-Receita da Syntorial: ondas de pulso, todos os osciladores com unison de 4 vozes e 13 cents de diferença (usei 4 vozes, ±6,5 cents), passa-baixa e eco. Guias de supersaw (Attack Magazine) usam 7 a 8 vozes: aqui o máximo é 5, então o som fica um pouco mais fino. A segunda camada uma oitava acima, o eco e o reverb são estimativa minha.
+Receita da Syntorial (feita no Vital): polifônico; uma serra a 71% com 2 vozes de unison levemente desafinadas e uma senoide a 69% (usei a serra e um triângulo nesses volumes, com o filtro acompanhando o teclado); filtro passa-baixa de 24 dB em ~3,7 kHz, sem ressonância e com 100% de teclado (usei esses); volume com ataque de 659 ms, sustentação 100% e soltura de 895 ms (usei esses); chorus a 27% (usei 27%); reverb a 60% com tamanho de 99% (usei esses). O compressor multibanda, o equalizador e o pré-atraso de 300 ms do reverb da receita não existem aqui.
 
-- Syntorial: Avicii, Levels: https://www.syntorial.com/preset-recipe/avicii-levels-lead/
-- Attack Magazine: supersaw no Sylenth: https://www.attackmagazine.com/technique/synth-secrets/sylenth-supersaw/
-
-### Da Funk
-
-Reverb Machine (citando entrevista de 1997) e Wikipedia: a linha é de um TB-303 passando por um pedal de distorção. Uma análise de estudante cita serra, corte e ressonância altos e acento leve. Não há valores publicados: corte, ressonância, saturação e glide são estimativa minha. O TB-303 só tem um oscilador, por isso os outros dois ficam desligados.
-
-- Reverb Machine: os synths de Homework: https://reverbmachine.com/blog/daft-punk-homework-synth-sounds/
-- Wikipedia: Da Funk: https://en.wikipedia.org/wiki/Da_Funk
-- Attack Magazine: os baixos do Daft Punk: https://www.attackmagazine.com/technique/passing-notes/daft-punk-basslines-the-ultimate-guide/
-
-### Lucky Man
-
-Receita da Syntorial: mono com legato e glide de 70 ms; oscilador 1 de pulso e oscilador 2 senoide; unison de 2 vozes com 17 cents de diferença (usei ±8,5); passa-baixa a 85%; volume com ataque 0, sustentação 100% e soltura de 20 ms; reverb a 20% (usei todos esses; no lugar da senoide uso o triângulo, a forma mais próxima daqui). Fóruns lembram que o glide é o centro do som e que o original era o Moog modular, não o Minimoog.
-
-- Syntorial: ELP, Lucky Man: https://www.syntorial.com/preset-recipe/emerson-lake-and-palmer-lucky-man-lead/
-- Digital Trends: o Moog de Lucky Man: https://www.digitaltrends.com/music/the-late-greg-lake-and-the-synth-of-lucky-man/
-
-### Popcorn
-
-Syntorial: onda quadrada tocada nas oitavas agudas, com envelope de volume curto que dá o som de "pluck". ToneDB: ataque rápido, queda curta e sustentação baixa no filtro e no volume; passa-baixa com ressonância média para alta. MusicRadar: ataque, sustentação e soltura em zero, e a queda só o suficiente para ouvir a nota. Os tempos exatos são estimativa minha.
-
-- Syntorial: Hot Butter, Popcorn: https://www.syntorial.com/preset-recipe/hot-butter-popcorn-lead/
-- ToneDB: o synth de Popcorn: https://www.tonedb.co/tones/hot-butter/popcorn/synth
-- MusicRadar: como recriar sons clássicos: https://www.musicradar.com/how-to/how-to-recreate-classic-synth-sounds-on-hardware-or-softsynths
-
-### Cars
-
-MusicRadar: os osciladores 1 e 2 em 16', filtro quase todo aberto e sem ressonância (usei esses); o Minimoog não tem PWM, então o som usa as formas de pulso fixas; o riff foi gravado duas vezes, uma em cada lado (aqui um chorus leve faz esse papel, estimativa minha). Numan contou que não sabia regular o Minimoog e tocou no som que estava nele. O reverb é estimativa minha.
-
-- MusicRadar: como recriar o som de Cars: https://www.musicradar.com/artists/gary-numan-cars-sound-of-repub
-- MusicRadar: Gary Numan e o Minimoog: https://www.musicradar.com/news/gary-numan-pleasure-principle
-- Wikipedia: Cars: https://en.wikipedia.org/wiki/Cars_(song)
-
-### Stranger Things (arpejo)
-
-Splice: 84 BPM, Mi menor, arpejo de Dó com sétima maior (Dó, Mi, Sol, Si) subindo e descendo em semicolcheias (usei o arpejador Sobe e desce em 1/16; acerte o BPM do projeto para 84). Roland: o arpejo foi tocado num Oberheim. Syntorial: som curto e "plucado", envelope do filtro com ataque 0, queda de 50 ms, sustentação 0 e quantidade de 10% (usei esses). Guias: muito eco e reverb escuro, e um pouco de chorus. Duas serras (o Two-Voice tem dois osciladores), o corte e as quantidades de eco e reverb são estimativa minha.
-
-- Splice: recriando o tema de Stranger Things: https://splice.com/blog/recreating-stranger-things-theme/
-- Roland: o som por trás de Stranger Things: https://articles.roland.com/stranger-things-kyle-dixon-and-michael-stein/
-- Syntorial: Survive, Stranger Things (arp): https://www.syntorial.com/preset-recipe/survive-stranger-things-theme-arp/
+- Syntorial: $uicideboy$, I No Longer Fear the Razor (pad): https://www.syntorial.com/preset-recipe/uicideboy-i-no-longer-fear-the-razor-guarding-my-heel-pad/
 
 ### 808 do trap
 

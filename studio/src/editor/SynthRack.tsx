@@ -45,12 +45,12 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
   });
   const items: MenuItem[] = [
     { head: 'Sons básicos' }, ...SYNTH_SOUNDS.filter((x) => !x.famous).map(opt),
-    { sep: true }, { head: 'Músicas famosas' }, ...SYNTH_SOUNDS.filter((x) => x.famous).map(opt),
+    { sep: true }, { head: 'Músicas de trap' }, ...SYNTH_SOUNDS.filter((x) => x.famous).map(opt),
   ];
 
   return (
     <div className="module synth">
-      <div className="module-head synth-head" {...hint('Sons prontos: pontos de partida clássicos e os synths de músicas famosas. Trocar o som não mexe nos volumes Na voz e Teclado.')}>
+      <div className="module-head synth-head" {...hint('Sons prontos: pontos de partida clássicos e os synths de músicas de trap. Trocar o som não mexe nos volumes Na voz e Teclado.')}>
         <MenuButton className="preset-btn" label={`Som do synth: ${cur ? cur.name : 'Personalizado'}`} items={items} width={340} align="start">
           <span className="preset-btn-text">
             <span className="dim">Som</span>
@@ -81,7 +81,7 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
 
         <section className="fx-sec">
           <h3>Vozes</h3>
-          <div className="lfo-row" {...hint('Mono: uma nota por vez, a última tecla manda e desliza com o glide (como o Minimoog). Poli: até 6 notas juntas, para acordes (como o Oberheim de Jump). O synth na voz é sempre uma nota só.')}>
+          <div className="lfo-row" {...hint('Mono: uma nota por vez, a última tecla manda e desliza com o glide (como o Minimoog). Poli: até 6 notas juntas, para acordes (como nos sinos de STARGAZING). O synth na voz é sempre uma nota só.')}>
             <Seg<string> label="Modo das vozes" value={String(synth.poly)} onChange={(v) => set({ poly: Number(v) }, true)}
               options={[{ value: '0', label: 'Mono' }, { value: '1', label: 'Poli (acordes)' }]} />
           </div>
@@ -188,7 +188,7 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
             <Seg<string> label="Modo do chorus" value={String(synth.chm)} onChange={(v) => set({ chm: Number(v) }, true)}
               options={[{ value: '0', label: 'Desligado' }, { value: '1', label: 'I' }, { value: '2', label: 'II' }]} />
           </div>
-          <div className="arp-row" {...hint('Divisão do eco no tempo da música. Pingue-pongue: as repetições saem na direita e na esquerda, alternando (como o eco de I Feel Love).')}>
+          <div className="arp-row" {...hint('Divisão do eco no tempo da música. Pingue-pongue: as repetições saem na direita e na esquerda, alternando.')}>
             <span className="field-label">Eco</span>
             {divSel('dld', 'Divisão do eco')}
             <Switch checked={synth.dlp === 1} onChange={(v) => set({ dlp: v ? 1 : 0 }, true)} label="Pingue-pongue" />
