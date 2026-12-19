@@ -144,6 +144,7 @@ depois do ajuste:
 |---|---|---|
 | Sicko Mode | 21,1 dB | 2,8 dB |
 | FE!N | 7,7 dB | 1,9 dB |
+| FE!N, pela música original (prévia oficial + separador de faixas) | 2,4 dB | 1,5 dB |
 | Run It Up | 12,1 dB | 1,5 dB |
 | HIGHEST IN THE ROOM | 3,5 dB | 0,9 dB |
 | I No Longer Fear the Razor | 8,1 dB | 5,4 dB |
@@ -156,7 +157,10 @@ depois do ajuste:
 
 O que sobra de diferença vem do que este synth não tem (FM, filtro passa-banda, LFO no volume,
 LFO no tempo da música), anotado em cada som. A referência é a recriação (da Syntorial ou do
-tutorial), não a música original. **XO Tour Llif3** não tem receita nem áudio de referência: o
+tutorial), não a música original, com uma exceção: FE!N também foi medido contra a
+música original. Baixei a prévia oficial de 30 s da loja, separei o synth do resto com o
+separador de faixas Demucs e comparei o synth isolado com este som tocando as mesmas notas.
+**XO Tour Llif3** não tem receita nem áudio de referência: o
 som é estimativa minha, sem medição, e só os dados da música (tempo, tom, produtor) têm fonte.
 
 Para chegar perto dos tutoriais, o synth ganhou recursos novos (dezembro de 2026): **Afinação ao
@@ -246,10 +250,11 @@ Receita da Syntorial: mono com legato e portamento de 40 ms; volume com ataque d
 
 ### FE!N
 
-Receita da Syntorial: polifônico; volume com ataque 0, sustentação 60% e soltura de 20 ms; duas serras, a segunda uma oitava acima; 2 vozes de unison; sem filtro; LFO triangular na afinação, em 1/4 da música. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O erro principal era o filtro: a receita não tem filtro e eu tinha deixado em 85%, o que escurecia o som (agora está todo aberto). A medição também pediu a segunda serra no mesmo volume da primeira, unison de ±8 cents e queda de ~0,9 s. Vibrato: a velocidade bate com a gravação (~2,5 Hz); a profundidade medida na gravação é de uns 30 cents de pico a pico, então usei ±18 cents. A diferença média do espectro caiu de 7,7 para 1,9 dB. Tutorial em vídeo (imamusicmogul, no ES2 do Logic): o som padrão do ES2 com o filtro todo aberto, pouco drive, o knob Analog para desafinar os osciladores, um pouco de chorus e um EQ que tira grave e sobe o agudo. Daqui entraram o Analógico (30%), o chorus I (20%) e o EQ (−2 dB no grave, +2 dB no agudo); com esse EQ a diferença para a recriação da Syntorial, que não usa EQ, sobe de 1,9 para 2,2 dB, então fiquei no meio do caminho entre as duas. O vídeo também mostra o mergulho de afinação antes de cada troca de acorde, feito com pitch bend; medi no áudio do vídeo e ele desce e sobe por volta de 1 a 2 semitons. Para tocar: segure a seta ↓ (ou arraste a faixa de bend para baixo) um pouco antes de trocar de acorde, e na troca seguinte use a seta ↑. Os acordes do vídeo: Mi bemol menor e Si bemol com quarta suspensa (Si♭, Mi♭, Fá).
+Receita da Syntorial: polifônico; volume com ataque 0, sustentação 60% e soltura de 20 ms; duas serras, a segunda uma oitava acima; 2 vozes de unison; sem filtro; LFO triangular na afinação, em 1/4 da música. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O erro principal era o filtro: a receita não tem filtro e eu tinha deixado em 85%, o que escurecia o som (agora está todo aberto). A medição também pediu a segunda serra no mesmo volume da primeira, unison de ±8 cents e queda de ~0,9 s. Vibrato: a velocidade bate com a gravação (~2,5 Hz); a profundidade medida na gravação é de uns 30 cents de pico a pico, então usei ±18 cents. A diferença média do espectro caiu de 7,7 para 1,9 dB. Tutorial em vídeo (imamusicmogul, no ES2 do Logic): o som padrão do ES2 com o filtro todo aberto, pouco drive, o knob Analog para desafinar os osciladores, um pouco de chorus e um EQ que tira grave e sobe o agudo. Daqui entraram o Analógico (30%), o chorus I (20%) e o EQ (−2 dB no grave, +2 dB no agudo); com esse EQ a diferença para a recriação da Syntorial, que não usa EQ, sobe de 1,9 para 2,2 dB, então fiquei no meio do caminho entre as duas. O vídeo também mostra o mergulho de afinação antes de cada troca de acorde, feito com pitch bend; medi no áudio do vídeo e ele desce e sobe por volta de 1 a 2 semitons. Para tocar: segure a seta ↓ (ou arraste a faixa de bend para baixo) um pouco antes de trocar de acorde, e na troca seguinte use a seta ↑. Os acordes do vídeo: Mi bemol menor e Si bemol com quarta suspensa (Si♭, Mi♭, Fá). Medido na música original: baixei a prévia oficial de 30 s da loja, separei o synth do resto (voz, bateria e baixo) com o separador de faixas Demucs e comparei 11 s do synth isolado com este som tocando as mesmas notas. Na prévia o synth alterna dois acordes a cada ~1,6 s em que só a nota do meio muda: Lá♭, Si e Mi♭ com Lá♭, Si♭ e Mi♭; no fim da prévia entram os acordes do vídeo (Mi♭, Sol♭, Si♭ e Si♭, Mi♭, Fá), o que confirma o tutorial. A medição pediu o teclado do filtro em 100%, a primeira serra um pouco mais alta (60%), unison de ±10 cents e o agudo do EQ em −1 dB em vez de +2: o original é menos brilhante do que eu tinha deixado. A diferença média do espectro para a música caiu de 2,4 para 1,5 dB (abaixo de 180 Hz não dá para comparar, porque sobra 808 no synth separado). O sub e o chorus quase não mudam o resultado, então ficaram como no tutorial.
 
 - Syntorial: Travis Scott e Playboi Carti, FE!N (keys): https://www.syntorial.com/preset-recipe/travis-scott-playboy-carti-fen-keys/
 - Tutorial em vídeo: Making the SYNTH from FE!N (ES2 do Logic): https://www.youtube.com/watch?v=vmsxL-rp1r0
+- Música original (prévia oficial na Apple Music): https://music.apple.com/us/album/fe-n-feat-playboi-carti/1708274558
 
 ### I No Longer Fear the Razor (pad)
 
