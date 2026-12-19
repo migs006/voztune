@@ -108,7 +108,9 @@ serra, do tutorial em Serum) e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
 de Run It Up, o baixo rasgado de SICKO MODE, os sinos de STARGAZING e ASTROTHUNDER, o lead de
 HIGHEST IN THE ROOM, o synth de FE!N, o pad de I No Longer Fear the Razor ($uicideboy$) e o 808 do
 trap. Os sons que têm receita ou tutorial publicado foram ajustados medindo o áudio da recriação,
-não de ouvido. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
+não de ouvido. Quando a parte do synth aparece na prévia oficial da música, ele também foi
+conferido contra a música original (FE!N foi ajustado assim; 20 Min já batia). Nos presets de voz,
+a largura do estéreo de Future, Lil Uzi Vert, Young Thug e Travis Scott foi medida nas músicas. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
 (detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 
 - **Na voz**: o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto

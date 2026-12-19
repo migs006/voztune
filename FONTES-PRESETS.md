@@ -15,15 +15,15 @@ do Auto-Tune (Antares). Abaixo, para cada preset, separo o que **tem fonte** do 
 |---|---|---|---|
 | Natural | Com fonte | Retune lento + Humanize alto para correção natural | Guias e FAQ da Antares |
 | T-Pain | Com fonte | Retune **0** = "efeito Auto-Tune" | Manual da Antares; MusicRadar; Cipher Magazine |
-| Lil Uzi Vert | Parte com fonte | Retune começava em **20**; a pedido dele passou para **5 a 12** (usei 8). Auto-Tune é sempre o 1º plugin; voz alta e na frente | Engenheira Kesha Lee, Sound On Sound ("Inside Track: Lil Uzi Vert") |
-| Future | Parte com fonte | Retune abaixo de **~15** "começa a soar robótico" (usei 10). Grava ouvindo Auto-Tune + **delay de 1/4** + reverb. Reverb: D-Verb padrão do Pro Tools, sala comum, **mix 12–15%**, pre-delay **12 ms** | Engenheiro Seth Firkins: Complex, Paste Magazine, Red Bull Music Academy, Sound On Sound ("Inside Track: Future 'Draco'") |
+| Lil Uzi Vert | Parte com fonte | Retune começava em **20**; a pedido dele passou para **5 a 12** (usei 8). Auto-Tune é sempre o 1º plugin; voz alta e na frente. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Engenheira Kesha Lee, Sound On Sound ("Inside Track: Lil Uzi Vert") |
+| Future | Parte com fonte | Retune abaixo de **~15** "começa a soar robótico" (usei 10). Grava ouvindo Auto-Tune + **delay de 1/4** + reverb. Reverb: D-Verb padrão do Pro Tools, sala comum, **mix 12–15%**, pre-delay **12 ms**. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Engenheiro Seth Firkins: Complex, Paste Magazine, Red Bull Music Academy, Sound On Sound ("Inside Track: Future 'Draco'") |
 | Kanye West (808s) | Parte com fonte | Medido no acapella oficial de "Heartless": afinação travada (69% do tempo a menos de 10 cents da nota), troca de nota em ~30 ms (= retune **20** no VozTune), **sem voz uma oitava abaixo** (−45 dB em f/2), quase sem reverb e **sem eco** (cai 40 dB em 0,5 s no fim da música), timbre escuro (−24 dB em 3–6 kHz em relação a 200–400 Hz), estéreo um pouco aberto (lado 11 dB abaixo do centro). Tom: Si bemol menor | Análise do áudio (acapella enviado pelo usuário); Wikipedia "Heartless" |
-| Travis Scott | Parcial | Nenhum engenheiro publicou. Medição do acapella de STARGAZING (abaixo) confirma retune 0. Delay de 1/4 vem dos guias. Reverb grande (3,5 s, 26%) mantido por preferência de quem usa o app | Medição própria + blogs/guias (VocalPresets, Onloopin): não oficiais |
+| Travis Scott | Parcial | Nenhum engenheiro publicou. Medição do acapella de STARGAZING (abaixo) confirma retune 0. Delay de 1/4 vem dos guias. Reverb grande (3,5 s, 26%) mantido por preferência de quem usa o app. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Medição própria + blogs/guias (VocalPresets, Onloopin): não oficiais |
 | Don Toliver | Estimativa | Nenhum engenheiro publicou. Relato de turnê: reverb do álbum + eco curto + eco longo. Guias: delay baixo de 1/8 pontuada (e reverb de 2–3 s, sem fonte) | Blogs/guias: não oficiais |
-| Young Thug | Estimativa | O engenheiro Alex Tumay fala de usar vários Auto-Tunes e regulagens diferentes por artista, sem números. Guias divergem (0 a 30), então usei 20 | Palestra de Alex Tumay na Red Bull Music Academy |
+| Young Thug | Estimativa | O engenheiro Alex Tumay fala de usar vários Auto-Tunes e regulagens diferentes por artista, sem números. Guias divergem (0 a 30), então usei 20. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Palestra de Alex Tumay na Red Bull Music Academy |
 
 **Tudo o que não está na coluna "O que tem fonte" é estimativa minha.** Isso inclui EQ,
-distorção, dobras, quantidade de eco e de reverb e formant.
+distorção, dobras (fora a largura do estéreo, medida em alguns presets), quantidade de eco e de reverb e formant.
 
 ## Kanye West (808s): refeito a partir do acapella de "Heartless" (dezembro de 2026)
 
@@ -125,6 +125,58 @@ mesmos controles:
 - **Escurecer**: no antigo ele só mudava o timbre; no novo ele encurta a cauda dos agudos. Foi
   suavizado para que, nos valores dos presets, a diferença de timbre fique entre +0,9 e −1,6 dB
   por banda de oitava (de 250 Hz a 8 kHz).
+
+## Medição nas músicas originais (dezembro de 2026)
+
+Para cada preset de música, baixei a **prévia oficial de 30 s** da loja (Apple Music; a do
+$uicideboy$ veio do Deezer), separei a música em voz, bateria, baixo e resto com o separador de
+faixas **Demucs** e medi a parte que interessa. As prévias e as faixas separadas não estão no
+repositório: serviram só para medir.
+
+**Synths.** Para achar o synth na prévia, comparei as notas da recriação (Syntorial ou tutorial)
+com as notas da faixa "resto" em cada instante.
+
+| Som | Resultado |
+|---|---|
+| FE!N | Achado (13–30 s). Ajustado: diferença do espectro de 2,4 para 1,5 dB (detalhes no som) |
+| 20 Min (lead) | Achado aos 18,1 s. Na faixa do lead (400 Hz a 5 kHz) o preset já fica a ~1,8 dB da música; nada mudou |
+| 20 Min (lead 2) e (hit de serra) | Há trechos parecidos, mas tocam junto com o lead 1; a medida misturaria os dois. Nada mudou |
+| Sicko Mode | O trecho existe (4 batidas a cada 0,775 s, como na recriação), mas o separador deixa só os graves do baixo e joga a parte rasgada no "resto", com a bateria por cima. Nada mudou |
+| STARGAZING, ASTROTHUNDER, HIGHEST IN THE ROOM, XO Tour Llif3 | A parte do synth não está nos 30 s da prévia (a do Deezer é o mesmo trecho). Nada mudou |
+| I No Longer Fear the Razor | A única versão nas lojas é a "(IV)", que tem outros acordes; não é a música da recriação. Nada mudou |
+| Run It Up | Não está nas lojas (só no SoundCloud). Nada mudou |
+
+**Vozes.** Medi a voz separada e passei a mesma voz seca (canto sintético e fala) pela cadeia
+de efeitos do próprio VozTune (a mesma da exportação), para comparar os mesmos números.
+
+- **Largura do estéreo** (quanto o lado fica abaixo do centro, nos trechos com voz): foi a medida
+  confiável. No Heartless deu −11,1 dB, igual ao acapella oficial (−11 dB), e a mesma regulagem dá
+  o mesmo número com canto ou fala (±1 dB). Só corrigi quando a música é **mais fechada** que o
+  preset: dobras e harmonias do arranjo só abrem a voz, então uma música mais fechada prova que o
+  preset abria demais.
+
+| Preset | Música (lado/centro) | Antes | Depois | Mudança |
+|---|---|---|---|---|
+| Future | Mask Off −21,6 dB, Draco −22,5 dB | −11,8 dB | −22,1 dB | Dobra 30% → 0%, eco 22% → 13% (reverb da fonte mantido) |
+| Lil Uzi Vert | XO Tour Llif3 −14,3 dB, 20 Min −17,3 dB | −9,4 dB | −15,4 dB | Dobra 35% → 15% |
+| Young Thug | Best Friend −17,2 dB | −8,6 dB | −16,8 dB | Dobra 40% → 10% |
+| Travis Scott | STARGAZING −12,5 dB | −7,6 dB | −12,2 dB | Dobra 45% → 20% (reverb grande mantido, a pedido) |
+| Kanye West (808s) | Heartless −11,1 dB | −11,7 dB | igual | Já batia |
+| Don Toliver | No Idea −10,5 dB | −11,1 dB | igual | Já batia |
+| T-Pain | Buy U a Drank −7,9 dB | −18,6 dB | igual | A música é mais aberta, mas a prévia é o refrão com coro; isso é arranjo, não efeito |
+
+- **Velocidade do autotune:** não deu para medir nas prévias. Nos refrões há várias vozes ao
+  mesmo tempo e o detector de afinação mistura as notas: o T-Pain (retune 0, o mais travado de
+  todos) saiu "menos afinado" que o Heartless, o que é impossível. Os valores de retune ficaram
+  os que já tinham fonte ou medição em acapella (STARGAZING e Heartless).
+- **Reverb e eco:** em 30 s quase não há fim de frase com silêncio depois (0 a 2 por música), e as
+  repetições do eco se confundem com o ritmo da letra. Não mudou nada por essa medida.
+- **Voz uma oitava abaixo:** nenhuma das prévias tem (todas abaixo de −26 dB), o que bate com os
+  presets (só o final de Runaway usa, e a prévia de Runaway não é o final).
+- **Timbre (EQ):** depende da voz de quem canta, não só do efeito; não dá para separar uma coisa da
+  outra. Não mudou.
+- **Imogen Heap e final de Runaway:** o som depende dos acordes tocados no teclado (Imogen) e de um
+  trecho que não está na prévia (Runaway); ficaram como estavam.
 
 ## Synth: sons de músicas de trap (dezembro de 2026)
 
