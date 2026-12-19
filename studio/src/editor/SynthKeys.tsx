@@ -11,8 +11,11 @@ import { KEYMAP } from '../lib/synth';
 import { cx } from '../lib/util';
 
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
-const BLACK_AFTER: Record<number, number> = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // pc -> índice da branca à esquerda
-const OCTS = 2;
+// Com teclado físico o piano mostra só as notas que as letras tocam (Dó até Mi da oitava de cima).
+// Em tela de toque (sem teclado) mostra duas oitavas inteiras.
+const KEY_SPAN = Math.max(...Object.values(KEYMAP));
+const TOUCH_SPAN = 24;
+const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
 // letra impressa na tecla do computador que toca cada nota (a partir do Dó da esquerda)
 const PC_LABEL: Record<number, string> = Object.fromEntries(
   Object.entries(KEYMAP).map(([code, off]) => [off, code === 'Semicolon' ? 'Ç' : code.replace('Key', '')]),
@@ -35,6 +38,14 @@ const noteLabel = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(
 export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo }: Props) {
   const [base, setBase] = useState(48); // Dó 3
   const [down, setDown] = useState<Set<number>>(new Set());
+  const [span, setSpan] = useState(() => (touchOnly() ? TOUCH_SPAN : KEY_SPAN));
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia('(hover: none)');
+    const upd = () => setSpan(mq.matches ? TOUCH_SPAN : KEY_SPAN);
+    mq.addEventListener?.('change', upd);
+    return () => mq.removeEventListener?.('change', upd);
+  }, []);
   const baseRef = useRef(base);
   baseRef.current = base;
   const pcKeys = useRef(new Map<string, number>()); // tecla do computador -> nota tocada
@@ -107,12 +118,15 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
     press(n, true);
   };
 
+  // brancas da esquerda para a direita; cada preta fica na divisa depois da branca anterior
   const whites: number[] = [];
-  for (let o = 0; o < OCTS; o++) for (const pc of WHITE_PCS) whites.push(base + 12 * o + pc);
-  whites.push(base + 12 * OCTS);
+  const blackAt: { n: number; w: number }[] = [];
+  for (let off = 0; off <= span; off++) {
+    if (WHITE_PCS.includes(off % 12)) whites.push(base + off);
+    else blackAt.push({ n: base + off, w: whites.length });
+  }
   const W = whites.length;
-  const blacks: { n: number; left: number }[] = [];
-  for (let o = 0; o < OCTS; o++) for (const [pc, wi] of Object.entries(BLACK_AFTER)) blacks.push({ n: base + 12 * o + Number(pc), left: (o * 7 + wi + 1) / W });
+  const blacks = blackAt.map(({ n, w }) => ({ n, left: w / W }));
 
   return (
     <div className={cx('synth-keys', target === 'coro' && 'sk-coro')} onMouseEnter={() => onInfo(target === 'coro'

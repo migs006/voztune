@@ -545,6 +545,9 @@ function parseWav(buf) {
   {
     const labels = await page.locator('.synth-keys .sk-k').allInnerTexts();
     check('teclas mostram a letra do teclado do computador', labels.length === 17 && labels.includes('A') && labels.includes('Ç') && labels.includes('W'), labels.join(' '));
+    const keysOnScreen = await page.locator('.synth-keys .sk-piano > button').count();
+    const unlabeled = await page.locator('.synth-keys .sk-piano > button:not(:has(.sk-k))').count();
+    check('piano da tela só tem as teclas que o teclado do computador toca', keysOnScreen === 17 && unlabeled === 0, `${keysOnScreen} teclas, ${unlabeled} sem letra`);
     await page.locator('.synth-keys').screenshot({ path: SHOTS ? path.join(SHOTS, 'teclado-letras.png') : '/dev/null' }).catch(() => undefined);
   }
   await page.getByRole('button', { name: /^Som do synth/ }).click();
