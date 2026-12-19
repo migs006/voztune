@@ -8,7 +8,7 @@ import { allowedNotes } from '../engine/dsp';
 import { analyzePitch, keyFromCurve, type PitchCurve } from '../engine/offline';
 import { INFO } from '../lib/controls';
 import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
-import { normalizeSynth, type SynthNote, type SynthPatch } from '../lib/synth';
+import { normalizeSynth, type SynthBend, type SynthNote, type SynthPatch } from '../lib/synth';
 import { go, href } from '../lib/router';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { moveNote, type NoteBlob } from '../lib/notes';
@@ -36,11 +36,26 @@ function sameSound(a: TuneSettings, b: TuneSettings) {
 }
 
 const NO_NOTES: SynthNote[] = [];
+const NO_BENDS: SynthBend[] = [];
+
+/** Junta o bend de uma gravação (entre from e to) com o que já estava na faixa fora desse trecho. */
+function mergeBends(cur: SynthBend[], from: number, to: number, take: SynthBend[]): SynthBend[] {
+  const keep = cur.filter((b) => b.t < from || b.t >= to);
+  if (!take.length && !keep.length) return [];
+  // depois do trecho gravado, o bend volta para onde a faixa antiga estava nesse ponto
+  let after = 0;
+  for (const b of cur) { if (b.t < to) after = b.v; else break; }
+  const out = [...keep, ...take];
+  if (take.length) out.push({ t: to, v: after });
+  out.sort((a, b) => a.t - b.t);
+  // tira repetições (mesmo valor seguido não muda nada)
+  return out.filter((b, i) => i === 0 ? b.v !== 0 || out.length > 1 : b.v !== out[i - 1]!.v);
+}
 const NO_EDITS: NoteEdit[] = [];
 
 /** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
 // o preset escolhido entra no desfazer: sem ele, desfazer a troca de preset voltava o som mas não o nome
-interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; harmNotes?: SynthNote[]; noteEdits?: NoteEdit[] }
+interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; synthBends?: SynthBend[]; harmNotes?: SynthNote[]; noteEdits?: NoteEdit[] }
 
 function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
 
@@ -76,6 +91,7 @@ export function Editor({ id }: { id: string }) {
   const synthRaw = project?.synth;
   const synth = useMemo(() => normalizeSynth(synthRaw), [synthRaw]);
   const synthNotes = project?.synthNotes || NO_NOTES;
+  const synthBends = project?.synthBends || NO_BENDS;
   const harmNotes = project?.harmNotes || NO_NOTES;
   const noteEdits = project?.noteEdits || NO_EDITS;
   const [editNotes, setEditNotes] = useState(false);
@@ -92,7 +108,7 @@ export function Editor({ id }: { id: string }) {
   // (duplo clique, preset, tom) sempre viram um passo próprio.
   const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
-  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, harmNotes: p.harmNotes, noteEdits: p.noteEdits || [] });
+  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, synthBends: p.synthBends || [], harmNotes: p.harmNotes, noteEdits: p.noteEdits || [] });
 
   const record = useCallback((group: string) => {
     if (!project) return;
@@ -119,13 +135,13 @@ export function Editor({ id }: { id: string }) {
   }, [project, record, synth]);
 
   /** Troca a faixa do synth ou a de acordes do coro (sempre um passo próprio do desfazer). */
-  const setNotes = useCallback((target: KeyTarget, fn: (cur: SynthNote[]) => SynthNote[]) => {
+  const setNotes = useCallback((target: KeyTarget, fn: (cur: SynthNote[]) => SynthNote[], fnBends?: (cur: SynthBend[]) => SynthBend[]) => {
     const p = getState().data.projects.find((x) => x.id === id);
     if (!p) return;
     const u = undo.current;
     u.past.push(snap(p)); if (u.past.length > 100) u.past.shift();
     u.future = []; u.group = '';
-    if (target === 'synth') actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []) });
+    if (target === 'synth') actions.updateProject(p.id, { synthNotes: fn(p.synthNotes || []), synthBends: fnBends ? fnBends(p.synthBends || []) : p.synthBends || [] });
     else actions.updateProject(p.id, { harmNotes: fn(p.harmNotes || []) });
     bump((x) => x + 1);
   }, [id]);
@@ -273,7 +289,7 @@ export function Editor({ id }: { id: string }) {
   // parâmetros -> motor
   useEffect(() => { engine.setSynth(synth); }, [synth]);
   useEffect(() => { engine.setSettings(s, { autotuneOn, fxOn }); }, [s, autotuneOn, fxOn]);
-  useEffect(() => { engine.setSynthNotes(synthNotes); }, [synthNotes]);
+  useEffect(() => { engine.setSynthNotes(synthNotes, synthBends); }, [synthNotes, synthBends]);
   useEffect(() => { engine.setHarmNotes(harmNotes); }, [harmNotes]);
   useEffect(() => { engine.setNoteEdits(noteEdits); }, [noteEdits]);
 
@@ -332,7 +348,7 @@ export function Editor({ id }: { id: string }) {
       if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
     }
     actions.updateProject(project.id, { audioId: item.id, noteEdits: [] });
-    if (keys) setNotes(keys.target, () => keys.notes);
+    if (keys) setNotes(keys.target, () => keys.notes, () => keys.bends);
     await engine.stopMic();
     await engine.setMode('file');
     setModeState('file');
@@ -449,7 +465,8 @@ export function Editor({ id }: { id: string }) {
   // grava por cima do trecho tocado (o resto da faixa fica)
   const recordKeys = () => {
     void engine.startSynthRec((r) => {
-      setNotes(r.target, (cur) => [...cur.filter((n) => n.t < r.from || n.t >= r.to), ...r.notes].sort((a, b) => a.t - b.t));
+      setNotes(r.target, (cur) => [...cur.filter((n) => n.t < r.from || n.t >= r.to), ...r.notes].sort((a, b) => a.t - b.t),
+        (cur) => mergeBends(cur, r.from, r.to, r.bends));
       toast(r.notes.length ? `${r.notes.length} ${r.notes.length === 1 ? 'nota gravada' : 'notas gravadas'} na ${trackName(r.target)}.` : 'Nenhuma nota tocada: a faixa não mudou nesse trecho.', 'info', 3500);
     });
   };
@@ -574,7 +591,7 @@ export function Editor({ id }: { id: string }) {
                 ? 'No modo Microfone, os acordes que você tocar enquanto grava a voz entram junto com a tomada.'
                 : 'Para gravar a faixa do synth, use o modo Arquivo (com um áudio no projeto): você toca junto com ele.'}
             onRecord={recordKeys} onStop={() => engine.stopSynthRec()}
-            notes={keyNotes.length} onClear={() => setNotes(keysTarget, () => [])} onInfo={setInfo} />
+            notes={keyNotes.length} onClear={() => setNotes(keysTarget, () => [], () => [])} onInfo={setInfo} />
         )}
         {mode === 'file'
           ? <Transport view={view} plotW={plotW} onInfo={setInfo} />

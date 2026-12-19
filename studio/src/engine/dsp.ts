@@ -1,5 +1,5 @@
 /* Ponte entre as configurações do projeto e o motor de áudio em /js. */
-import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
+import { synthToDsp, type SynthBend, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { NoteEdit, TuneSettings, VoiceRange } from '../lib/types';
 
 /** Nota mais grave acompanhada em cada faixa de voz (Hz). Menor = mais atraso. */
@@ -116,7 +116,7 @@ export function waitHq(node: AudioWorkletNode, ms = 8000): Promise<boolean> {
 }
 
 /** Synth do teclado. `seq` toca a faixa gravada a partir do quadro `start` (renderização offline). */
-export function makeMoog(ctx: BaseAudioContext, init?: { patch: SynthPatch; bpm?: number; seq?: { notes: SynthNote[]; start: number; pos0: number } }): AudioWorkletNode {
+export function makeMoog(ctx: BaseAudioContext, init?: { patch: SynthPatch; bpm?: number; seq?: { notes: SynthNote[]; bends?: SynthBend[]; start: number; pos0: number } }): AudioWorkletNode {
   // estéreo: o chorus, o eco e o reverb do synth abrem para os lados
   return new AudioWorkletNode(ctx, 'moog-processor', {
     numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],

@@ -134,6 +134,8 @@ function autotuneWorkletSource() {
       this.sr = sr;
       this.ph = new Float64Array(3 * SY_UNI);   // fase de cada oscilador x voz de unison
       this.s = new Float64Array(4);       // estados do ladder
+      this.ic1 = 0; this.ic2 = 0;         // estados do filtro de 12 dB (SVF)
+      this.sa1 = 1; this.sa2 = 0; this.sa3 = 0; // coeficientes do SVF
       this.midi = 60; this.target = 60;
       this.gate = false;
       this.aEnv = 0; this.aStage = 0;     // 0 parado, 1 ataque, 2 queda/sustentação, 3 soltura
@@ -171,6 +173,7 @@ function autotuneWorkletSource() {
       }
       n.nz = g('nz', 0, 0, 100); n.nzc = Math.round(g('nzc', 0, 0, 1));
       n.cut = g('cut', 1200, 20, 20000); n.res = g('res', 30, 0, 100);
+      n.fsl = Math.round(g('fsl', 0, 0, 1)); // inclinação: 0 = 24 dB (ladder), 1 = 12 dB (SVF)
       n.env = g('env', 50, 0, 100); n.kbd = g('kbd', 50, 0, 100); n.drv = g('drv', 20, 0, 100);
       n.fa = g('fa', 5, 0, 5000); n.fd = g('fd', 400, 0, 5000); n.fs = g('fs', 30, 0, 100); n.fr = g('fr', 300, 0, 5000);
       n.aa = g('aa', 5, 0, 5000); n.ad = g('ad', 300, 0, 5000); n.as = g('as', 80, 0, 100); n.ar = g('ar', 250, 0, 5000);
@@ -258,6 +261,11 @@ function autotuneWorkletSource() {
       this.g1 = 1 + g;
       this.k = 4.15 * P.res / 100;
       this.comp = 1 + 0.6 * this.k; // compensa a perda de grave do ladder com ressonância
+      if (P.fsl === 1) {
+        // SVF de 2 polos (Cytomic, TPT): amortecimento de √2 (sem ressonância) até ~0,03 (Q ≈ 30)
+        const kd = Math.SQRT2 * (1 - 0.978 * P.res / 100);
+        this.sa1 = 1 / (1 + g * (g + kd)); this.sa2 = g * this.sa1; this.sa3 = g * this.sa2;
+      }
     }
 
     /** Soma a voz em out[off..off+len) com ganho `gain`. */
@@ -301,6 +309,16 @@ function autotuneWorkletSource() {
             x += nz * (b0 + b1 + b2 + wn * 0.1848) * 0.25;
           } else x += nz * wn * 0.6;
         }
+        if (P.fsl === 1) {
+          // 12 dB/oitava: saturação na entrada e SVF passa-baixa (ressonância sem perder grave)
+          const v0 = Math.tanh(x * pre + wn * 1e-5);
+          const v3 = v0 - this.ic2;
+          const v1 = this.sa1 * this.ic1 + this.sa2 * v3;
+          const v2 = this.ic2 + this.sa2 * this.ic1 + this.sa3 * v3;
+          this.ic1 = 2 * v1 - this.ic1; this.ic2 = 2 * v2 - this.ic2;
+          out[i] += gain * v2 * post * aEnv * 0.5;
+          continue;
+        }
         // ladder (TPT, atraso zero) com saturação na entrada da realimentação
         const G = this.G, g1 = this.g1, k = this.k;
         const S = G * G * G * s[0] / g1 + G * G * s[1] / g1 + G * s[2] / g1 + s[3] / g1;
@@ -318,6 +336,8 @@ function autotuneWorkletSource() {
       }
       // denormais
       for (let j = 0; j < 4; j++) if (Math.abs(s[j]) < 1e-20) s[j] = 0;
+      if (Math.abs(this.ic1) < 1e-20) this.ic1 = 0;
+      if (Math.abs(this.ic2) < 1e-20) this.ic2 = 0;
       this.aEnv = aEnv; this.fEnv = fEnv;
       this.pk[0] = b0; this.pk[1] = b1; this.pk[2] = b2;
     }
@@ -417,9 +437,15 @@ function autotuneWorkletSource() {
           ev.push({ t: nt.t, n: nt.n, on: true }, { t: nt.t + nt.d, n: nt.n, on: false });
         }
         ev.sort((a, b) => a.t - b.t || (a.on === b.on ? 0 : a.on ? 1 : -1));
-        this.seq = { ev, idx: 0, start: d.start, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0, last: -1, held: [] };
+        // pitch bend gravado na faixa: posições (−1..1) em instantes da linha do tempo
+        const bv = [];
+        if (Array.isArray(d.bends)) for (const b of d.bends) if (b && isFinite(b.t) && isFinite(b.v)) bv.push({ t: b.t, v: clamp(b.v, -1, 1) });
+        bv.sort((a, b) => a.t - b.t);
+        if (this.seq && this.seq.bv.length) this.setBend(0);
+        this.seq = { ev, idx: 0, bv, bi: 0, start: d.start, pos0: d.pos0 || 0, loop: d.loop > 0 ? d.loop : 0, last: -1, held: [] };
         this.refresh();
       } else if (d.type === 'seqStop') {
+        if (this.seq && this.seq.bv.length) this.setBend(0);
         this.seq = null;
         this.refresh();
       }
@@ -477,6 +503,7 @@ function autotuneWorkletSource() {
       const q = this.seq;
       if (p1 < q.last) { // deu a volta (loop)
         q.idx = 0; q.held.length = 0;
+        q.bi = 0; if (q.bv.length) this.setBend(0);
         this.refresh();
       }
       if (q.last < 0) {
@@ -488,9 +515,15 @@ function autotuneWorkletSource() {
           if (e.on) { if (k < 0) q.held.push(e.n); } else if (k >= 0) q.held.splice(k, 1);
         }
         q.idx = idx;
+        // o bend fica na última posição gravada antes do ponto de partida
+        let bi = 0, bv = null;
+        while (bi < q.bv.length && q.bv[bi].t < p0) bv = q.bv[bi++].v;
+        q.bi = bi;
+        if (q.bv.length) this.setBend(bv === null ? 0 : bv);
         this.refresh();
       }
       q.last = p1;
+      while (q.bi < q.bv.length && q.bv[q.bi].t < p1) this.setBend(q.bv[q.bi++].v);
       while (q.idx < q.ev.length && q.ev[q.idx].t < p1) {
         const e = q.ev[q.idx++];
         const k = q.held.indexOf(e.n);

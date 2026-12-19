@@ -6,7 +6,7 @@
  * O synth do teclado também: moog (worklet) -> volume -> saída. O synth que segue a voz
  * roda dentro do próprio autotune.
  */
-import { synthToDsp, type SynthNote, type SynthPatch } from '../lib/synth';
+import { synthToDsp, type SynthBend, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeMoog, makeRecorder, makeTuner, supported, tunerMessage } from './dsp';
 
@@ -21,7 +21,7 @@ export interface PitchFrame {
 
 type Mode = 'file' | 'mic';
 export type KeyTarget = 'synth' | 'coro';
-interface KeyRec { notes: SynthNote[]; open: Map<number, number> }
+interface KeyRec { notes: SynthNote[]; open: Map<number, number>; bends: SynthBend[] }
 
 /** Marca uma tecla apertada/solta no instante t (s) de uma gravação de teclas. */
 function markKey(r: KeyRec, n: number, on: boolean, t: number) {
@@ -30,14 +30,23 @@ function markKey(r: KeyRec, n: number, on: boolean, t: number) {
   r.open.delete(n);
   if (t0 !== undefined) r.notes.push({ t: t0, d: Math.max(0.02, t - t0), n });
 }
+/** Marca a posição do pitch bend no instante t (s). */
+function markBend(r: KeyRec, v: number, t: number) {
+  const last = r.bends[r.bends.length - 1];
+  if (last && last.v === v) return;
+  if (last && Math.abs(last.t - t) < 1e-4) last.v = v; else r.bends.push({ t, v });
+}
 function closeKeys(r: KeyRec, end: number) {
   for (const [n, t0] of r.open) r.notes.push({ t: t0, d: Math.max(0.02, end - t0), n });
   r.open.clear();
   r.notes.sort((a, b) => a.t - b.t);
+  // bend ainda puxado no fim: a gravação termina com ele de volta ao meio
+  const last = r.bends[r.bends.length - 1];
+  if (last && last.v !== 0) r.bends.push({ t: Math.max(last.t, end), v: 0 });
 }
 
 /** Resultado de uma gravação da faixa do synth: notas tocadas entre `from` e `to` (s). */
-export interface SynthTake { from: number; to: number; notes: SynthNote[]; target: KeyTarget }
+export interface SynthTake { from: number; to: number; notes: SynthNote[]; bends: SynthBend[]; target: KeyTarget }
 
 class Engine {
   ctx: AudioContext | null = null;
@@ -100,7 +109,9 @@ class Engine {
   private noteEdits: NoteEdit[] = [];
   // teclas tocadas durante uma tomada do microfone (viram a faixa junto com a gravação)
   private takeRec: (KeyRec & { origin: number; target: KeyTarget }) | null = null;
-  private lastTake: { target: KeyTarget; notes: SynthNote[] } | null = null;
+  private lastTake: { target: KeyTarget; notes: SynthNote[]; bends: SynthBend[] } | null = null;
+  private synthBends: SynthBend[] = [];
+  private bendNow = 0; // posição atual do pitch bend ao vivo
 
   private settings: TuneSettings | null = null;
   private autotuneOn = true;
@@ -566,13 +577,14 @@ class Engine {
       this.recTrim = Math.max(0, Math.round((p.input + p.base + p.output) * this.ctx.sampleRate));
       this.recorder.port.postMessage({ type: 'start', at });
       // com beat, a tomada começa no início do beat que você ouve (depois da saída de som)
-      this.takeRec = { notes: [], open: new Map(), origin: when + p.base + p.output, target: this.keyTarget };
+      this.takeRec = { notes: [], open: new Map(), bends: [], origin: when + p.base + p.output, target: this.keyTarget };
     } else {
       this.recorder.port.postMessage({ type: 'start' });
-      this.takeRec = { notes: [], open: new Map(), origin: this.ctx.currentTime, target: this.keyTarget };
+      this.takeRec = { notes: [], open: new Map(), bends: [], origin: this.ctx.currentTime, target: this.keyTarget };
     }
     // teclas já seguradas quando a gravação começa entram no início
     for (const n of this.heldKeys) this.takeRec.open.set(n, 0);
+    if (this.bendNow !== 0 && this.takeRec.target === 'synth') markBend(this.takeRec, this.bendNow, 0);
     this.lastTake = null;
     this.emit();
   }
@@ -591,7 +603,7 @@ class Engine {
     this.takeRec = null;
     if (k) {
       closeKeys(k, Math.max(0, this.ctx.currentTime - k.origin));
-      this.lastTake = k.notes.length ? { target: k.target, notes: k.notes } : null;
+      this.lastTake = k.notes.length ? { target: k.target, notes: k.notes, bends: k.target === 'synth' ? k.bends : [] } : null;
     }
     if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.emit();
@@ -619,8 +631,9 @@ class Engine {
   }
 
   /** Faixa gravada no teclado. Se estiver tocando, passa a tocar a nova versão. */
-  setSynthNotes(notes: SynthNote[]) {
+  setSynthNotes(notes: SynthNote[], bends: SynthBend[] = []) {
     this.synthNotes = notes;
+    this.synthBends = bends;
     if (this.playing && this.mode === 'file') this.startSeq(this.position());
   }
 
@@ -633,7 +646,7 @@ class Engine {
     const recT = this.synthRec ? this.synthRec.target : null;
     if (this.moog) {
       if (!this.synthNotes.length || recT === 'synth' || this.mode !== 'file') this.moog.port.postMessage({ type: 'seqStop' });
-      else this.moog.port.postMessage({ type: 'seq', notes: this.synthNotes, start: now + Math.round(this.latency * sr), pos0: pos, loop });
+      else this.moog.port.postMessage({ type: 'seq', notes: this.synthNotes, bends: this.synthBends, start: now + Math.round(this.latency * sr), pos0: pos, loop });
     }
     if (this.tuner) {
       // os acordes entram junto com a voz no autotune (ele mesmo compensa o próprio atraso)
@@ -681,7 +694,14 @@ class Engine {
   /** Pitch bend do synth tocado no teclado: −1 (abaixo) .. 1 (acima); o alcance vem do som. */
   synthBend(v: number) {
     if (this.keyTarget !== 'synth') return;
-    this.moog?.port.postMessage({ type: 'bend', v: Math.max(-1, Math.min(1, v)) });
+    v = Math.max(-1, Math.min(1, v));
+    this.bendNow = v;
+    this.moog?.port.postMessage({ type: 'bend', v });
+    // gravando: o bend entra na faixa no mesmo instante em que as teclas entram
+    const r = this.synthRec;
+    if (r && r.target === 'synth' && this.playing) markBend(r, v, Math.max(0, this.position() - this.latency));
+    const k = this.takeRec;
+    if (k && k.target === 'synth' && this.recording && this.ctx) markBend(k, v, Math.max(0, this.ctx.currentTime - k.origin));
   }
 
   /** Tecla do synth apertada (on = true) ou solta. Ao gravar, vira nota na faixa. */
@@ -711,6 +731,7 @@ class Engine {
   synthAllOff() {
     for (const n of [...this.heldKeys]) void this.synthKey(n, false);
     this.heldKeys.clear();
+    this.bendNow = 0;
     this.moog?.port.postMessage({ type: 'allOff' });
     this.tuner?.port.postMessage({ type: 'hkeys', notes: [] });
   }
@@ -728,7 +749,8 @@ class Engine {
     if (this.loop) this.setLoop(false);
     let from = this.position();
     if (from >= this.buffer.duration - 0.05) from = 0;
-    this.synthRec = { from, notes: [], open: new Map(), done, target: this.keyTarget };
+    this.synthRec = { from, notes: [], open: new Map(), bends: [], done, target: this.keyTarget };
+    if (this.keyTarget === 'synth') markBend(this.synthRec, this.bendNow, from);
     await this.play(from);
     this.emit();
   }
@@ -745,7 +767,7 @@ class Engine {
     if (!r) return;
     this.synthRec = null;
     closeKeys(r, end);
-    r.done({ from: r.from, to: Math.max(r.from, end), notes: r.notes, target: r.target });
+    r.done({ from: r.from, to: Math.max(r.from, end), notes: r.notes, bends: r.target === 'synth' ? r.bends : [], target: r.target });
     this.emit();
   }
 

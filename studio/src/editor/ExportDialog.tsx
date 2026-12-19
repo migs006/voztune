@@ -43,7 +43,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
       const mix = await renderMix(buffer, project.settings, {
         autotune: project.autotuneOn, fx, tail: tailS,
         beat: withBeat && beat ? { buffer: beat, db: project.beatVol ?? -6 } : null,
-        synth, synthNotes: withSynth && hasTrack ? notes : null, harmNotes: project.harmNotes || null,
+        synth, synthNotes: withSynth && hasTrack ? notes : null, synthBends: project.synthBends || null, harmNotes: project.harmNotes || null,
         noteEdits: project.noteEdits || null, signal,
         onProgress: (f) => setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: format === 'mp3' ? f * 0.5 : f }),
       });

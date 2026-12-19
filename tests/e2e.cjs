@@ -583,18 +583,29 @@ function parseWav(buf) {
   await page.getByRole('button', { name: 'Gravar faixa' }).click();
   await page.waitForTimeout(300);
   check('gravar faixa toca o áudio do projeto', await page.evaluate(() => window.__voztune.engine.playing && window.__voztune.engine.synthRecording));
-  for (const k of ['a', 'd', 'g']) { await page.keyboard.down(k); await page.waitForTimeout(300); await page.keyboard.up(k); await page.waitForTimeout(80); }
+  for (const k of ['a', 'd', 'g']) {
+    await page.keyboard.down(k);
+    if (k === 'd') { await page.keyboard.down('ArrowDown'); await page.waitForTimeout(300); await page.keyboard.up('ArrowDown'); }
+    else await page.waitForTimeout(300);
+    await page.keyboard.up(k); await page.waitForTimeout(80);
+  }
   await page.getByRole('button', { name: 'Parar', exact: true }).click();
   await page.waitForTimeout(300);
   let notes = (await syProj()).synthNotes || [];
   check('faixa do synth gravada com as notas tocadas', notes.length === 3 && notes.map((n) => n.n).join() === '48,52,55'
     && notes.every((n) => n.d > 0.2 && n.d < 0.45) && notes[1].t > notes[0].t + 0.3, notes.map((n) => `${n.n}@${n.t.toFixed(2)}+${n.d.toFixed(2)}`).join(' '));
   check('notas da faixa aparecem no teclado do synth', (await page.locator('.sk-count').innerText()) === '3 notas na faixa');
+  {
+    const bends = (await syProj()).synthBends || [];
+    const low = bends.find((b) => b.v === -1);
+    check('pitch bend gravado junto com a faixa', !!low && low.t > notes[1].t && low.t < notes[1].t + notes[1].d + 0.25 && bends[bends.length - 1].v === 0,
+      bends.map((b) => `${b.v.toFixed(2)}@${b.t.toFixed(2)}`).slice(0, 4).join(' ') + ` … (${bends.length})`);
+  }
   await shot('15-synth');
   await page.keyboard.press('Control+z');
-  check('Ctrl+Z desfaz a gravação da faixa', ((await syProj()).synthNotes || []).length === 0);
+  check('Ctrl+Z desfaz a gravação da faixa', ((await syProj()).synthNotes || []).length === 0 && ((await syProj()).synthBends || []).length === 0);
   await page.keyboard.press('Control+Shift+z');
-  check('Ctrl+Shift+Z refaz', ((await syProj()).synthNotes || []).length === 3);
+  check('Ctrl+Shift+Z refaz', ((await syProj()).synthNotes || []).length === 3 && ((await syProj()).synthBends || []).some((b) => b.v === -1));
 
   const exportRms = async (track) => {
     await page.getByRole('button', { name: 'Exportar' }).click();

@@ -1,4 +1,4 @@
-import type { SynthNote, SynthPatch } from './synth';
+import type { SynthBend, SynthNote, SynthPatch } from './synth';
 
 export interface TuneSettings extends EngineSettings {
   flex: number;            // Flex-Tune 0..100
@@ -26,6 +26,7 @@ export interface Project {
   saved?: boolean;         // false = rascunho (só fica se você clicar em Salvar); ausente = salvo
   synth?: SynthPatch;      // synth estilo Moog (som + volumes "na voz" e "teclado")
   synthNotes?: SynthNote[]; // faixa gravada no teclado
+  synthBends?: SynthBend[]; // pitch bend gravado junto com a faixa
   harmNotes?: SynthNote[];  // faixa de acordes do coro (harmonizador no modo Teclado)
   noteEdits?: NoteEdit[];   // notas arrastadas no gráfico (modo Arquivo e exportação)
 }

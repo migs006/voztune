@@ -540,6 +540,26 @@ for (const sr of [44100, 48000]) {
           `${b.toFixed(1)} / ${c.toFixed(1)} / ${u.toFixed(1)} Hz, depois de soltar tudo ${s1.toFixed(1)} Hz`);
       }
       {
+        // pitch bend gravado na faixa: toca no instante certo, inclusive começando no meio do bend
+        const seq = { type: 'seq', notes: [{ t: 0, d: 1, n: 57 }], bends: [{ t: 0.3, v: -1 }, { t: 0.6, v: 0 }], start: 0, pos0: 0 };
+        const y = play({ ...base, pbr: 2 }, [[0, seq]], 0.9);
+        const y2 = play({ ...base, pbr: 2 }, [[0, { ...seq, pos0: 0.35 }]], 0.3);
+        const a = measurePitch(y, sr, Math.round(0.15 * sr), 2400, 220).f, b = measurePitch(y, sr, Math.round(0.45 * sr), 2400, 196).f;
+        const c = measurePitch(y, sr, Math.round(0.75 * sr), 2400, 220).f, m = measurePitch(y2, sr, Math.round(0.12 * sr), 2400, 196).f;
+        check('synth: pitch bend da faixa toca no tempo certo', Math.abs(cents(a, 220)) < 3 && Math.abs(cents(b, 196)) < 5 && Math.abs(cents(c, 220)) < 3 && Math.abs(cents(m, 196)) < 5,
+          `${a.toFixed(1)} → ${b.toFixed(1)} → ${c.toFixed(1)} Hz; começando no meio: ${m.toFixed(1)} Hz`);
+      }
+      {
+        // filtro de 12 dB: cai metade do de 24 dB por oitava acima do corte e não estoura com ressonância
+        const open = play({ ...base, cut: 20000 }, [on(0.02, 45)], 0.7);
+        const at = (y, f) => { const t = Math.round(0.3 * sr); return 10 * Math.log10(tone(y, t, 8192, f) / tone(y, t, 8192, 220) / (tone(open, t, 8192, f) / tone(open, t, 8192, 220))); };
+        const l24 = play({ ...base, cut: 1000 }, [on(0.02, 45)], 0.7), l12 = play({ ...base, cut: 1000, fsl: 1 }, [on(0.02, 45)], 0.7);
+        const r12 = play({ ...base, cut: 1000, fsl: 1, res: 100, drv: 100 }, [on(0.02, 45)], 0.7);
+        const s24 = at(l24, 3960) - at(l24, 1980), s12 = at(l12, 3960) - at(l12, 1980);
+        check('synth: filtro de 12 dB é mais suave que o de 24 dB', s12 < -9 && s12 > -15 && s24 < -18 && pk(r12) < 1.5 && r12.every(Number.isFinite),
+          `${s12.toFixed(1)} dB/oitava (24 dB: ${s24.toFixed(1)}), pico com ressonância ${pk(r12).toFixed(2)}`);
+      }
+      {
         // EQ: grave e agudo mexem nas pontas do espectro e quase nada no meio
         const flat = play(base, [on(0.02, 45)], 0.8), eq = play({ ...base, eqg: -12, eqa: 12 }, [on(0.02, 45)], 0.8);
         // tone() é energia relativa ao total: compara cada harmônico com o de 880 Hz (o meio, que o EQ não mexe)

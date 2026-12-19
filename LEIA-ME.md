@@ -92,13 +92,13 @@ posteriores (Oberheim, Juno) para chegar nos sons das músicas:
 |---|---|
 | Osciladores | 3, cada um com forma de onda (Triângulo, Tri-serra, Serra, Quadrada, Pulso largo, Pulso estreito), oitava em pés (32' a 2'), semitom, ajuste fino em cents, volume e **dobra** (entorta a onda sem mudar a nota, como o Bend +/- do Serum) |
 | Ruído | Branco ou rosa, com volume |
-| Filtro | Ladder de 4 polos (24 dB/oitava): corte, ressonância (no máximo ele assobia sozinho), quantidade do envelope, teclado no filtro e saturação do mixer |
+| Filtro | Passa-baixa com duas inclinações: **24 dB** (o ladder de 4 polos do Moog; com a ressonância no máximo ele assobia sozinho) ou **12 dB** (mais suave, o padrão do Serum). Corte, ressonância, quantidade do envelope, teclado no filtro e saturação do mixer |
 | Envelopes | ADSR do filtro e ADSR do volume |
 | LFO | Triângulo, quadrada ou aleatório; velocidade, vibrato (afinação) e no filtro |
 | Glide | Desliza de uma nota para a outra enquanto a anterior ainda soa |
 | Vozes | **Mono** (a última tecla manda, com legato) ou **Poli** (até 6 notas, para acordes); **unison** de até 5 vozes desafinadas por oscilador (o som "supersaw"); **Analógico** desafina cada nota um pouco, diferente a cada vez (como o knob Analog do ES2) |
 | PWM | O LFO abre e fecha a largura das ondas de pulso (o som que "gira" do Juno e do SH-101) |
-| Afinação | No ataque, a nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808. **Ao soltar**, a nota escorrega para cima ou para baixo enquanto some (o lead de 20 Min). **Pitch bend**: a faixa ao lado do piano ou as setas ↑ e ↓, com alcance de 1 a 12 semitons (os mergulhos de FE!N); ainda não é gravado na faixa |
+| Afinação | No ataque, a nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808. **Ao soltar**, a nota escorrega para cima ou para baixo enquanto some (o lead de 20 Min). **Pitch bend**: a faixa ao lado do piano ou as setas ↑ e ↓, com alcance de 1 a 12 semitons (os mergulhos de FE!N); o bend tocado durante a gravação entra na faixa e na exportação |
 | Arpejador | Sobe, desce, sobe e desce ou aleatório, de 1 a 3 oitavas, na divisão escolhida e no BPM do projeto |
 | Efeitos do synth | EQ de grave e agudo, chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
 
@@ -122,7 +122,8 @@ não de ouvido. Como nos presets de voz, cada um mostra o selo (**Com fonte**, *
   Como no Minimoog, tocando ligado (sem soltar a tecla anterior) os envelopes não recomeçam e o glide aparece.
 
 **Faixa do synth:** no modo **Arquivo**, clique em **Gravar faixa**. O áudio do projeto toca a
-partir do cursor e o que você tocar vira a faixa, desenhada em laranja no gráfico de notas.
+partir do cursor e o que você tocar vira a faixa, desenhada em laranja no gráfico de notas
+(o pitch bend que você fizer, com as setas ou a faixa de bend, é gravado junto).
 Gravar de novo substitui só o trecho tocado; **Apagar** limpa a faixa e Ctrl+Z desfaz. A faixa
 toca junto com a voz e, em **Exportar**, entra com a opção **Com a faixa do synth**.
 

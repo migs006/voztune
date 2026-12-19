@@ -4,7 +4,7 @@
  *    corrigida ao longo do arquivo inteiro (para o gráfico do editor e para detectar o tom);
  *  - renderMix: gera o arquivo final com autotune + efeitos para exportar.
  */
-import { synthTail, type SynthNote, type SynthPatch } from '../lib/synth';
+import { synthTail, type SynthBend, type SynthNote, type SynthPatch } from '../lib/synth';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { applyChain, fminOf, loadWorklet, makeMoog, makeTuner, tunerLatency, tunerMessage, waitHq } from './dsp';
 
@@ -98,6 +98,7 @@ export interface RenderOptions {
   beat?: { buffer: AudioBuffer; db: number } | null; // instrumental junto (mixagem pronta)
   synth?: SynthPatch | null;  // synth que segue a voz (usa synth.voice)
   synthNotes?: SynthNote[] | null; // faixa do teclado (volume synth.keys)
+  synthBends?: SynthBend[] | null; // pitch bend gravado junto com a faixa
   harmNotes?: SynthNote[] | null;  // acordes do coro (harmonizador no modo Teclado)
   noteEdits?: NoteEdit[] | null;   // notas arrastadas no gráfico
   onProgress?: (f: number) => void;
@@ -183,7 +184,7 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   }
   if (track && o.synth) {
     // a faixa começa no mesmo atraso da voz (cortado no fim)
-    const m = makeMoog(ctx, { patch: o.synth, bpm: s.bpm, seq: { notes: track, start: lat, pos0: 0 } });
+    const m = makeMoog(ctx, { patch: o.synth, bpm: s.bpm, seq: { notes: track, bends: o.synthBends || [], start: lat, pos0: 0 } });
     m.connect(ctx.destination);
   }
 

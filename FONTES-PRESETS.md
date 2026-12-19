@@ -149,10 +149,10 @@ depois do ajuste:
 | I No Longer Fear the Razor | 8,1 dB | 5,4 dB |
 | ASTROTHUNDER | 17,2 dB | 7,7 dB |
 | STARGAZING | 9,8 dB | 4,5 dB |
-| 20 Min (lead), pelo tutorial | 9,7 dB | 2,9 dB |
+| 20 Min (lead), pelo tutorial | 9,7 dB | 2,4 dB |
 | 20 Min (lead 2), pelo tutorial, sem efeitos | 11,2 dB | 4,7 dB |
-| 20 Min (lead 2), pelo tutorial, com efeitos | 13,4 dB | 8,1 dB |
-| 20 Min (hit de serra), pelo tutorial | 9,3 dB | 3,8 dB |
+| 20 Min (lead 2), pelo tutorial, com efeitos | 13,4 dB | 6,5 dB |
+| 20 Min (hit de serra), pelo tutorial | 9,3 dB | 3,7 dB |
 
 O que sobra de diferença vem do que este synth não tem (FM, filtro passa-banda, LFO no volume,
 LFO no tempo da música), anotado em cada som. A referência é a recriação (da Syntorial ou do
@@ -163,8 +163,9 @@ Para chegar perto dos tutoriais, o synth ganhou recursos novos (dezembro de 2026
 soltar** (a nota escorrega quando você solta a tecla, como o lead de 20 Min), **pitch bend** (a
 faixa ao lado do teclado e as setas ↑ ↓, para os mergulhos de afinação de FE!N), **Dobra da onda**
 (como o Bend +/- do Serum), **Analógico** (desafinação sorteada a cada nota, como o knob Analog do
-ES2) e **EQ** de grave e agudo. O pitch bend ainda não é gravado na faixa do synth nem entra na
-exportação: por enquanto ele vale só ao vivo.
+ES2), **EQ** de grave e agudo e o **filtro de 12 dB/oitava** (o padrão do Serum, mais suave que o
+ladder de 24 dB do Moog). O pitch bend tocado durante "Gravar faixa" (ou numa tomada do microfone)
+é gravado junto com as notas e entra na reprodução e na exportação.
 
 | Som | Música | Aparelho original | Selo |
 |---|---|---|---|
@@ -183,7 +184,7 @@ exportação: por enquanto ele vale só ao vivo.
 
 ### 20 Min (lead)
 
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma serra com unison quase sem desafinar (0,02); volume com ataque bem curto e soltura de 76 ms; filtro passa-baixa em 1 kHz com um pouco de drive; mono com legato e portamento; e o truque da personalidade: a afinação começa uma oitava abaixo e sobe no ataque (um LFO em modo envelope na afinação) e cai no fim da nota (o envelope de volume também mexe na afinação). Sem efeitos. Aqui a subida é o Envelope de afinação (−12 st) e a queda é o novo knob Afinação ao soltar (−12 st em 76 ms). Medi no áudio do vídeo: a nota sobe uma oitava em uns 30 ms e cai uma oitava logo depois de soltar. Ajustado por medição: toquei as mesmas notas do trecho final do lead e comparei espectro e volume; a diferença média do espectro caiu de 9,7 para 2,9 dB. O filtro do Serum (12 dB/oitava) é mais suave que o daqui (24 dB/oitava), então o corte medido ficou em 2,2 kHz, não 1 kHz. A medição também pediu uma voz só (com o desafino de 0,02 o unison quase não aparece), glide de ~180 ms e soltura de ~48 ms.
+Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma serra com unison quase sem desafinar (0,02); volume com ataque bem curto e soltura de 76 ms; filtro passa-baixa em 1 kHz com um pouco de drive; mono com legato e portamento; e o truque da personalidade: a afinação começa uma oitava abaixo e sobe no ataque (um LFO em modo envelope na afinação) e cai no fim da nota (o envelope de volume também mexe na afinação). Sem efeitos. Aqui a subida é o Envelope de afinação (−12 st) e a queda é o novo knob Afinação ao soltar (−12 st em 76 ms). Medi no áudio do vídeo: a nota sobe uma oitava em uns 30 ms e cai uma oitava logo depois de soltar. Ajustado por medição: toquei as mesmas notas do trecho final do lead e comparei espectro e volume; a diferença média do espectro caiu de 9,7 para 2,4 dB. Usa o filtro de 12 dB/oitava, como o padrão do Serum; com ele o corte medido ficou em 1,3 kHz, perto do 1 kHz do vídeo (com o filtro de 24 dB do Moog a medição pedia 2,2 kHz). A medição também pediu uma voz só (com o desafino de 0,02 o unison quase não aparece), glide de ~180 ms e soltura de ~48 ms.
 
 - Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
 - Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
@@ -191,7 +192,7 @@ Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da músi
 
 ### 20 Min (lead 2)
 
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma forma de onda das "analog basic shapes" do Serum (o próprio autor não sabe qual), com unison e um pouco de desafino e o Bend +/- em 83; o envelope 1 (volume) com queda longa; o filtro passa-baixa bem fechado, com um pouco de ressonância e drive, aberto a cada nota pelo envelope 2 (em 63%); mono; chorus e um pouco de reverb. Aqui o Bend +/- é o novo knob Dobra. Ajustado por medição: toquei as mesmas notas do trecho do vídeo em que o filtro abre a cada nota (ainda sem efeitos) e comparei espectro e volume; a diferença média do espectro caiu de 11,2 para 4,7 dB. A forma que mais se aproximou foi o Pulso largo com a dobra no máximo; corte em ~210 Hz, envelope em 90%, queda de ~4 s e saturação em 70%. Depois ajustei chorus e reverb no trecho final, com efeitos: o vídeo diz "um pouco de reverb", mas a medição pediu 55% (a diferença caiu de 13,4 para 8,1 dB). O reverb daqui não é o do vídeo.
+Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma forma de onda das "analog basic shapes" do Serum (o próprio autor não sabe qual), com unison e um pouco de desafino e o Bend +/- em 83; o envelope 1 (volume) com queda longa; o filtro passa-baixa bem fechado, com um pouco de ressonância e drive, aberto a cada nota pelo envelope 2 (em 63%); mono; chorus e um pouco de reverb. Aqui o Bend +/- é o novo knob Dobra. Ajustado por medição: toquei as mesmas notas do trecho do vídeo em que o filtro abre a cada nota (ainda sem efeitos) e comparei espectro e volume; a diferença média do espectro caiu de 11,2 para 4,7 dB. A forma que mais se aproximou foi o Pulso largo com dobra de 50%; filtro de 12 dB/oitava (o do Serum) com corte em ~120 Hz, envelope em 90%, queda de ~2,5 s e saturação no máximo. Depois ajustei chorus e reverb no trecho final, com efeitos: o vídeo diz "um pouco de reverb", mas a medição pediu 60%, e com o chorus daqui (estilo Juno, diferente do chorus do Serum) a diferença ficava maior, então ele ficou desligado (a diferença caiu de 13,4 para 6,5 dB). O reverb e o chorus daqui não são os do vídeo.
 
 - Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
 - Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
@@ -199,7 +200,7 @@ Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da músi
 
 ### 20 Min (hit de serra)
 
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: a serra curta que toca antes da frase; ataque curto, filtro passa-baixa em 1,6 kHz, um pouco de drive, unison de 2 vozes quase sem desafinar. Ajustado por medição: toquei as mesmas 4 notas do trecho do vídeo e comparei espectro e volume; a diferença média do espectro caiu de 9,3 para 3,8 dB. Como nos outros, o filtro daqui é mais íngreme, então o corte medido ficou mais alto (~4,9 kHz); a medição também pediu a nota mais curta (queda de ~60 ms até 55%).
+Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: a serra curta que toca antes da frase; ataque curto, filtro passa-baixa em 1,6 kHz, um pouco de drive, unison de 2 vozes quase sem desafinar. Ajustado por medição: toquei as mesmas 4 notas do trecho do vídeo e comparei espectro e volume; a diferença média do espectro caiu de 9,3 para 3,7 dB. Usa o filtro de 12 dB/oitava, como o Serum; o corte medido ficou em ~2,1 kHz (o vídeo diz 1,6 kHz). A medição também pediu a nota mais curta (queda de ~60 ms até 55%).
 
 - Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
 - Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
