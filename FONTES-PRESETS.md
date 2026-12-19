@@ -130,12 +130,29 @@ mesmos controles:
 
 Os sons de músicas famosas de outros gêneros (Jump, Axel F, Stranger Things e outros) foram
 trocados por sons de músicas de trap. Quase nenhum produtor publicou o patch exato. As fontes são
-receitas de recriação (quase todas da Syntorial), entrevistas e reportagens. As receitas usam a
-escala de knobs de outros synths ("cutoff 50%" não é igual em todos), então traduzi esses números
-de ouvido. Tempos em ms, semitons, cents, porcentagens de volume e quantidades de unison foram
-usados como estão. O que este synth não tem (FM, filtro passa-banda, LFO no volume, LFO no tempo da
-música) está anotado em cada som. **20 Min** e **XO Tour Llif3** não têm receita publicada: o som é
-estimativa minha, e só os dados da música (tempo, tom, produtor) têm fonte.
+receitas de recriação (quase todas da Syntorial), entrevistas e reportagens.
+
+Os números foram ajustados por medição, não de ouvido. A Syntorial publica o áudio de cada
+recriação; para cada som, toquei neste synth as mesmas notas do áudio e comparei o espectro (em
+bandas de 1/3 de oitava) e o volume ao longo do tempo. Depois busquei os valores dos knobs que
+deixam os dois mais parecidos, mantendo o que a receita fixa (formas de onda, tempos, oitavas). O
+vibrato foi medido à parte, pela variação da afinação. A diferença média do espectro, antes e
+depois do ajuste:
+
+| Som | Antes | Depois |
+|---|---|---|
+| Sicko Mode | 21,1 dB | 2,8 dB |
+| FE!N | 7,7 dB | 1,9 dB |
+| Run It Up | 12,1 dB | 1,5 dB |
+| HIGHEST IN THE ROOM | 3,5 dB | 0,9 dB |
+| I No Longer Fear the Razor | 8,1 dB | 5,4 dB |
+| ASTROTHUNDER | 17,2 dB | 7,7 dB |
+| STARGAZING | 9,8 dB | 4,5 dB |
+
+O que sobra de diferença vem do que este synth não tem (FM, filtro passa-banda, LFO no volume,
+LFO no tempo da música), anotado em cada som. A referência é a recriação da Syntorial, não a
+música original. **20 Min** e **XO Tour Llif3** não têm receita nem áudio de referência: o som é
+estimativa minha, sem medição, e só os dados da música (tempo, tom, produtor) têm fonte.
 
 | Som | Música | Aparelho original | Selo |
 |---|---|---|---|
@@ -152,7 +169,7 @@ estimativa minha, e só os dados da música (tempo, tom, produtor) têm fonte.
 
 ### 20 Min
 
-Ninguém publicou o patch desse synth, então os valores do som são estimativa minha, de ouvido. O que tem fonte: o produtor contou à Complex que a música é praticamente um loop que ele mandou para o Uzi, e o Uzi quis deixar do jeito que estava; a faixa saiu na versão deluxe de Luv Is Rage 2 (Wikipedia). Para tocar junto: uns 123 BPM, em Sol sustenido menor (listagem da Karaoke Version).
+Ninguém publicou o patch desse synth e ainda não tenho um trecho do som para medir, então os valores são estimativa minha, sem comparação com o original. O que tem fonte: o produtor contou à Complex que a música é praticamente um loop que ele mandou para o Uzi, e o Uzi quis deixar do jeito que estava; a faixa saiu na versão deluxe de Luv Is Rage 2 (Wikipedia). Para tocar junto: uns 123 BPM, em Sol sustenido menor (listagem da Karaoke Version).
 
 - Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
 - Wikipedia: 20 Min: https://en.wikipedia.org/wiki/20_Min
@@ -160,51 +177,51 @@ Ninguém publicou o patch desse synth, então os valores do som são estimativa 
 
 ### XO Tour Llif3
 
-Os valores do som são estimativa minha, de ouvido: não achei fonte confiável para o synth da melodia. O que tem fonte (Wikipedia, HotNewHipHop): TM88 fez o beat no FL Studio, a partir de um beat de uns três anos antes que ele acelerou e picotou, com o Gross Beat mexendo no volume e no tempo; a música está em Si menor, a 155 BPM, com os acordes Sol com sétima maior, Mi menor, Si menor e Lá. O Gross Beat não existe aqui: o "picote" fica por sua conta no teclado.
+Os valores do som são estimativa minha, sem comparação com o original: não achei fonte confiável para o synth da melodia nem um trecho do som para medir. O que tem fonte (Wikipedia, HotNewHipHop): TM88 fez o beat no FL Studio, a partir de um beat de uns três anos antes que ele acelerou e picotou, com o Gross Beat mexendo no volume e no tempo; a música está em Si menor, a 155 BPM, com os acordes Sol com sétima maior, Mi menor, Si menor e Lá. O Gross Beat não existe aqui: o "picote" fica por sua conta no teclado.
 
 - Wikipedia: XO Tour Llif3: https://en.wikipedia.org/wiki/XO_Tour_Llif3
 - HotNewHipHop: TM88 explica como fez XO Tour Llif3: https://hotnewhiphop.com/64463-tm88-breaks-down-the-making-of-lil-uzi-verts-xo-tour-life-news
 
 ### Run It Up (808 sujo)
 
-Receita da Syntorial: mono; volume com ataque 0, queda de 3,75 s, sustentação 0 e soltura de 950 ms (usei esses); serra e senoide a 50% cada (usei 50/50, com o triângulo no lugar da senoide); filtro passa-baixa com ressonância de 50% e envelope de 20% com queda de 90 ms e sustentação 0 (usei esses); distorção de 59% (usei 59%). A Syntorial também observa que o bumbo da música quase não tem grave: o 808 carrega o grave sozinho. O corte e a ressonância foram traduzidos de ouvido, porque a escala dos knobs muda de synth para synth.
+Receita da Syntorial: mono; volume com ataque 0, queda longa, sustentação 0 e soltura de 950 ms; serra e senoide; filtro passa-baixa com envelope curto; distorção de 59%. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). A gravação toca Fá#1 e Mi1. A medição pediu o filtro mais aberto (corte 53%) com menos ressonância (20%), envelope de 35% com queda de ~230 ms, a serra mais baixa que a senoide (30% e 50%) e queda do volume de ~2,4 s. A diferença média do espectro caiu de 12,1 para 1,5 dB.
 
 - Syntorial: Lil Uzi Vert, Run It Up (bass): https://www.syntorial.com/preset-recipe/lil-uzi-vert-run-it-up-bass/
 
 ### Sicko Mode (baixo rasgado)
 
-Receita da Syntorial: mono; volume com ataque 0, sustentação 100% e soltura de 20 ms (usei esses); uma serra a 100% e um sub-oscilador de pulso uma oitava abaixo a 55% (usei a Quadrada, uma oitava abaixo, a 55%); envelope do filtro de 35% com ataque 0, queda de 1,55 s e sustentação 0 (usei esses); distorção no máximo (usei 100%). A receita usa um filtro passa-banda com ressonância de 45%; este synth só tem o passa-baixa do Moog, então usei ressonância de 45% com o corte baixo, que chega perto. O corte foi traduzido de ouvido.
+Receita da Syntorial: mono; volume com ataque 0, sustentação 100% e soltura de 20 ms; uma serra e um sub-oscilador de pulso uma oitava abaixo; envelope do filtro com ataque 0 e sustentação 0; distorção no máximo; filtro passa-banda com ressonância de 45%. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O filtro precisou abrir bem mais do que eu tinha posto (corte 63%, envelope 85%, queda de 1 s) para o rosnado aparecer, e o sub ficou em 15%. A diferença média do espectro caiu de 21,1 para 2,8 dB. O que não dá para igualar: o passa-banda da receita tira a fundamental, e o filtro daqui só corta agudos, então a nota fundamental fica uns 8 dB mais forte que na referência.
 
 - Syntorial: Travis Scott, Sicko Mode (bass): https://www.syntorial.com/preset-recipe/travis-scott-sicko-mode-bass/
 
 ### STARGAZING (sino)
 
-Receita da Syntorial: polifônico; volume com ataque de 40 ms, queda de 2,9 s, sustentação 0 e soltura de 2,6 s (usei esses); 2 vozes de unison espalhadas em 12 cents (usei 2 vozes, ±6 cents); ruído a 35%; filtro com ressonância de 70% e 80% de teclado (usei 80%); reverb grande a 30% (usei 30%, tamanho 85%). A receita faz o sino com FM (uma senoide modulada por um pulso 19 semitons acima), que este synth não tem: no lugar coloquei um triângulo e uma quadrada baixinha uma oitava e uma quinta acima (os mesmos 19 semitons), o que dá um brilho de sino parecido mas não igual. O tremolo da receita (LFO no volume) também não existe aqui. Filtro passa-banda virou passa-baixa; corte, ressonância e ruído foram ajustados de ouvido.
+Receita da Syntorial: polifônico; volume com ataque de 40 ms, sustentação 0 e queda e soltura longas; 2 vozes de unison; ruído a 35%; filtro passa-banda com ressonância de 70%; sino feito com FM; tremolo (LFO no volume); reverb grande. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). Este synth não tem FM nem passa-banda, então o som foi montado pela medição: um triângulo baixo (20%) na nota tocada e uma quadrada forte (73%) uma oitava acima, que imitam a fundamental fraca da gravação; ruído branco a 45% para a sujeira do FM; ressonância de 95%. A nota que você toca continua sendo a nota que soa (testei deixar a busca mudar a oitava e recusei, porque o som ficava afinado errado). A diferença média do espectro caiu de 9,8 para 4,5 dB. O tremolo da receita não existe aqui.
 
 - Syntorial: Travis Scott, Stargazing (keys): https://www.syntorial.com/preset-recipe/travis-scott-stargazing-keys/
 
 ### ASTROTHUNDER (sino)
 
-Receita da Syntorial: mono com legato e portamento de 40 ms (usei glide de 40 ms); volume com ataque 0, queda de 2,45 s, sustentação 0 e soltura de 600 ms (usei esses); um pulso de largura 90% (equivale ao pulso estreito, que usei); filtro passa-baixa a 50% com ressonância de 95% e 40% de teclado (usei 40% de teclado e 88% de ressonância, porque perto de 100% o filtro daqui começa a assobiar sozinho); chorus lento a 35% e reverb pequeno a 20% (usei esses).
+Receita da Syntorial: mono com legato e portamento de 40 ms; volume com ataque 0, sustentação 0 e queda longa; um pulso estreito; filtro passa-baixa com ressonância de 95% e teclado no filtro; chorus lento e reverb pequeno. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). A gravação desliza entre notas (Fá#5 para Mi5, Mi4 para Dó#4), o que aqui sai com o glide em notas ligadas. A medição pediu a onda Tri-serra no lugar do pulso, corte mais baixo (39%) com 90% de teclado, queda de ~0,7 s e soltura de ~150 ms. A diferença média do espectro caiu de 17,2 para 7,7 dB, mas continua a maior entre os presets: nas notas agudas a gravação é quase uma senoide pura, e o filtro daqui, com a ressonância alta, assobia por volta de 2 kHz.
 
 - Syntorial: Travis Scott, Astrothunder (bells): https://www.syntorial.com/preset-recipe/travis-scott-astrothunder-bells/
 
 ### HIGHEST IN THE ROOM
 
-Receita da Syntorial: mono com legato e portamento de 40 ms (usei glide de 40 ms); volume com ataque de 30 ms, sustentação 100% e soltura de 20 ms (usei esses); duas senoides, uma a 80% e outra uma oitava acima a 20% (usei triângulos com o filtro acompanhando o teclado, o que tira quase todos os harmônicos); LFO triangular na afinação de 42 cents (usei ±42 cents); distorção de 3%, eco de 1/4 a 5% com 50% de repetição e reverb pequeno a 10% (usei esses). A receita sincroniza o LFO em 1/32 da música; aqui o LFO é em Hz, então usei uns 10 Hz (estimativa minha).
+Receita da Syntorial: mono com legato e portamento de 40 ms; volume com ataque de 30 ms, sustentação 100% e soltura de 20 ms; duas senoides, uma oitava acima mais baixa; LFO triangular na afinação; um pouco de distorção, eco de 1/4 e reverb pequeno. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). A melodia da gravação é Mi, Fá, Sol, Mi, Ré, Dó, Ré, Si (quinta oitava). A medição pediu o oscilador de cima a 30%, o filtro com 80% de teclado e mais saturação (48%). O vibrato da gravação tem ~10 Hz e ~37 cents de pico a pico: os "42 cents" da receita são de pico a pico, então usei ±20 cents (antes eu tinha posto o dobro). A diferença média do espectro caiu de 3,5 para 0,9 dB.
 
 - Syntorial: Travis Scott, Highest In The Room (lead): https://www.syntorial.com/preset-recipe/travis-scott-highest-in-the-room-lead/
 - Wikipedia: Highest in the Room: https://en.wikipedia.org/wiki/Highest_in_the_Room
 
 ### FE!N
 
-Receita da Syntorial: polifônico; volume com ataque 0, queda de 1,3 s, sustentação 60% e soltura de 20 ms (usei esses); serra a 80% e outra serra uma oitava acima a 20% (usei esses); 2 vozes de unison espalhadas em 4 cents (usei 2 vozes, ±2 cents); sem filtro (deixei o filtro aberto); LFO triangular na afinação de 28 cents (usei ±28 cents). A receita sincroniza o LFO em 1/4 da música; aqui o LFO é em Hz, então usei uns 2,4 Hz (estimativa minha). O espalhamento estéreo de 10% do unison não existe aqui.
+Receita da Syntorial: polifônico; volume com ataque 0, sustentação 60% e soltura de 20 ms; duas serras, a segunda uma oitava acima; 2 vozes de unison; sem filtro; LFO triangular na afinação, em 1/4 da música. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). O erro principal era o filtro: a receita não tem filtro e eu tinha deixado em 85%, o que escurecia o som (agora está todo aberto). A medição também pediu a segunda serra no mesmo volume da primeira, unison de ±8 cents e queda de ~0,9 s. Vibrato: a velocidade bate com a gravação (~2,5 Hz); a profundidade medida na gravação é de uns 30 cents de pico a pico, então usei ±18 cents. A diferença média do espectro caiu de 7,7 para 1,9 dB.
 
 - Syntorial: Travis Scott e Playboi Carti, FE!N (keys): https://www.syntorial.com/preset-recipe/travis-scott-playboy-carti-fen-keys/
 
 ### I No Longer Fear the Razor (pad)
 
-Receita da Syntorial (feita no Vital): polifônico; uma serra a 71% com 2 vozes de unison levemente desafinadas e uma senoide a 69% (usei a serra e um triângulo nesses volumes, com o filtro acompanhando o teclado); filtro passa-baixa de 24 dB em ~3,7 kHz, sem ressonância e com 100% de teclado (usei esses); volume com ataque de 659 ms, sustentação 100% e soltura de 895 ms (usei esses); chorus a 27% (usei 27%); reverb a 60% com tamanho de 99% (usei esses). O compressor multibanda, o equalizador e o pré-atraso de 300 ms do reverb da receita não existem aqui.
+Receita da Syntorial (feita no Vital): polifônico; uma serra com 2 vozes de unison e uma senoide; filtro passa-baixa de 24 dB com 100% de teclado; volume com ataque de 659 ms e soltura de 895 ms; chorus; reverb grande. Ajustado por medição: renderizei este som tocando as mesmas notas da recriação da Syntorial e comparei os dois áudios (espectro em bandas de terço de oitava e envelope de volume). A medição pediu a serra mais baixa e a senoide mais alta (31% e 79%), o filtro mais aberto que os 3,7 kHz da receita, unison de ±8 cents, chorus bem leve (7%) e reverb a 50%. A diferença média do espectro caiu de 8,1 para 5,4 dB. O que não dá para igualar: o compressor multibanda, o equalizador e o pré-atraso de 300 ms do reverb da receita não existem aqui, e o reverb daqui é diferente do Vital.
 
 - Syntorial: $uicideboy$, I No Longer Fear the Razor (pad): https://www.syntorial.com/preset-recipe/uicideboy-i-no-longer-fear-the-razor-guarding-my-heel-pad/
 
