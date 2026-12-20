@@ -165,6 +165,28 @@ function parseWav(buf) {
     check('acordes gravados na faixa do coro', hn.length === 4 && hn.map((n) => n.n).join() === '48,52,55,53' && hn[3].t > hn[0].t + 0.4
       && (await st()).data.projects[0].synthNotes === undefined, hn.map((n) => `${n.n}@${n.t.toFixed(2)}`).join(' '));
   }
+  {
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Instant Crush/ }).click();
+    const p0 = (await st()).data.projects[0];
+    check('preset Instant Crush liga o harmonizador no modo Instant Crush', p0.preset === 'instantcrush' && p0.settings.harm === 70 && p0.settings.harmMode === 4 && p0.settings.retune === 0);
+    check('modo Instant Crush marcado e explicado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Crush', exact: true }).getAttribute('aria-pressed') === 'true'
+      && await page.locator('.harm-hint', { hasText: 'pedal' }).isVisible() && await page.locator('.synth-keys').count() === 0);
+    const key0 = p0.settings.key, sc0 = p0.settings.scale;
+    await shot('03a2-instant-crush');
+    if (SHOTS) {
+      const row = page.locator('.talk-row-2');
+      await row.scrollIntoViewIfNeeded();
+      await row.screenshot({ path: path.join(SHOTS, '03a3-instant-crush-vozes.png') });
+    }
+    await page.getByRole('button', { name: 'Usar o tom da música' }).click();
+    const p1 = (await st()).data.projects[0];
+    check('botão põe o tom da música (A# menor natural)', p1.settings.key === 10 && p1.settings.scale === 'minor' && await page.getByRole('button', { name: 'Usar o tom da música' }).count() === 0);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    const p2 = (await st()).data.projects[0];
+    check('Ctrl+Z volta o tom de antes', p2.settings.key === key0 && p2.settings.scale === sc0, `${p2.settings.key} ${p2.settings.scale}`);
+  }
   await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Coral' }).click();
   check('fora do modo Teclado o teclado do coro some', await page.locator('.synth-keys').count() === 0);
   await page.locator('#k-harm').focus();

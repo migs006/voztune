@@ -13,6 +13,18 @@ export function allowedNotes(s: TuneSettings): boolean[] {
   return scaleNotes(s.key, s.scale);
 }
 
+/** Escalas maiores: a tônica menor (relativa) fica 9 semitons acima da tônica maior. */
+const MAJOR_LIKE = new Set(['major', 'majorPent', 'mixolydian']);
+
+/**
+ * Tônica menor que o modo Instant Crush usa para escolher os acordes. Num tom maior
+ * vale a relativa menor (Dó maior -> Lá menor), que tem as mesmas notas.
+ */
+export function harmKeyOf(s: Pick<TuneSettings, 'key' | 'scale'>): number {
+  const k = ((s.key % 12) + 12) % 12;
+  return MAJOR_LIKE.has(s.scale) ? (k + 9) % 12 : k;
+}
+
 export function tunerMessage(s: TuneSettings, bypass: boolean, synth?: SynthPatch | null) {
   return {
     synth: synth ? synth.voice : 0,
@@ -20,7 +32,7 @@ export function tunerMessage(s: TuneSettings, bypass: boolean, synth?: SynthPatc
     type: 'params',
     retune: s.retune, humanize: s.humanize, mix: s.mix, flex: s.flex,
     transpose: s.transpose, formant: s.formant, octave: s.octave,
-    harm: s.harm, harmMode: s.harmMode, dist: s.dist, distStyle: s.distStyle,
+    harm: s.harm, harmMode: s.harmMode, harmKey: harmKeyOf(s), dist: s.dist, distStyle: s.distStyle,
     vibDepth: s.vibDepth ?? 0, vibRate: s.vibRate ?? 5.5, vibDelay: s.vibDelay ?? 300,
     allowed: allowedNotes(s), bypass,
   };

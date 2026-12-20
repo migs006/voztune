@@ -83,6 +83,19 @@ Aparece o **teclado do coro** embaixo do gráfico:
 - **Arquivo**: **Gravar acordes** toca o áudio a partir do cursor e grava o que você tocar.
   A faixa aparece em azul no gráfico, toca junto e entra na exportação.
 
+## Instant Crush (5 vozes)
+
+O preset **Instant Crush (Daft Punk)** usa o modo **Crush** do harmonizador: você canta a melodia e
+mais 4 cópias da sua voz entram sozinhas, como no refrão cantado em 5 vozes:
+
+- **Grave**: a nota de baixo do acorde, logo abaixo de você; o acorde muda conforme a nota que você canta.
+- **Terça**: dois graus da escala abaixo de você.
+- **Pedal**: a nota principal do tom, parada.
+- **Crunchy**: uma voz em cima que "raspa" no acorde.
+
+Para ficar igual à música, o tom deve ser **A#** com a escala **Menor natural**; o botão **Usar o tom
+da música** faz isso. Os detalhes da medição estão em `FONTES-PRESETS.md`.
+
 ## Synth (estilo Minimoog)
 
 A aba **Synth** do editor tem um sintetizador inspirado no Minimoog, com alguns recursos de synths
@@ -166,7 +179,7 @@ Modo escuro ou claro pelo botão de sol/lua na barra lateral, ou em
 | Oitava | Soma uma segunda voz sua, uma oitava mais grave (efeito do 808s). |
 | Vibrato criado | Faz a nota já corrigida oscilar, como o "Create Vibrato" do Auto-Tune. **Vibrato** é a profundidade (cents para cada lado, 0 desliga), **Velocidade** quantas vezes por segundo (cantores: 5 a 6,5 Hz) e **Atraso** quanto tempo depois do início da nota ele começa (notas curtas ficam retas). Aparece na linha verde do gráfico. Combina com Retune rápido, que tira o vibrato original. |
 | Distorção | Distorce a voz já afinada, com o volume igual. Estilos: **Leve** (válvula, aquece), **Rádio** (megafone/telefone) e **Fuzz** (voz virando guitarra, como no final de Runaway). Diferente da Saturação dos Efeitos, funciona mesmo com os Efeitos desligados. |
-| Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo). |
+| Harmonizador | Cópias da sua própria voz cantando as outras notas do acorde, como em *Hide and Seek* (Imogen Heap). **Vozes**: Terça, Acorde ou Coral montam o acorde pela escala a partir da nota cantada (precisam do tom certo); **Teclado** usa as notas que você segura no teclado do coro (veja abaixo); **Crush** imita o refrão de *Instant Crush* (veja abaixo). |
 | Botão de energia | Liga/desliga a correção ou os efeitos, cada um no seu painel. |
 
 ### Editar notas no gráfico
@@ -225,7 +238,7 @@ tempo para a cauda cair 60 dB; **Escurecer** faz os agudos sumirem antes dos gra
 ## Presets
 
 Natural, Travis Scott, T-Pain, Future, Lil Uzi Vert, Don Toliver, Kanye West (808s), Kanye West (final de
-Runaway), Imogen Heap (Hide and Seek) e Young Thug.
+Runaway), Imogen Heap (Hide and Seek), Instant Crush (Daft Punk) e Young Thug.
 
 São **pontos de partida** inspirados nesses artistas, e não as configurações oficiais deles. Cada preset mostra um selo
 (Com fonte / Parte com fonte / Estimativa) e um "De onde vêm esses valores?". A pesquisa completa,

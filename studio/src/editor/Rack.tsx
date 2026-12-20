@@ -194,10 +194,17 @@ export function TuneRack(p: RackProps) {
                 { value: '1', label: 'Acorde', title: 'Terça e quinta acima.' },
                 { value: '2', label: 'Coral', title: 'Quatro vozes pela escala: oitava e quinta abaixo, terça e quinta acima.' },
                 { value: '3', label: 'Teclado', title: 'Você toca o acorde no teclado e as vozes vão para essas notas, como a Imogen Heap em Hide and Seek.' },
+                { value: '4', label: 'Crush', title: 'Quatro vozes como no refrão de Instant Crush (Daft Punk): grave, terça, nota parada e uma voz que raspa em cima.' },
               ]} />
           </div>
           {p.s.harmMode === 3 && (
             <p className="harm-hint">Segure as notas do acorde no <strong>teclado do coro</strong>, embaixo do gráfico (ou nas letras A a Ç do computador), e cante. Cada nota vira uma cópia da sua voz.</p>
+          )}
+          {p.s.harmMode === 4 && (
+            <p className="harm-hint">Cante a melodia e as outras 4 vozes entram sozinhas: o <strong>grave</strong> segue os acordes do refrão, a <strong>terça</strong> fica logo abaixo de você, o <strong>pedal</strong> segura a nota principal do tom e a voz <strong>crunchy</strong> raspa por cima. Para ficar igual à música, o tom deve ser <strong>A#</strong> com a escala <strong>Menor natural</strong>; em outro tom as vozes vão junto.
+              {(p.s.key !== 10 || p.s.scale !== 'minor') && (
+                <> <button type="button" className="btn btn-sm" onClick={() => p.set({ key: 10, scale: 'minor' }, true)}>Usar o tom da música</button></>
+              )}</p>
           )}
         </div>
       </div>

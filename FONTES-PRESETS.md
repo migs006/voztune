@@ -67,6 +67,38 @@ limitador suave segura os picos de quando várias vozes coincidem.
 | Imogen Heap (Hide and Seek) | Harmonizador DigiTech controlado por teclado, voz como único som (modelo exato não confirmado). Retune 0 e o modo Teclado (acordes tocados por você) imitam o aparelho; o reverb grande é estimativa | [MusicRadar](https://www.musicradar.com/artists/imogen-heap-hide-and-seek), [Ethan Hein](https://ethanhein.substack.com/p/imogen-heap), [Fórum Renoise](https://forum.renoise.com/t/what-kind-of-harmonizer-does-imogen-heap-use/19340) |
 | Kanye West (final de Runaway) | Não há créditos técnicos. As descrições falam em Auto-Tune muito distorcido soando como guitarra; a mais citada fala em vocoder. Uma recriação em plugin (Splice) diz que distorção e afinação fazem a maior parte. Daí: distorção Fuzz 80% (aba Auto-Tune), uma voz uma oitava abaixo (25%), timbre abafado (corta agudos em 4,5 kHz). Tudo estimativa | [Wikipedia: Runaway](https://en.wikipedia.org/wiki/Runaway_(Kanye_West_song)), [Mixdown](https://mixdownmag.com.au/features/my-beautiful-dark-twisted-fantasy-a-sonic-analysis-of-kanye-wests-magnum-opus/), [Splice](https://splice.com/blog/?p=5035) |
 
+## Instant Crush (Daft Punk)
+
+Na música, a voz do Julian Casablancas passa bastante por um **vocoder** (crítica citada na Wikipedia).
+Por isso o preset trava a afinação (Retune 0, Humanize 0) e deixa o timbre
+estreito (corta graves em 140 Hz e agudos em 9,5 kHz, presença +3 dB). EQ, dobra e reverb são
+estimativa minha.
+
+As 4 vozes extras foram medidas num **arranjo a cappella do refrão em 5 vozes** (um vídeo enviado
+pelo usuário; o áudio não entra no projeto). As vozes estão todas no centro do estéreo, então a
+análise foi um mapa de notas (saliência harmônica, janela de 0,19 s) dos dois refrões. O vídeo está
+no mesmo tom da prévia oficial (Si♭ menor: as notas mais fortes da prévia são Lá♭, Sol♭, Si♭, Mi♭, Ré♭
+e Fá). O que o mapa mostrou, e o que o modo **Crush** do harmonizador faz:
+
+| Voz | No vídeo | No VozTune |
+|---|---|---|
+| Principal | melodia (Si♭3 Lá♭3 Sol♭3 … Dó4 Ré♭4) | sua voz |
+| Terça | sempre dois graus da escala abaixo da melodia (Mi♭3 sob Sol♭3, Lá♭3 sob Dó4, Si♭3 sob Ré♭4, Sol♭3 sob Si♭3) | dois graus da escala menor abaixo da sua nota |
+| Pedal | Si♭3 parado quase o refrão inteiro | a tônica do tom, na oitava mais perto da sua voz |
+| Grave | nota de baixo do acorde, sempre perto de Mi♭3–Sol♭3: Mi♭3 no Mi♭m e no Lá♭, Fá3 no Si♭m, Sol♭3 no Sol♭ | fundamental ou quinta do acorde, na região logo abaixo da sua voz |
+| Crunchy | em cima, alternando Mi♭4 (no Mi♭m e no Si♭m) e Fá4 (no Sol♭ e no Lá♭), raspando no acorde | Mi♭ ou Fá logo acima da sua nota, pelo mesmo critério |
+
+Ao vivo não dá para saber em que parte da música você está, então o acorde sai da nota que você
+canta, como no refrão medido: Sol♭ cantado → Mi♭m, Dó → Lá♭, Ré♭ → Si♭m, Si♭ → Sol♭ (tabela completa
+em `IC_CHORD`, `js/dsp-worklet.js`). Uma nota nova só troca o acorde depois de 0,1 s (notas de
+passagem não mexem no grave). Tudo é relativo ao tom escolhido: em Si♭ menor fica igual à música;
+num tom maior vale a relativa menor. O que não dá para imitar: no vídeo a primeira linha de cada
+refrão é cantada só pela voz principal.
+
+| Preset | O que tem fonte | Fonte |
+|---|---|---|
+| Instant Crush (Daft Punk) | Voz no vocoder (Retune 0); notas das 4 vozes medidas num arranjo a cappella do refrão no tom da música. EQ, dobra e reverb são estimativa | [Wikipedia: Instant Crush](https://en.wikipedia.org/wiki/Instant_Crush), [prévia oficial na Apple Music](https://music.apple.com/us/album/instant-crush/617154241?i=617154362) |
+
 ## Travis Scott: medição do acapella de STARGAZING
 
 O acapella não foi incluído no repositório; serviu só para medir. Os refrões (cerca de 15–32 s e

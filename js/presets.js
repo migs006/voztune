@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
   formant: 0,        // semitons
   octave: 0,         // % camada uma oitava abaixo
   harm: 0,           // % vozes do harmonizador (coro em acorde)
-  harmMode: 2,       // vozes: 0 terça, 1 acorde, 2 coral
+  harmMode: 2,       // vozes: 0 terça, 1 acorde, 2 coral, 3 teclado, 4 Instant Crush
   dist: 0,           // % distorção da voz
   distStyle: 2,      // estilo: 0 leve (válvula), 1 rádio, 2 fuzz (guitarra)
   // Vibrato criado (somado à nota corrigida)
@@ -200,6 +200,22 @@ const FACTORY_PRESETS = [
       dblAmount: 0, dblDetune: 8, dblWidth: 70,
       delayDiv: '1/4', delayFb: 20, delayTone: 4000, delayMix: 0,
       revSize: 2.4, revDamp: 40, revPredelay: 25, revMix: 22,
+    },
+  },
+  {
+    id: 'instantcrush', name: 'Instant Crush (Daft Punk)', desc: 'Sua voz robótica com mais 4 vozes que andam sozinhas: grave nos acordes, terça, nota parada e uma voz que raspa em cima.',
+    basis: 'parcial',
+    sourced: 'Na música, a voz do Julian Casablancas passa bastante por um vocoder (o efeito de voz robótica), por isso a correção fica em 0 e o timbre é estreito, sem graves nem agudos sobrando. As 4 vozes extras foram medidas num arranjo a cappella do refrão cantado em 5 vozes (vídeo enviado pelo usuário, no mesmo tom da prévia oficial, Si♭ menor): o mapa de notas mostrou a terça sempre dois graus da escala abaixo da melodia, uma voz parada no Si♭ quase o tempo todo, o grave nas notas de baixo dos acordes Mi♭m, Lá♭, Si♭m e Sol♭ (perto de Mi♭3 e Fá3) e uma voz em cima alternando Mi♭ e Fá. O modo Instant Crush do harmonizador escolhe o acorde pela nota que você canta, como no refrão. EQ, dobra e reverb são estimativa.',
+    sources: [
+      { label: 'Wikipedia: Instant Crush (voz no vocoder)', url: 'https://en.wikipedia.org/wiki/Instant_Crush' },
+      { label: 'Instant Crush (prévia oficial na Apple Music)', url: 'https://music.apple.com/us/album/instant-crush/617154241?i=617154362' },
+    ],
+    settings: {
+      retune: 0, humanize: 0, harm: 70, harmMode: 4,
+      hp: 140, body: -1, presence: 3, air: 0, lp: 9500, drive: 10,
+      dblAmount: 15, dblDetune: 8, dblWidth: 60,
+      delayDiv: '1/8', delayFb: 20, delayTone: 4000, delayMix: 0,
+      revSize: 1.3, revDamp: 50, revPredelay: 20, revMix: 12,
     },
   },
   {

@@ -335,6 +335,48 @@ for (const sr of [44100, 48000]) {
     for (const v of keysRun([45, 52, 60, 64])) pkk = Math.max(pkk, Math.abs(v));
     check('coro pelo teclado com 4 vozes não estoura', pkk <= 1, `pico ${pkk.toFixed(2)}`);
     {
+      // Instant Crush (tom Si♭ menor): cada nota da melodia leva às notas medidas no arranjo
+      const BB_MINOR = Array.from({ length: 12 }, (_, i) => [0, 1, 3, 5, 6, 8, 10].includes(i));
+      const icRun = (sung, extra = {}) => {
+        const xs = synthVoice(sr, 1.6, () => midiToHz(sung) * Math.pow(2, 15 / 1200), { noise: 0.001 });
+        return run(createAutotune(sr, { retune: 0, humanize: 0, allowed: BB_MINOR, harm: 100, harmMode: 4, harmKey: 10, ...extra }).proc, xs);
+      };
+      const relTo = (y, m, sung) => dft(y, st, midiToHz(m)) - dft(y, st, midiToHz(sung));
+      const cases = [
+        // [melodia, notas que devem soar, notas que não podem soar, nome]
+        [54, [51, 58, 63], [52, 53, 56, 61, 65], 'Fá#3 (Mi♭m): Mi♭3 grave e terça, Si♭3 pedal, Mi♭4 em cima'],
+        [60, [51, 56, 58, 65], [53, 54, 61], 'Dó4 (Lá♭): Mi♭3 grave, Lá♭3 terça, Si♭3 pedal, Fá4 em cima'],
+        [61, [53, 58, 63], [51, 54, 56], 'Ré♭4 (Si♭m): Fá3 grave, Si♭3 terça e pedal, Mi♭4 em cima'],
+        [58, [54, 65], [51, 53, 56, 63], 'Si♭3 (Sol♭): Sol♭3 grave e terça, Fá4 em cima'],
+      ];
+      for (const [sung, want, bad, name] of cases) {
+        const y = icRun(sung);
+        const g = want.map((m) => relTo(y, m, sung)), b = bad.map((m) => relTo(y, m, sung));
+        check(`Instant Crush: ${name}`, g.every((d) => d > -25) && b.every((d) => d < -40),
+          `certas ${g.map((d) => d.toFixed(0)).join('/')} dB; pior errada ${Math.max(...b).toFixed(0)} dB`);
+      }
+      // Lá menor (harmKey 9): tudo desce 1 semitom junto com o tom
+      const ya = icRun(53, { allowed: C_MAJOR, harmKey: 9 });
+      check('Instant Crush em outro tom: vozes vão junto', [50, 57, 62].every((m) => relTo(ya, m, 53) > -25) && [51, 58, 63].every((m) => relTo(ya, m, 53) < -40));
+      let pki = 0;
+      for (const v of icRun(60)) pki = Math.max(pki, Math.abs(v));
+      check('Instant Crush com 4 vozes não estoura', pki <= 1, `pico ${pki.toFixed(2)}`);
+      // troca de acorde: Fá#3 (Mi♭m, grave Mi♭3) e depois Ré♭4 (Si♭m, grave Fá3)
+      const f2 = (t) => midiToHz(t < 0.8 ? 54 : 61);
+      const y2 = run(createAutotune(sr, { retune: 0, humanize: 0, allowed: BB_MINOR, harm: 100, harmMode: 4, harmKey: 10 }).proc, synthVoice(sr, 1.6, f2, { noise: 0.001 }));
+      const at = (t, m) => {
+        const s0 = Math.round(t * sr), L = 16384, f = midiToHz(m);
+        let re = 0, im = 0;
+        for (let j = 0; j < L; j++) {
+          const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * j / L), a = 2 * Math.PI * f * j / sr;
+          re += y2[s0 + j] * w * Math.cos(a); im -= y2[s0 + j] * w * Math.sin(a);
+        }
+        return 20 * Math.log10(Math.hypot(re, im) + 1e-12);
+      };
+      check('Instant Crush: o grave troca com o acorde', at(0.4, 51) - at(0.4, 53) > 15 && at(1.15, 53) - at(1.15, 51) > 15,
+        `0,4 s: Mi♭3−Fá3 ${(at(0.4, 51) - at(0.4, 53)).toFixed(0)} dB; 1,15 s: Fá3−Mi♭3 ${(at(1.15, 53) - at(1.15, 51)).toFixed(0)} dB`);
+    }
+    {
       // faixa de acordes gravada: Dó4 até 0,8 s, depois Mi4
       const { registry } = loadProcessors(sr);
       const proc = new registry['autotune-processor']({ processorOptions: { hseq: { notes: [{ t: 0, d: 0.8, n: 60 }, { t: 0.8, d: 0.8, n: 64 }], start: 0, pos0: 0 } } });
@@ -754,6 +796,16 @@ async function hqTests() {
       const y = run(proc, x);
       const a = tone(y, sr, midiToHz(64), st), b = tone(y, sr, midiToHz(65), st);
       check('alta qualidade: coro no teclado toca a nota', a > 20 * b && a > 50, `Mi ${a.toFixed(0)} Fá ${b.toFixed(1)}`);
+    }
+    {
+      // Instant Crush: Fá#3 cantado em Si♭ menor -> Mi♭3 (grave e terça), Si♭3 (pedal), Mi♭4 (em cima)
+      const x = synthVoice(sr, 2, () => midiToHz(54));
+      const { proc } = await createAutotuneHQ(sr, { allowed: ALL, retune: 0, harm: 100, harmMode: 4, harmKey: 10 });
+      const y = run(proc, x);
+      const f0 = tone(y, sr, midiToHz(54), st);
+      const good = [51, 58, 63].map((m) => tone(y, sr, midiToHz(m), st)), bad = [52, 53, 56, 61].map((m) => tone(y, sr, midiToHz(m), st));
+      check('alta qualidade: Instant Crush nas notas certas', good.every((v) => v > 0.05 * f0) && bad.every((v) => v < 0.02 * f0),
+        `certas ${good.map((v) => (v / f0).toFixed(2)).join('/')}, pior errada ${(Math.max(...bad) / f0).toFixed(3)}`);
     }
     {
       // ligar e desligar o Formant e o coro no meio não faz estalo nem silêncio

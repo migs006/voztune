@@ -27,7 +27,14 @@ function autotuneWorkletSource() {
   }
 
   // graus da escala de cada modo do coro (terça; acorde; coral)
-  const HARM_MODES = [[2], [2, 4], [-7, -3, 2, 4]];
+  // (o modo 4, Instant Crush, não usa graus fixos: as 4 vozes saem de icNote)
+  const HARM_MODES = [[2], [2, 4], [-7, -3, 2, 4], [], [0, 0, 0, 0]];
+  // Instant Crush: acorde do refrão para cada nota da melodia, em semitons acima da
+  // tônica menor (Si♭ na música): Sol♭, Lá♭, Si♭m e Mi♭m. Medido num arranjo a cappella
+  // do refrão (melodia F#3 -> Mi♭m, Dó4 -> Lá♭, Ré♭4 -> Si♭m, Si♭3 -> Sol♭).
+  const IC_CHORD = [8, 8, 10, 0, 0, 5, 5, 0, 5, 5, 10, 10];
+  const IC_MINOR = [0, 2, 3, 5, 7, 8, 10];
+  const IC_HOLD = 0.1; // s que a nova nota precisa durar para o acorde trocar
   const YIN_THRESHOLD = 0.3;   // limiar do YIN (0.3: aceita voz rouca/soprosa de verdade)
   const NOTE_HYSTERESIS = 0.1; // semitons: evita a nota-alvo ficar pulando na fronteira
   const GATE_DB = -55;         // abaixo disso consideramos silêncio
@@ -1167,7 +1174,8 @@ function autotuneWorkletSource() {
         octave: 0,        // 0..1 nível da camada uma oitava abaixo
         flex: 0,          // 0..1 Flex-Tune (0 = corrige sempre)
         harm: 0,          // 0..1 volume das vozes do harmonizador
-        harmMode: 2,      // 0 = terça, 1 = acorde, 2 = coral, 3 = teclado (acordes tocados, como a Imogen Heap)
+        harmMode: 2,      // 0 = terça, 1 = acorde, 2 = coral, 3 = teclado (acordes tocados, como a Imogen Heap), 4 = Instant Crush
+        harmKey: 10,      // tônica menor usada pelo modo Instant Crush (0 = Dó; 10 = Si♭, o tom da música)
         dist: 0,          // 0..1 distorção
         distStyle: 2,     // 0 = leve (válvula), 1 = rádio, 2 = fuzz (guitarra)
         synth: 0,         // 0..1 synth tocando a nota corrigida junto com a voz
@@ -1194,6 +1202,11 @@ function autotuneWorkletSource() {
       this.hSeq = null;
       this.hChord = [];
       this.hFrame = 0;
+      // Instant Crush: acorde atual (semitons acima da tônica) e a nota que pede troca
+      this.icRoot = -1;
+      this.icPend = -1;
+      this.icPendT = 0;
+      this.icFresh = true;
       const hs = options && options.processorOptions && options.processorOptions.hseq;
       if (hs) this.onMessage(Object.assign({ type: 'hseq' }, hs));
       const es = options && options.processorOptions && options.processorOptions.eseq;
@@ -1284,7 +1297,8 @@ function autotuneWorkletSource() {
           while (h - outMidi > 15) h -= 12;
           while (h - outMidi < -21) h += 12;
           semis = h - outMidi;
-        } else semis = this.harmStep(Math.round(outMidi), steps[k]);
+        } else if (p.harmMode === 4) semis = this.icNote(k, Math.round(outMidi)) - Math.round(outMidi);
+        else semis = this.harmStep(Math.round(outMidi), steps[k]);
         e.s[k] = semis + this.hDrift(k, this.n);
       }
       return Q[this.hqQi];
@@ -1387,7 +1401,8 @@ function autotuneWorkletSource() {
       if (num(d.octave)) p.octave = clamp(d.octave, 0, 100) / 100;
       if (num(d.flex)) p.flex = clamp(d.flex, 0, 100) / 100;
       if (num(d.harm)) p.harm = clamp(d.harm, 0, 100) / 100;
-      if (num(d.harmMode)) p.harmMode = clamp(Math.round(d.harmMode), 0, 3);
+      if (num(d.harmMode)) p.harmMode = clamp(Math.round(d.harmMode), 0, 4);
+      if (num(d.harmKey)) p.harmKey = ((Math.round(d.harmKey) % 12) + 12) % 12;
       if (num(d.dist)) p.dist = clamp(d.dist, 0, 100) / 100;
       if (num(d.distStyle)) p.distStyle = clamp(Math.round(d.distStyle), 0, 2);
       if (num(d.synth)) p.synth = clamp(d.synth, 0, 100) / 100;
@@ -1701,6 +1716,69 @@ function autotuneWorkletSource() {
       }
       // no máximo 4 vozes (as últimas tocadas), da mais grave para a mais aguda
       this.hChord = ch.slice(-4).sort((a, b) => a - b);
+      if (this.p.harmMode === 4) this.icUpdate(len / this.sr);
+    }
+
+    /**
+     * Instant Crush: escolhe o acorde do refrão pela nota cantada. Uma nota nova só troca
+     * o acorde depois de durar IC_HOLD (notas de passagem não mexem no grave); no começo
+     * de uma frase a troca é imediata.
+     */
+    icUpdate(dt) {
+      if (!this.voiced) {
+        if (this.unvoicedTime > ONSET_GAP) { this.icFresh = true; this.icPend = -1; }
+        return;
+      }
+      const deg = (((Math.round(this.midiOut) - this.p.harmKey) % 12) + 12) % 12;
+      const root = IC_CHORD[deg];
+      if (this.icRoot < 0 || this.icFresh) { this.icRoot = root; this.icFresh = false; this.icPend = -1; return; }
+      if (root === this.icRoot) { this.icPend = -1; return; }
+      if (root !== this.icPend) { this.icPend = root; this.icPendT = 0; }
+      this.icPendT += dt;
+      if (this.icPendT >= IC_HOLD) { this.icRoot = root; this.icPend = -1; }
+    }
+
+    /**
+     * Nota (MIDI) da voz k do modo Instant Crush, com a voz principal na nota n:
+     * 0 = grave (fundamental ou quinta do acorde, na região logo abaixo da voz),
+     * 1 = terça (dois graus da escala menor abaixo da voz), 2 = pedal (a tônica parada,
+     * na oitava mais perto da voz), 3 = "crunchy" (Mi♭ ou Fá logo acima da voz, que
+     * raspa no acorde: sus4 no Si♭m, sétima maior no Sol♭).
+     */
+    icNote(k, n) {
+      const t = this.p.harmKey;
+      const pc = (m) => (((m - t) % 12) + 12) % 12;
+      const root = this.icRoot >= 0 ? this.icRoot : IC_CHORD[pc(n)];
+      if (k === 1) {
+        let m = n, d = 0;
+        while (d < 2 && n - m < 12) { m--; if (IC_MINOR.indexOf(pc(m)) >= 0) d++; }
+        return m;
+      }
+      if (k === 2) {
+        let m = n - pc(n);           // tônica na oitava da voz (ou logo abaixo)
+        if (n - m > 6) m += 12;      // mais perto acima (empate fica embaixo)
+        return m;
+      }
+      if (k === 3) {
+        const want = root === 8 || root === 10 ? 7 : 5;
+        let m = n + 1;
+        while (pc(m) !== want) m++;
+        return m;
+      }
+      // grave: âncora no 4º grau logo abaixo da voz; fundamental leva vantagem de 1,5 st
+      let anchor = n - 1;
+      while (pc(anchor) !== 5) anchor--;
+      let best = n - 12, bd = Infinity;
+      for (let m = anchor - 12; m <= anchor + 12; m++) {
+        const r = pc(m);
+        let d;
+        if (r === root) d = Math.abs(m - anchor) - 1.5;
+        else if (r === (root + 7) % 12) d = Math.abs(m - anchor);
+        else continue;
+        if (m > n - 3) continue;
+        if (d < bd) { bd = d; best = m; }
+      }
+      return best;
     }
 
     /**
@@ -1731,6 +1809,9 @@ function autotuneWorkletSource() {
             while (h - outMidi > 15) h -= 12;
             while (h - outMidi < -21) h += 12;
             semis = this.shift + (h - outMidi) + this.hDrift(k, hOm[k]);
+          } else if (this.p.harmMode === 4) {
+            const n = Math.round(outMidi);
+            semis = this.shift + this.icNote(k, n) - n + this.hDrift(k, hOm[k]);
           } else {
             semis = this.shift + this.harmStep(Math.round(outMidi), steps[k]) + this.hDrift(k, hOm[k]);
           }
