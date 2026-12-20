@@ -113,7 +113,7 @@ const fine = (n: number): ControlDef => ({
 });
 const bend = (n: number): ControlDef => ({
   label: `Dobra da onda do oscilador ${n}`, short: 'Dobra', min: -100, max: 100, step: 1, fmt: (v) => (v === 0 ? 'reta' : signed(v, '%')), bipolar: true,
-  help: `Entorta a forma de onda do oscilador ${n} sem mudar a nota, como o "Bend +/-" do Serum: o timbre fica mais anasalado ou mais oco. Usado no lead 2 de 20 Min.`,
+  help: `Entorta a forma de onda do oscilador ${n} sem mudar a nota, como o "Bend +/-" do Serum: o timbre fica mais anasalado ou mais oco. Usado no synth de 20 Min.`,
 });
 const time = (label: string, short: string, help: string): ControlDef => ({ label, short, min: 0, max: 100, step: 0.5, fmt: (v) => fmtMs(timeMs(v)), help });
 
@@ -291,36 +291,16 @@ export const SYNTH_SOUNDS: SynthSound[] = [
     lv2: 0, lv3: 0, lv1: 100, cut: 25, res: 80, env: 75, kbd: 30, drv: 45, fa: 0, fd: 55, fs: 0, fr: 45, aa: 0, ad: 60, as: 100, ar: 35, glide: 35 }) },
 
   // ------------------------------------------------------------ sons de músicas de trap
-  { id: '20min', name: '20 Min (lead)', desc: 'Lil Uzi Vert (2017): o lead principal. Serra, filtro suave (12 dB) e sem efeitos; cada nota sobe uma oitava no ataque e cai uma oitava ao soltar. Mono com legato.', v: s({
-    w1: 2, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 1, uds: 0,
-    cut: 60.5, res: 0, env: 0, kbd: 0, drv: 30, fsl: 1, fa: 0, fd: 60, fs: 100, fr: 50,
-    aa: 0, ad: 60, as: 100, ar: 42, glide: 65, pe: -12, pd: 37, pr: -12, prd: 47 }),
-    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
-      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma serra com unison quase sem desafinar (0,02); volume com ataque bem curto e soltura de 76 ms; filtro passa-baixa em 1 kHz com um pouco de drive; mono com legato e portamento; e o truque da personalidade: a afinação começa uma oitava abaixo e sobe no ataque (um LFO em modo envelope na afinação) e cai no fim da nota (o envelope de volume também mexe na afinação). Sem efeitos. Aqui a subida é o Envelope de afinação (−12 st) e a queda é o novo knob Afinação ao soltar (−12 st em 76 ms). Medi no áudio do vídeo: a nota sobe uma oitava em uns 30 ms e cai uma oitava logo depois de soltar. Ajustado por medição: toquei as mesmas notas do trecho final do lead e comparei espectro e volume; a diferença média do espectro caiu de 9,7 para 2,4 dB. Usa o filtro de 12 dB/oitava, como o padrão do Serum; com ele o corte medido ficou em 1,3 kHz, perto do 1 kHz do vídeo (com o filtro de 24 dB do Moog a medição pedia 2,2 kHz). A medição também pediu uma voz só (com o desafino de 0,02 o unison quase não aparece), glide de ~180 ms e soltura de ~48 ms.',
+  { id: '20min', name: '20 Min', desc: 'Lil Uzi Vert (2017): o synth da música num som só. Serra com um pulso uma oitava abaixo, cada nota sobe uma oitava no ataque e cai uma oitava ao soltar, com reverb. Mono com legato.', v: s({
+    w1: 2, oc1: 0, lv1: 100, w2: 4, oc2: -1, bn2: -50, lv2: 60, lv3: 0, uni: 1, uds: 0,
+    cut: 60.5, res: 0, env: 0, kbd: 0, drv: 0, fsl: 1, fa: 0, fd: 60, fs: 100, fr: 50,
+    aa: 0, ad: 36, as: 40, ar: 42, glide: 65, pe: -12, pd: 37, pr: -12, prd: 47,
+    eqg: 6, eqa: 6, rvb: 45, rvs: 100 }),
+    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo) + medição na música', basis: 'parcial',
+      sourced: 'Ponto de partida: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O vídeo separa o synth em três sons que tocam juntos na música: o lead principal (serra, filtro em ~1 kHz, sem efeitos, a nota sobe uma oitava no ataque e cai uma oitava ao soltar), um lead secundário (forma de pulso com unison, Bend +/-, filtro fechado, chorus e reverb) e uma serra curta antes da frase. Aqui eles viraram um som só: o lead principal no oscilador 1 e uma camada de pulso dobrado uma oitava abaixo no oscilador 2, com a subida e a queda de oitava valendo para os dois. Ajustado na música original: separei o synth da prévia oficial (Demucs), achei o riff do lead aos 18,1 s e toquei as mesmas notas, comparando espectro e volume. A diferença média do espectro caiu de 9,2 para 3,7 dB (graves: 11,9 → 4,0 dB; médios: 3,6 → 2,6 dB). O ajuste pediu a camada de pulso uma oitava abaixo (60%), a nota caindo para 40% logo depois do ataque (~30 ms), reverb grande (45%) e +6 dB no grave e no agudo. O reverb e o EQ daqui não são os da música; acima de 6 kHz a música tem mais brilho (provavelmente restos da bateria na separação), e isso não foi copiado.',
       sources: [
         { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
-        { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
-        { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
-      ] } },
-  { id: '20min2', name: '20 Min (lead 2)', desc: 'Lil Uzi Vert (2017): o lead secundário. Pulso largo dobrado, com unison, filtro suave bem fechado que abre a cada nota com o envelope, e reverb. Mono.', v: s({
-    w1: 4, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 3, uds: 5, bn1: 50,
-    cut: 26, res: 0, env: 90, kbd: 0, drv: 100, fsl: 1, fa: 0, fd: 70, fs: 20, fr: 50,
-    aa: 0, ad: 84, as: 0, ar: 47, glide: 0, chm: 0, cho: 30, rvb: 60, rvs: 70 }),
-    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
-      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma forma de onda das "analog basic shapes" do Serum (o próprio autor não sabe qual), com unison e um pouco de desafino e o Bend +/- em 83; o envelope 1 (volume) com queda longa; o filtro passa-baixa bem fechado, com um pouco de ressonância e drive, aberto a cada nota pelo envelope 2 (em 63%); mono; chorus e um pouco de reverb. Aqui o Bend +/- é o novo knob Dobra. Ajustado por medição: toquei as mesmas notas do trecho do vídeo em que o filtro abre a cada nota (ainda sem efeitos) e comparei espectro e volume; a diferença média do espectro caiu de 11,2 para 4,7 dB. A forma que mais se aproximou foi o Pulso largo com dobra de 50%; filtro de 12 dB/oitava (o do Serum) com corte em ~120 Hz, envelope em 90%, queda de ~2,5 s e saturação no máximo. Depois ajustei chorus e reverb no trecho final, com efeitos: o vídeo diz "um pouco de reverb", mas a medição pediu 60%, e com o chorus daqui (estilo Juno, diferente do chorus do Serum) a diferença ficava maior, então ele ficou desligado (a diferença caiu de 13,4 para 6,5 dB). O reverb e o chorus daqui não são os do vídeo.',
-      sources: [
-        { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
-        { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
-        { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
-      ] } },
-  { id: '20min3', name: '20 Min (hit de serra)', desc: 'Lil Uzi Vert (2017): a serra curta que aparece antes da frase. Serra com duas vozes de unison quase sem desafinar, filtro aberto e saturação.', v: s({
-    w1: 2, oc1: 0, lv1: 100, lv2: 0, lv3: 0, uni: 2, uds: 4,
-    cut: 67.5, res: 0, env: 0, kbd: 0, drv: 30, fsl: 1, fa: 0, fd: 60, fs: 100, fr: 50,
-    aa: 0, ad: 44, as: 55, ar: 27, glide: 0 }),
-    famous: { song: '20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.)', gear: 'Recriação no Serum (tutorial em vídeo)', basis: 'parcial',
-      sourced: 'Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: a serra curta que toca antes da frase; ataque curto, filtro passa-baixa em 1,6 kHz, um pouco de drive, unison de 2 vozes quase sem desafinar. Ajustado por medição: toquei as mesmas 4 notas do trecho do vídeo e comparei espectro e volume; a diferença média do espectro caiu de 9,3 para 3,7 dB. Usa o filtro de 12 dB/oitava, como o Serum; o corte medido ficou em ~2,1 kHz (o vídeo diz 1,6 kHz). A medição também pediu a nota mais curta (queda de ~60 ms até 55%).',
-      sources: [
-        { label: 'Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum)', url: 'https://www.youtube.com/watch?v=rz2WigQ9ChA' },
+        { label: 'Música original (prévia oficial na Apple Music)', url: 'https://music.apple.com/us/album/20-min/1313342534?i=1313343143' },
         { label: 'Complex: entrevista com Honorable C Note', url: 'https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd' },
         { label: 'Karaoke Version: 20 Min (tempo e tom)', url: 'https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html' },
       ] } },

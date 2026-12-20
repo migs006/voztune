@@ -666,7 +666,7 @@ function parseWav(buf) {
 
   // sons de músicas de trap: menu, fonte e recursos novos (poli, arpejador)
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  check('menu de sons tem as músicas de trap', await page.getByText('Músicas de trap', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^20 Min \(lead 2\)/ }).isVisible()
+  check('menu de sons tem as músicas de trap', await page.getByText('Músicas de trap', { exact: true }).isVisible() && await page.getByRole('menuitemradio', { name: /^20 Min/ }).count() === 1
     && await page.getByRole('menuitemradio', { name: /^XO Tour Llif3/ }).isVisible());
   await page.getByRole('menuitemradio', { name: /^STARGAZING/ }).click();
   {
@@ -684,10 +684,10 @@ function parseWav(buf) {
   for (const k of ['a', 'd', 'g']) await page.keyboard.up(k);
   check('acorde no modo poli soa', pChord > 0.05, pChord.toFixed(3));
   await page.getByRole('button', { name: /^Som do synth/ }).click();
-  await page.getByRole('menuitemradio', { name: /^20 Min \(lead\)/ }).click();
+  await page.getByRole('menuitemradio', { name: /^20 Min/ }).click();
   {
     const sy = (await syProj()).synth;
-    check('preset 20 Min (lead): sobe no ataque e cai ao soltar', sy.w1 === 2 && sy.pe === -12 && sy.pr === -12 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
+    check('preset 20 Min: um som só, serra + pulso uma oitava abaixo, sobe no ataque e cai ao soltar', sy.w1 === 2 && sy.w2 === 4 && sy.oc2 === -1 && sy.lv2 === 60 && sy.pe === -12 && sy.pr === -12 && await page.locator('.synth-meta .tag').innerText() === 'Parte com fonte');
   }
   {
     // pitch bend pela seta ↓: a faixa desce e volta ao meio ao soltar

@@ -111,18 +111,18 @@ posteriores (Oberheim, Juno) para chegar nos sons das músicas:
 | Glide | Desliza de uma nota para a outra enquanto a anterior ainda soa |
 | Vozes | **Mono** (a última tecla manda, com legato) ou **Poli** (até 6 notas, para acordes); **unison** de até 5 vozes desafinadas por oscilador (o som "supersaw"); **Analógico** desafina cada nota um pouco, diferente a cada vez (como o knob Analog do ES2) |
 | PWM | O LFO abre e fecha a largura das ondas de pulso (o som que "gira" do Juno e do SH-101) |
-| Afinação | No ataque, a nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808. **Ao soltar**, a nota escorrega para cima ou para baixo enquanto some (o lead de 20 Min). **Pitch bend**: a faixa ao lado do piano ou as setas ↑ e ↓, com alcance de 1 a 12 semitons (os mergulhos de FE!N); o bend tocado durante a gravação entra na faixa e na exportação |
+| Afinação | No ataque, a nota começa acima (ou abaixo) e cai até a nota certa: a "pancada" do 808. **Ao soltar**, a nota escorrega para cima ou para baixo enquanto some (o synth de 20 Min). **Pitch bend**: a faixa ao lado do piano ou as setas ↑ e ↓, com alcance de 1 a 12 semitons (os mergulhos de FE!N); o bend tocado durante a gravação entra na faixa e na exportação |
 | Arpejador | Sobe, desce, sobe e desce ou aleatório, de 1 a 3 oitavas, na divisão escolhida e no BPM do projeto |
 | Efeitos do synth | EQ de grave e agudo, chorus estilo Juno (I e II), eco no tempo da música (com pingue-pongue) e reverb, em estéreo. Valem para o teclado e a faixa; o synth na voz usa os efeitos da voz |
 
 O menu **Som** tem os **sons básicos** (Lead clássico, Baixo Moog, Sub grave, Metais, Assobio, Pad
-lento, Ácido) e os **sons de músicas de trap**: os três synths de 20 Min (lead, lead 2 e o hit de
-serra, do tutorial em Serum) e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
+lento, Ácido) e os **sons de músicas de trap**: o synth de 20 Min (os três sons do tutorial em Serum
+num só, ajustado contra a música) e XO Tour Llif3 (Lil Uzi Vert), o 808 sujo
 de Run It Up, o baixo rasgado de SICKO MODE, os sinos de STARGAZING e ASTROTHUNDER, o lead de
 HIGHEST IN THE ROOM, o synth de FE!N, o pad de I No Longer Fear the Razor ($uicideboy$) e o 808 do
 trap. Os sons que têm receita ou tutorial publicado foram ajustados medindo o áudio da recriação,
 não de ouvido. Quando a parte do synth aparece na prévia oficial da música, ele também foi
-conferido contra a música original (FE!N foi ajustado assim; 20 Min já batia). Nos presets de voz,
+conferido contra a música original (FE!N e 20 Min foram ajustados assim). Nos presets de voz,
 a largura do estéreo de Future, Lil Uzi Vert, Young Thug e Travis Scott foi medida nas músicas. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
 (detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 

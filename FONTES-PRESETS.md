@@ -171,8 +171,7 @@ com as notas da faixa "resto" em cada instante.
 | Som | Resultado |
 |---|---|
 | FE!N | Achado (13–30 s). Ajustado: diferença do espectro de 2,4 para 1,5 dB (detalhes no som) |
-| 20 Min (lead) | Achado aos 18,1 s. Na faixa do lead (400 Hz a 5 kHz) o preset já fica a ~1,8 dB da música; nada mudou |
-| 20 Min (lead 2) e (hit de serra) | Há trechos parecidos, mas tocam junto com o lead 1; a medida misturaria os dois. Nada mudou |
+| 20 Min | Achado aos 18,1 s. Na música os três sons do tutorial tocam juntos, então os três presets viraram um só e o ajuste foi feito contra o synth inteiro da música: diferença do espectro de 9,2 para 3,7 dB (detalhes no som) |
 | Sicko Mode | O trecho existe (4 batidas a cada 0,775 s, como na recriação), mas o separador deixa só os graves do baixo e joga a parte rasgada no "resto", com a bateria por cima. Nada mudou |
 | STARGAZING, ASTROTHUNDER, HIGHEST IN THE ROOM, XO Tour Llif3 | A parte do synth não está nos 30 s da prévia (a do Deezer é o mesmo trecho). Nada mudou |
 | I No Longer Fear the Razor | A única versão nas lojas é a "(IV)", que tem outros acordes; não é a música da recriação. Nada mudou |
@@ -234,21 +233,19 @@ depois do ajuste:
 | I No Longer Fear the Razor | 8,1 dB | 5,4 dB |
 | ASTROTHUNDER | 17,2 dB | 7,7 dB |
 | STARGAZING | 9,8 dB | 4,5 dB |
-| 20 Min (lead), pelo tutorial | 9,7 dB | 2,4 dB |
-| 20 Min (lead 2), pelo tutorial, sem efeitos | 11,2 dB | 4,7 dB |
-| 20 Min (lead 2), pelo tutorial, com efeitos | 13,4 dB | 6,5 dB |
-| 20 Min (hit de serra), pelo tutorial | 9,3 dB | 3,7 dB |
+| 20 Min, só o lead principal, pelo tutorial (antes de virar um som só) | 9,7 dB | 2,4 dB |
+| 20 Min, os três sons do tutorial num só, pela música original (prévia oficial + separador de faixas) | 9,2 dB | 3,7 dB |
 
 O que sobra de diferença vem do que este synth não tem (FM, filtro passa-banda, LFO no volume,
 LFO no tempo da música), anotado em cada som. A referência é a recriação (da Syntorial ou do
-tutorial), não a música original, com uma exceção: FE!N também foi medido contra a
-música original. Baixei a prévia oficial de 30 s da loja, separei o synth do resto com o
+tutorial), não a música original, com duas exceções: FE!N e 20 Min também foram medidos
+contra a música original. Baixei a prévia oficial de 30 s da loja, separei o synth do resto com o
 separador de faixas Demucs e comparei o synth isolado com este som tocando as mesmas notas.
 **XO Tour Llif3** não tem receita nem áudio de referência: o
 som é estimativa minha, sem medição, e só os dados da música (tempo, tom, produtor) têm fonte.
 
 Para chegar perto dos tutoriais, o synth ganhou recursos novos (dezembro de 2026): **Afinação ao
-soltar** (a nota escorrega quando você solta a tecla, como o lead de 20 Min), **pitch bend** (a
+soltar** (a nota escorrega quando você solta a tecla, como o synth de 20 Min), **pitch bend** (a
 faixa ao lado do teclado e as setas ↑ ↓, para os mergulhos de afinação de FE!N), **Dobra da onda**
 (como o Bend +/- do Serum), **Analógico** (desafinação sorteada a cada nota, como o knob Analog do
 ES2), **EQ** de grave e agudo e o **filtro de 12 dB/oitava** (o padrão do Serum, mais suave que o
@@ -257,9 +254,7 @@ ladder de 24 dB do Moog). O pitch bend tocado durante "Gravar faixa" (ou numa to
 
 | Som | Música | Aparelho original | Selo |
 |---|---|---|---|
-| 20 Min (lead) | 20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.) | Recriação no Serum (tutorial em vídeo) | Parte com fonte |
-| 20 Min (lead 2) | 20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.) | Recriação no Serum (tutorial em vídeo) | Parte com fonte |
-| 20 Min (hit de serra) | 20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.) | Recriação no Serum (tutorial em vídeo) | Parte com fonte |
+| 20 Min | 20 Min, Lil Uzi Vert (2017, prod. Honorable C.N.O.T.E.) | Recriação no Serum (tutorial em vídeo) + medição na música | Parte com fonte |
 | XO Tour Llif3 | XO Tour Llif3, Lil Uzi Vert (2017, prod. TM88) | FL Studio (o plugin do synth não foi confirmado) | Estimativa |
 | Run It Up (808 sujo) | Run It Up, Lil Uzi Vert (2016) | Não divulgado (a receita é para qualquer synth subtrativo) | Parte com fonte |
 | Sicko Mode (baixo rasgado) | SICKO MODE, Travis Scott (2018) | Não divulgado (a receita é para qualquer synth subtrativo) | Parte com fonte |
@@ -270,27 +265,12 @@ ladder de 24 dB do Moog). O pitch bend tocado durante "Gravar faixa" (ou numa to
 | I No Longer Fear the Razor (pad) | I No Longer Fear the Razor Guarding My Heel, $uicideboy$ (2015) | Não divulgado (a receita é para o Vital) | Parte com fonte |
 | 808 do trap | O 808 de quase todo trap (Travis Scott, Future, Metro Boomin…) | Roland TR-808 (bumbo afinado, hoje tocado como synth) | Parte com fonte |
 
-### 20 Min (lead)
+### 20 Min
 
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma serra com unison quase sem desafinar (0,02); volume com ataque bem curto e soltura de 76 ms; filtro passa-baixa em 1 kHz com um pouco de drive; mono com legato e portamento; e o truque da personalidade: a afinação começa uma oitava abaixo e sobe no ataque (um LFO em modo envelope na afinação) e cai no fim da nota (o envelope de volume também mexe na afinação). Sem efeitos. Aqui a subida é o Envelope de afinação (−12 st) e a queda é o novo knob Afinação ao soltar (−12 st em 76 ms). Medi no áudio do vídeo: a nota sobe uma oitava em uns 30 ms e cai uma oitava logo depois de soltar. Ajustado por medição: toquei as mesmas notas do trecho final do lead e comparei espectro e volume; a diferença média do espectro caiu de 9,7 para 2,4 dB. Usa o filtro de 12 dB/oitava, como o padrão do Serum; com ele o corte medido ficou em 1,3 kHz, perto do 1 kHz do vídeo (com o filtro de 24 dB do Moog a medição pedia 2,2 kHz). A medição também pediu uma voz só (com o desafino de 0,02 o unison quase não aparece), glide de ~180 ms e soltura de ~48 ms.
-
-- Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
-- Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
-- Karaoke Version: 20 Min (tempo e tom): https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html
-
-### 20 Min (lead 2)
-
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: uma forma de onda das "analog basic shapes" do Serum (o próprio autor não sabe qual), com unison e um pouco de desafino e o Bend +/- em 83; o envelope 1 (volume) com queda longa; o filtro passa-baixa bem fechado, com um pouco de ressonância e drive, aberto a cada nota pelo envelope 2 (em 63%); mono; chorus e um pouco de reverb. Aqui o Bend +/- é o novo knob Dobra. Ajustado por medição: toquei as mesmas notas do trecho do vídeo em que o filtro abre a cada nota (ainda sem efeitos) e comparei espectro e volume; a diferença média do espectro caiu de 11,2 para 4,7 dB. A forma que mais se aproximou foi o Pulso largo com dobra de 50%; filtro de 12 dB/oitava (o do Serum) com corte em ~120 Hz, envelope em 90%, queda de ~2,5 s e saturação no máximo. Depois ajustei chorus e reverb no trecho final, com efeitos: o vídeo diz "um pouco de reverb", mas a medição pediu 60%, e com o chorus daqui (estilo Juno, diferente do chorus do Serum) a diferença ficava maior, então ele ficou desligado (a diferença caiu de 13,4 para 6,5 dB). O reverb e o chorus daqui não são os do vídeo.
+Ponto de partida: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O vídeo separa o synth em três sons que tocam juntos na música: o lead principal (serra, filtro em ~1 kHz, sem efeitos, a nota sobe uma oitava no ataque e cai uma oitava ao soltar), um lead secundário (forma de pulso com unison, Bend +/-, filtro fechado, chorus e reverb) e uma serra curta antes da frase. Aqui eles viraram um som só: o lead principal no oscilador 1 e uma camada de pulso dobrado uma oitava abaixo no oscilador 2, com a subida e a queda de oitava valendo para os dois. Ajustado na música original: separei o synth da prévia oficial (Demucs), achei o riff do lead aos 18,1 s e toquei as mesmas notas, comparando espectro e volume. A diferença média do espectro caiu de 9,2 para 3,7 dB (graves: 11,9 → 4,0 dB; médios: 3,6 → 2,6 dB). O ajuste pediu a camada de pulso uma oitava abaixo (60%), a nota caindo para 40% logo depois do ataque (~30 ms), reverb grande (45%) e +6 dB no grave e no agudo. O reverb e o EQ daqui não são os da música; acima de 6 kHz a música tem mais brilho (provavelmente restos da bateria na separação), e isso não foi copiado.
 
 - Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
-- Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
-- Karaoke Version: 20 Min (tempo e tom): https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html
-
-### 20 Min (hit de serra)
-
-Fonte: o tutorial em vídeo de Ron Garrison, feito no Serum (o produtor da música, Honorable C.N.O.T.E., comentou na prévia do vídeo que estava bem perto). O que o vídeo diz: a serra curta que toca antes da frase; ataque curto, filtro passa-baixa em 1,6 kHz, um pouco de drive, unison de 2 vozes quase sem desafinar. Ajustado por medição: toquei as mesmas 4 notas do trecho do vídeo e comparei espectro e volume; a diferença média do espectro caiu de 9,3 para 3,7 dB. Usa o filtro de 12 dB/oitava, como o Serum; o corte medido ficou em ~2,1 kHz (o vídeo diz 1,6 kHz). A medição também pediu a nota mais curta (queda de ~60 ms até 55%).
-
-- Tutorial em vídeo: How to Recreate the Synths from 20 Min (Serum): https://www.youtube.com/watch?v=rz2WigQ9ChA
+- Música original (prévia oficial na Apple Music): https://music.apple.com/us/album/20-min/1313342534?i=1313343143
 - Complex: entrevista com Honorable C Note: https://www.complex.com/music/a/eric-diep/honorable-c-note-interview-on-producing-for-lil-uzi-vert-gucci-mane-trippie-redd
 - Karaoke Version: 20 Min (tempo e tom): https://www.karaoke-version.com/custombackingtrack/lil-uzi-vert/20-min.html
 
