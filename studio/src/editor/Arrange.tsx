@@ -30,7 +30,7 @@ interface Props {
   onMoveNote?: (b: NoteBlob, to: number) => void;
 }
 
-const SYNTH_FILL = 'rgba(74, 200, 150, 0.3)', SYNTH_EDGE = 'rgba(74, 200, 150, 0.95)';
+const SYNTH_FILL = 'rgba(232, 160, 48, 0.32)', SYNTH_EDGE = 'rgba(232, 160, 48, 0.95)';
 const CHORD_FILL = 'rgba(96, 150, 255, 0.28)', CHORD_EDGE = 'rgba(96, 150, 255, 0.95)';
 
 const LIVE_SPAN = 8;     // s visíveis no modo microfone
@@ -184,7 +184,7 @@ export function Arrange(p: Props) {
     // teclado lateral
     g.fillStyle = C.bg1;
     g.fillRect(0, RULER, GUTTER, graphH);
-    g.font = '500 10px "Instrument Sans", system-ui, sans-serif';
+    g.font = '500 10px "Geist Mono", ui-monospace, monospace';
     g.textBaseline = 'middle';
     for (let m = range.lo; m <= range.hi; m++) {
       const pc = ((m % 12) + 12) % 12;
@@ -209,7 +209,7 @@ export function Arrange(p: Props) {
     g.fillRect(0, 0, size.w, RULER);
     g.fillStyle = C.line;
     g.fillRect(0, RULER - 1, size.w, 1);
-    g.font = '400 10px "Instrument Sans", system-ui, sans-serif';
+    g.font = '400 10px "Geist Mono", ui-monospace, monospace';
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
 
@@ -219,14 +219,14 @@ export function Arrange(p: Props) {
     g.fillStyle = C.line;
     g.fillRect(0, waveTop - 1, size.w, 1);
     g.fillStyle = C.text3;
-    g.font = '500 10px "Instrument Sans", system-ui, sans-serif';
+    g.font = '500 10px "Geist", system-ui, sans-serif';
     g.fillText('Onda', 10, waveTop + 16);
 
     if (p.mode === 'file' && p.buffer && p.view) {
       const v = p.view;
       const step = tickStep(v.pps);
       const first = Math.floor(v.start / step) * step;
-      g.font = '400 10px "Instrument Sans", system-ui, sans-serif';
+      g.font = '400 10px "Geist Mono", ui-monospace, monospace';
       for (let t = first; t < v.start + plotW / v.pps + step; t += step) {
         const x = GUTTER + (t - v.start) * v.pps;
         if (x < GUTTER - 1) continue;
@@ -255,7 +255,7 @@ export function Arrange(p: Props) {
         g.fillStyle = C.tint;
         g.fillRect(GUTTER, mid, plotW, 1);
       }
-      // faixas do teclado: synth em verde, acordes do coro em azul
+      // faixas do teclado: synth em laranja, acordes do coro em azul
       for (const [list, fill, edge] of [[p.chordNotes, CHORD_FILL, CHORD_EDGE], [p.synthNotes, SYNTH_FILL, SYNTH_EDGE]] as const) {
         if (!list || !list.length) continue;
         g.save();
@@ -386,7 +386,7 @@ export function Arrange(p: Props) {
           g.fillRect(Math.round(x), mid - h / 2, 1, h);
         }
         // régua relativa
-        g.font = '400 10px "Instrument Sans", system-ui, sans-serif';
+        g.font = '400 10px "Geist Mono", ui-monospace, monospace';
         g.fillStyle = C.text3;
         for (let s = 0; s <= LIVE_SPAN; s += 2) {
           const x = x0 + w - (s / LIVE_SPAN) * w;
@@ -394,7 +394,7 @@ export function Arrange(p: Props) {
         }
         if (!engine.micOn) {
           g.fillStyle = C.text3;
-          g.font = '500 13px "Instrument Sans", system-ui, sans-serif';
+          g.font = '500 13px "Geist", system-ui, sans-serif';
           g.textAlign = 'center';
           g.fillText('Ligue o microfone para ver sua voz aqui em tempo real', GUTTER + plotW / 2, RULER + graphH / 2);
           g.textAlign = 'left';
@@ -437,7 +437,7 @@ export function Arrange(p: Props) {
         g.fillStyle = C.accent;
         roundRect(g, x0, y - bh / 2, w, bh, 3); g.fill();
         const label = noteName(to + tr);
-        g.font = '600 10px "Instrument Sans", system-ui, sans-serif';
+        g.font = '600 10px "Geist Mono", ui-monospace, monospace';
         const tw = g.measureText(label).width + 10;
         g.fillStyle = C.bg4;
         g.fillRect(x0, y - bh / 2 - 20, tw, 17);
@@ -455,7 +455,7 @@ export function Arrange(p: Props) {
           const m = Math.round(range.lo - 0.5 + ((RULER + graphH - h.y) / graphH) * (range.hi - range.lo + 1));
           label += '  ' + noteName(m);
         }
-        g.font = '500 10px "Instrument Sans", system-ui, sans-serif';
+        g.font = '500 10px "Geist Mono", ui-monospace, monospace';
         const tw = g.measureText(label).width + 10;
         const bx = Math.min(h.x + 8, size.w - tw - 4);
         g.fillStyle = C.bg4;

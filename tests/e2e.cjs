@@ -61,7 +61,6 @@ function parseWav(buf) {
     return JSON.parse(JSON.stringify({ data: s.data, prefs: s.prefs }));
   });
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png') }); };
-  const pickVoice = (name) => page.locator('.voice', { hasText: name }).click();
   const waitAnalysis = async () => {
     await page.waitForTimeout(400);
     await page.waitForSelector('.arrange-badge', { state: 'detached', timeout: 20000 });
@@ -70,11 +69,11 @@ function parseWav(buf) {
   console.log('\n== início');
   await page.goto(URL);
   await page.waitForSelector('.drop');
-  check('página inicial carrega', await page.locator('h1').innerText() === 'Cante do seu jeito, saia afinado');
+  check('página inicial carrega', await page.locator('h1').innerText() === 'Afine um vocal novo');
   await shot('01-inicio-vazio');
 
   console.log('\n== voz de exemplo -> editor');
-  await page.getByRole('button', { name: 'Testar com um exemplo' }).click();
+  await page.getByRole('button', { name: 'Usar voz de exemplo' }).click();
   await page.waitForURL(/#\/editor\//);
   await waitAnalysis();
   let s = await st();
@@ -93,31 +92,16 @@ function parseWav(buf) {
   check('Ctrl+S salva o projeto', s.data.projects[0].saved === true && await page.locator('.ed-meta .saved').isVisible() && await page.locator('.save-btn').count() === 0);
   await shot('02-editor');
 
-  console.log('\n== painel simples');
+  console.log('\n== tom automático');
   await waitAnalysis();   // o tom só é achado depois da análise da voz
-  check('projeto novo já vem com o tom automático, achado pela voz', proj.autoKey === true && /Achado pela sua voz/.test(await page.locator('.key-card').innerText()), (await page.locator('.key-card-name').innerText()));
-  check('ajustes técnicos ficam escondidos', await page.locator('#k-humanize').count() === 0 && await page.locator('.pk').count() === 0);
-  check('uma voz por preset, com desenho', await page.locator('.voice .voice-line').count() === await page.evaluate(() => FACTORY_PRESETS.length));
-  await page.locator('#e-robo').fill('50');
-  s = await st();
-  check('"Efeito robô" no meio = correção de 100 ms', s.data.projects[0].settings.retune === 100, s.data.projects[0].settings.retune + ' ms');
-  await page.locator('#e-robo').fill('100');
-  await page.locator('#e-grossura').fill('-2');
-  await page.locator('#e-eco').fill('30');
-  await page.locator('#e-reverb').fill('40');
-  s = await st();
-  { const t = s.data.projects[0].settings; check('controles simples mexem nos mesmos ajustes do motor', t.retune === 0 && t.formant === -2 && t.delayMix === 30 && t.revMix === 40); }
-  await page.getByRole('button', { name: 'Voltar esta voz ao original' }).click();
-  s = await st();
-  { const t = s.data.projects[0].settings; check('voltar ao original', t.formant === 0 && t.delayMix === 10 && t.revMix === 6); }
-  await page.getByRole('button', { name: 'Ajustes avançados' }).click();
+  check('projeto novo já vem com o tom automático, achado pela voz', proj.autoKey === true && /Achado pela sua voz/.test(await page.locator('.key-from').innerText()), (await page.locator('.key-name').innerText()));
 
   console.log('\n== knobs, desfazer, refazer');
   await page.locator('#k-humanize').focus();
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
   s = await st();
   check('knob Humanize sobe com as setas', s.data.projects[0].settings.humanize === 5, 'humanize ' + s.data.projects[0].settings.humanize);
-  check('preset marcado como modificado', await page.locator('.voice[aria-pressed="true"] .mod').count() === 1);
+  check('preset marcado como modificado', await page.locator('.preset-btn .mod').count() === 1);
   await page.locator('#k-humanize').dblclick();
   s = await st();
   check('duplo clique volta ao valor do preset', s.data.projects[0].settings.humanize === 0);
@@ -130,8 +114,9 @@ function parseWav(buf) {
   check('Ctrl+Shift+Z refaz', s.data.projects[0].settings.humanize === 0);
 
   console.log('\n== presets');
-  await pickVoice(/Travis Scott/);
+  await page.locator('.preset-btn').click();
   await shot('03-menu-presets');
+  await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
   s = await st();
   proj = s.data.projects[0];
   check('preset Travis Scott aplicado', proj.preset === 'travis' && proj.settings.revMix === 26 && proj.settings.revSize === 3.5 && proj.settings.retune === 0);
@@ -141,21 +126,24 @@ function parseWav(buf) {
   await page.keyboard.press('Escape');
   {
     // desfazer a troca de preset volta o som E o nome do preset (antes voltava só o som)
-    await pickVoice(/Don Toliver/);
-    await pickVoice(/Travis Scott/);
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Don Toliver/ }).click();
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(300);
     let p1 = (await st()).data.projects[0];
     const eng = () => page.evaluate(() => { const e = window.__voztune.engine; return { rev: e.settings && e.settings.revSize, ir: e.irKey }; });
     check('Ctrl+Z depois de trocar de preset volta o nome e o som juntos', p1.preset === 'don' && p1.settings.revSize === 1.8
-      && /Don Toliver/.test(await page.locator('.voice[aria-pressed="true"]').innerText()) && (await eng()).rev === 1.8, `${p1.preset}, reverb ${p1.settings.revSize} s`);
+      && /Don Toliver/.test(await page.locator('.preset-btn').getAttribute('aria-label')) && (await eng()).rev === 1.8, `${p1.preset}, reverb ${p1.settings.revSize} s`);
     await page.keyboard.press('Control+Shift+z');
     await page.waitForTimeout(300);
     p1 = (await st()).data.projects[0];
     const e2 = await eng();
     check('refazer volta para o Travis com o reverb grande', p1.preset === 'travis' && p1.settings.revSize === 3.5 && e2.rev === 3.5 && (!e2.ir || e2.ir === '3.50|70'), JSON.stringify(e2));
   }
-  await pickVoice(/Hide and Seek/);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Hide and Seek/ }).click();
   s = await st();
   check('preset Hide and Seek liga o harmonizador no modo Teclado', s.data.projects[0].preset === 'imogen' && s.data.projects[0].settings.harm === 100 && s.data.projects[0].settings.harmMode === 3);
   check('modo Teclado marcado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Teclado' }).getAttribute('aria-pressed') === 'true');
@@ -182,18 +170,26 @@ function parseWav(buf) {
       && (await st()).data.projects[0].synthNotes === undefined, hn.map((n) => `${n.n}@${n.t.toFixed(2)}`).join(' '));
   }
   {
-    await pickVoice(/Instant Crush/);
+    await page.locator('.preset-btn').click();
+    await page.getByRole('menuitemradio', { name: /Instant Crush/ }).click();
     const p0 = (await st()).data.projects[0];
     check('preset Instant Crush liga o harmonizador no modo Instant Crush', p0.preset === 'instantcrush' && p0.settings.harm === 70 && p0.settings.harmMode === 4 && p0.settings.retune === 0);
     check('modo Instant Crush marcado e explicado', await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Crush', exact: true }).getAttribute('aria-pressed') === 'true'
       && await page.locator('.harm-hint', { hasText: 'pedal' }).isVisible() && await page.locator('.synth-keys').count() === 0);
+    const key0 = p0.settings.key, sc0 = p0.settings.scale;
     await shot('03a2-instant-crush');
     if (SHOTS) {
       const row = page.locator('.talk-row-2');
       await row.scrollIntoViewIfNeeded();
       await row.screenshot({ path: path.join(SHOTS, '03a3-instant-crush-vozes.png') });
     }
-    check('com voz no projeto, o tom vem da voz e não da música do preset', p0.autoKey && p0.settings.key === 9 && p0.settings.scale === 'minor');
+    await page.getByRole('button', { name: 'Usar o tom da música' }).click();
+    const p1 = (await st()).data.projects[0];
+    check('botão põe o tom da música (A# menor natural)', p1.settings.key === 10 && p1.settings.scale === 'minor' && await page.getByRole('button', { name: 'Usar o tom da música' }).count() === 0);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    const p2 = (await st()).data.projects[0];
+    check('Ctrl+Z volta o tom de antes', p2.settings.key === key0 && p2.settings.scale === sc0, `${p2.settings.key} ${p2.settings.scale}`);
   }
   await page.getByRole('group', { name: 'Vozes do harmonizador' }).getByRole('button', { name: 'Coral' }).click();
   check('fora do modo Teclado o teclado do coro some', await page.locator('.synth-keys').count() === 0);
@@ -205,7 +201,7 @@ function parseWav(buf) {
     await page.locator('#k-vibDepth').focus();
     for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp');
     const v1 = (await st()).data.projects[0].settings;
-    check('knob Vibrato na aba Voz', v1.vibDepth === 30 && v1.vibRate === 5.5 && v1.vibDelay === 300, `±${v1.vibDepth} cents, ${v1.vibRate} Hz, ${v1.vibDelay} ms`);
+    check('knob Vibrato na aba Auto-Tune', v1.vibDepth === 30 && v1.vibRate === 5.5 && v1.vibDelay === 300, `±${v1.vibDepth} cents, ${v1.vibRate} Hz, ${v1.vibDelay} ms`);
     await page.waitForTimeout(400);
     await page.waitForFunction(() => !document.querySelector('.arrange .analyzing, .analyzing'), null, { timeout: 15000 }).catch(() => undefined);
     await page.waitForTimeout(1500);
@@ -217,11 +213,49 @@ function parseWav(buf) {
   await page.keyboard.press('End');
   await page.getByRole('group', { name: 'Estilo da distorção' }).getByRole('button', { name: 'Rádio' }).click();
   s = await st();
-  check('distorção na aba Voz (knob + estilo)', s.data.projects[0].settings.dist === 100 && s.data.projects[0].settings.distStyle === 1);
-  await pickVoice(/Runaway/);
+  check('distorção na aba Auto-Tune (knob + estilo)', s.data.projects[0].settings.dist === 100 && s.data.projects[0].settings.distStyle === 1);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Runaway/ }).click();
   s = await st();
   check('preset Runaway: distorção fuzz pesada', s.data.projects[0].preset === 'runaway' && s.data.projects[0].settings.dist === 80 && s.data.projects[0].settings.distStyle === 2);
-  await pickVoice(/Travis Scott/);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /Travis Scott/ }).click();
+
+  console.log('\n== texto de ajuda não cobre os controles');
+  for (const [w, h] of [[1366, 640], [1280, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(350);
+    const strip = page.locator('.info-strip'), idle = await strip.boundingBox();
+    const cut = [], moved = [];
+    let seen = 0;
+    for (const tab of [/Auto-Tune/, /Efeitos/, /Synth/]) {
+      await page.getByRole('tab', { name: tab }).click();
+      // passa por cada controle do painel, como o mouse faria
+      const els = page.locator('.rack-scroll .knob, .rack-scroll .seg, .rack-scroll .scale-row, .rack-scroll .piano, .rack-scroll .btn, .rack-scroll .select');
+      for (let i = 0; i < await els.count(); i++) {
+        await els.nth(i).hover({ force: true });
+        const r = await strip.evaluate((e) => { const q = e.querySelector('p'); return { h: e.getBoundingClientRect().height, over: q.getBoundingClientRect().bottom > e.getBoundingClientRect().bottom - 6, t: q.innerText }; });
+        seen++;
+        if (r.over && !cut.includes(r.t)) cut.push(r.t);
+        if (r.h !== idle.height) moved.push(r.t.slice(0, 30));
+      }
+    }
+    check(`${w}×${h}: a caixa de ajuda não muda de tamanho`, seen > 40 && moved.length === 0, `${seen} controles, ${idle.height} px ${moved[0] || ''}`);
+    check(`${w}×${h}: nenhum texto de ajuda sai cortado`, cut.length === 0, cut.map((x) => x.length + ' letras: ' + x.slice(0, 40)).join(' | '));
+    await page.getByRole('tab', { name: /Auto-Tune/ }).click();
+    const seg = page.getByRole('group', { name: 'Vozes do harmonizador' });
+    for (const n of ['Terça', 'Crush', 'Coral']) {
+      const btn = seg.getByRole('button', { name: n, exact: true });
+      await btn.scrollIntoViewIfNeeded();
+      const b0 = await btn.boundingBox();
+      await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2);
+      await page.waitForTimeout(350);
+      await page.mouse.down(); await page.mouse.up();
+      check(`${w}×${h}: clicar em ${n} com o mouse funciona`, await btn.getAttribute('aria-pressed') === 'true');
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   console.log('\n== tom e escala');
   await page.locator('.pk', { hasText: /^C$/ }).first().click();
@@ -230,14 +264,13 @@ function parseWav(buf) {
   await page.locator('#sel-scale').selectOption('chromatic');
   s = await st();
   check('escala cromática', s.data.projects[0].settings.scale === 'chromatic');
-  check('mexer à mão desliga o tom automático', s.data.projects[0].autoKey === false && /Escolhido por você/.test(await page.locator('.key-card').innerText()));
+  check('mexer à mão desliga o tom automático', s.data.projects[0].autoKey === false && /Escolhido por você/.test(await page.locator('.key-from').innerText()));
   await waitAnalysis();
-  await page.getByRole('button', { name: 'Achar sozinho' }).click();
+  await page.getByRole('button', { name: 'Detectar' }).click();
   await page.waitForTimeout(300);
   s = await st();
   const k = s.data.projects[0].settings;
-  check('"Achar sozinho" encontra Lá menor (ou o relativo Dó maior)', (k.key === 9 && k.scale === 'minor') || (k.key === 0 && k.scale === 'major'), `${k.key} ${k.scale}`);
-
+  check('detectar tom encontra Lá menor (ou o relativo Dó maior)', (k.key === 9 && k.scale === 'minor') || (k.key === 0 && k.scale === 'major'), `${k.key} ${k.scale}`);
   check('tom automático ligado de novo', s.data.projects[0].autoKey === true);
   {
     const cur = async () => { const q = (await st()).data.projects[0]; return { k: q.settings.key, s: q.settings.scale, a: q.autoKey }; };
@@ -264,8 +297,8 @@ function parseWav(buf) {
   const rd = await page.locator('.ro-cell.out .ro-note').innerText();
   check('visor mostra a nota de saída', /^[A-G]#?\d$/.test(rd), rd);
   await shot('04-tocando');
-  await page.getByRole('button', { name: 'Com efeito' }).click();
-  await page.getByRole('button', { name: 'Original', exact: true }).click();
+  await page.getByRole('button', { name: 'Processado' }).click();
+  await page.getByRole('button', { name: 'Original' }).click();
   check('A/B: ouvir o original', await page.evaluate(() => window.__voztune.engine.comparing));
   await page.keyboard.press('b');
   check('atalho B volta para o processado', !(await page.evaluate(() => window.__voztune.engine.comparing)));
@@ -309,7 +342,7 @@ function parseWav(buf) {
   s = await st();
   check('ambiência Seco zera o reverb', s.data.projects[0].settings.revMix === 0);
   await shot('05-efeitos');
-  await page.getByRole('tab', { name: 'Voz' }).click();
+  await page.getByRole('tab', { name: /Auto-Tune/ }).click();
 
   console.log('\n== editar notas no gráfico');
   {
@@ -349,7 +382,8 @@ function parseWav(buf) {
 
   console.log('\n== exportação');
   // volta a uma configuração conhecida: T-Pain em Lá menor, sem efeitos
-  await pickVoice(/T-Pain/);
+  await page.locator('.preset-btn').click();
+  await page.getByRole('menuitemradio', { name: /T-Pain/ }).click();
   await page.locator('.pk', { hasText: /^A$/ }).first().click();
   await page.locator('#sel-scale').selectOption('minor');
   await page.getByRole('button', { name: 'Exportar' }).click();
@@ -435,7 +469,7 @@ function parseWav(buf) {
   console.log('\n== microfone e gravação');
   await page.getByRole('button', { name: 'Novo projeto' }).first().click();
   await shot('12-novo-projeto');
-  await page.getByRole('dialog').getByRole('button', { name: 'Gravar minha voz' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Gravar com microfone' }).click();
   await page.waitForURL(/#\/editor\//);
   await page.getByRole('button', { name: 'Ligar microfone' }).click();
   await page.waitForTimeout(1500);
@@ -490,7 +524,7 @@ function parseWav(buf) {
   {
     // o microfone falso canta Lá, Dó, Ré e Mi: o tom achado tem de aceitar as quatro notas
     const lk = await page.evaluate(() => { const q = window.__voztune.getState().data.projects[0]; const n = scaleNotes(q.settings.key, q.settings.scale); return { ok: q.autoKey && [9, 0, 2, 4].every((i) => n[i]), k: q.settings.key + q.settings.scale }; });
-    check('ao vivo: tom achado pela voz do microfone', lk.ok && /Achado pela sua voz/.test(await page.locator('.key-card').innerText()), lk.k);
+    check('ao vivo: tom achado pela voz do microfone', lk.ok && /Achado pela sua voz/.test(await page.locator('.key-from').innerText()), lk.k);
   }
   await page.getByRole('button', { name: 'Parar gravação' }).click();
   await page.waitForTimeout(800);
@@ -545,7 +579,7 @@ function parseWav(buf) {
   await beatDlg.getByRole('button', { name: 'Pronto' }).click();
   await page.waitForTimeout(300);
   check('beat carregado no motor', await page.evaluate(() => { const b = window.__voztune.engine.beat; return !!b && Math.abs(b.duration - 8) < 0.05; }));
-  check('beat só de bateria não manda no tom', !/seu beat/.test(await page.locator('.key-card').innerText()), await page.locator('.key-card-why').innerText());
+  check('beat só de bateria não manda no tom', !/seu beat/.test(await page.locator('.key-from').innerText()), await page.locator('.key-from span').innerText());
   {
     // troca por um beat com acordes em Fá# maior: o tom do projeto acompanha o beat, não a voz
     const bsr = 44100, n = bsr * 8, buf = Buffer.alloc(44 + n * 2), x = new Float32Array(n);
@@ -564,7 +598,7 @@ function parseWav(buf) {
     await page.waitForTimeout(900);
     const keyNow = () => page.evaluate((pid) => { const q = window.__voztune.getState().data.projects.find((p) => p.id === pid).settings; return { fs: sameNotes(q.key, q.scale, 6, 'major'), key: q.key, scale: q.scale }; }, bp.id);
     const k1 = await keyNow();
-    check('beat com melodia: o tom do projeto acompanha o beat', k1.fs && /Combinando com o seu beat/.test(await page.locator('.key-card').innerText()), await page.locator('.key-card-name').innerText());
+    check('beat com melodia: o tom do projeto acompanha o beat', k1.fs && /Achado pelo seu beat/.test(await page.locator('.key-from').innerText()), await page.locator('.key-name').innerText());
     await shot('14b-tom-do-beat');
     // volta para o beat de bateria: o tom volta a vir da voz
     await page.evaluate(([pid, bid]) => window.__voztune.actions.updateProject(pid, { beatId: bid }), [bp.id, id0]);

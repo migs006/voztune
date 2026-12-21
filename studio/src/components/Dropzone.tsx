@@ -6,8 +6,8 @@ import { cx } from '../lib/util';
 import { Icon } from './Icon';
 
 /**
- * Animação de fundo: uma voz "desafinada" (linha rosa, ondulando) e a mesma
- * voz depois do autotune (degraus amarelos), rolando da direita para a esquerda.
+ * Animação de fundo: uma voz "desafinada" (linha cinza, ondulando) e a mesma
+ * voz depois do autotune (degraus verdes), rolando da direita para a esquerda.
  */
 function PitchAnimation() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -51,8 +51,8 @@ function PitchAnimation() {
         ctx.beginPath(); ctx.moveTo(0, y(m) + 0.5); ctx.lineTo(w, y(m) + 0.5); ctx.stroke();
       }
       const t0 = time * 0.55;
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = cssVar('--cv-inp');
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = light ? 'rgba(100,102,100,0.45)' : 'rgba(170,170,170,0.45)';
       ctx.beginPath();
       for (let x = 0; x <= w; x += 2) {
         const t = t0 + x / pxs;
@@ -62,13 +62,11 @@ function PitchAnimation() {
       }
       ctx.stroke();
       const grad = ctx.createLinearGradient(0, 0, w, 0);
-      // à direita a voz como foi cantada; no meio da tela ela passa a sair afinada
-      grad.addColorStop(0, `rgba(${acc},1)`);
-      grad.addColorStop(0.58, `rgba(${acc},1)`);
-      grad.addColorStop(0.66, `rgba(${acc},0)`);
-      grad.addColorStop(1, `rgba(${acc},0)`);
+      grad.addColorStop(0, `rgba(${acc},0)`);
+      grad.addColorStop(0.35, `rgba(${acc},0.9)`);
+      grad.addColorStop(1, `rgba(${acc},0.9)`);
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       for (let x = 0; x <= w; x += 2) {
         const t = t0 + x / pxs;
@@ -118,19 +116,20 @@ export function Dropzone({ compact }: { compact?: boolean }) {
           </div>
         ) : (
           <>
-            {!compact && <h1>Cante do seu jeito, saia afinado</h1>}
-            <p>{over ? 'Solte para abrir no editor.' : compact
-              ? 'Também dá para arrastar um arquivo para cá.'
-              : 'Grave ou abra a sua voz, escolha um estilo e pronto. Também dá para arrastar um arquivo de áudio para cá.'}</p>
+            <div className="drop-icon"><Icon name="upload" size={22} /></div>
+            <div className="drop-text">
+              <strong>{over ? 'Solte para abrir no editor' : 'Arraste um vocal para cá'}</strong>
+              <span>ou <button type="button" className="link-btn" onClick={() => input.current?.click()}>escolha um arquivo</button> do computador · WAV, MP3, M4A, OGG, FLAC</span>
+            </div>
             <div className="drop-actions">
-              <button type="button" className="btn btn-lg btn-primary" onClick={startFromMic}>
-                <Icon name="mic" size={20} /> Gravar minha voz
+              <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
+                <Icon name="upload" size={16} /> Importar áudio
               </button>
-              <button type="button" className="btn btn-lg" onClick={() => input.current?.click()}>
-                <Icon name="upload" size={20} /> Abrir um áudio
+              <button type="button" className="btn" onClick={startFromMic}>
+                <Icon name="mic" size={16} /> Gravar com microfone
               </button>
-              <button type="button" className="btn btn-lg btn-ghost" onClick={startFromDemo}>
-                Testar com um exemplo
+              <button type="button" className="btn btn-ghost" onClick={startFromDemo}>
+                <Icon name="wave" size={16} /> Usar voz de exemplo
               </button>
             </div>
           </>

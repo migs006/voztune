@@ -19,7 +19,7 @@ import { Arrange } from './Arrange';
 import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
 import { MicBar } from './MicBar';
-import { FxRack, TuneRack, type KeyFrom, type RackProps } from './Rack';
+import { FxRack, TuneRack, keyName, type KeyFrom, type RackProps } from './Rack';
 import { SynthKeys } from './SynthKeys';
 import { SynthRack } from './SynthRack';
 import { Transport, ZoomControls, useEngine } from './Transport';
@@ -193,7 +193,7 @@ export function Editor({ id }: { id: string }) {
   // ---------------------------------------------------------------- presets
   const presetBase = useMemo(() => presetToSettings(project?.preset || '', s), [project?.preset, s, userPresets]); // eslint-disable-line react-hooks/exhaustive-deps
   const modified = !!project?.preset && !sameSound(s, presetBase);
-  const applyPreset = (pid: string) => commit(presetToSettings(pid, s), { preset: pid });
+  const applyPreset = (pid: string) => { commit(presetToSettings(pid, s), { preset: pid }); toast(`Preset ${presetName(pid)} aplicado.`, 'info', 2500); };
   const reset = () => { commit(presetToSettings(project?.preset || 'natural', s)); toast('Parâmetros restaurados. Ctrl+Z desfaz.', 'info', 3000); };
   const savePreset = async () => {
     const n = await promptDialog('Salvar preset', 'Nome do preset', project?.preset && modified ? presetName(project.preset) + ' (meu)' : 'Meu preset');
@@ -429,7 +429,13 @@ export function Editor({ id }: { id: string }) {
     // não entra no desfazer: não foi a pessoa que mexeu
     actions.updateProject(project.id, { settings: { ...s, key: bestKey, scale: bestScale, customNotes: null } });
   }, [project, autoKey, bestKey, bestScale, s]);
-  const setAutoKey = () => commit(best ? { ...s, key: best.key, scale: best.scale, customNotes: null } : s, { autoKey: true });
+  /** Botão Detectar: liga o tom automático e conta o que ele achou. */
+  const runDetectKey = () => {
+    if (!autoKey) commit(best ? { ...s, key: best.key, scale: best.scale, customNotes: null } : s, { autoKey: true });
+    if (heard && best) toast(`Tom detectado: ${keyName({ ...s, key: best.key, scale: best.scale })}. Se soar estranho, clique em "Tentar outro tom".`, 'info', 6000);
+    else if (mode === 'mic') toast(micOn ? 'Cante um pouco: o tom aparece sozinho em alguns segundos.' : 'Ligue o microfone e cante um pouco: o tom aparece sozinho.', 'info', 6000);
+    else toast(analyzing ? 'Ainda estou ouvindo a sua voz. O tom aparece sozinho.' : 'Não encontrei voz cantada suficiente para detectar o tom.', analyzing ? 'info' : 'error');
+  };
   const tryOtherKey = () => {
     if (!heard) return;
     const n = nextKey(heard.keys, s.key, s.scale);
@@ -482,7 +488,7 @@ export function Editor({ id }: { id: string }) {
   }, [project?.id]);
 
   // O teclado embaixo do gráfico toca o synth (aba Synth) ou escolhe as notas do coro
-  // (aba Voz com o harmonizador no modo Teclado).
+  // (aba Auto-Tune com o harmonizador no modo Teclado).
   const keysTarget: KeyTarget = tab === 'synth' ? 'synth' : 'coro';
   useEffect(() => { engine.setKeyTarget(keysTarget); }, [keysTarget]);
 
@@ -519,7 +525,7 @@ export function Editor({ id }: { id: string }) {
     autotuneOn, setAutotuneOn: (v) => actions.updateProject(project.id, { autotuneOn: v }),
     fxOn, setFxOn: (v) => actions.updateProject(project.id, { fxOn: v }),
     presetId: project.preset, modified, userPresets, applyPreset, savePreset, deletePreset, reset,
-    autoKey, setAutoKey, tryOtherKey: heard ? tryOtherKey : null, keyFrom, listening: mode === 'mic' ? micOn : analyzing && !curve,
+    autoKey, detectKey: runDetectKey, tryOtherKey: heard ? tryOtherKey : null, keyFrom, listening: mode === 'mic' ? micOn : analyzing && !curve,
     liveActive: true, info, setInfo, showInfo: prefs.showInfo,
   };
 
@@ -536,8 +542,8 @@ export function Editor({ id }: { id: string }) {
             <button type="button" className="ed-name" onClick={() => setEditingName(true)} title="Clique para renomear">{project.name}</button>
           )}
           <span className="ed-meta">
-            {audioItem ? <span className="mono">{fmtClock(audioItem.duration)}</span> : 'Sem áudio ainda'}
-            {beatItem && <span>com o beat {beatItem.name}</span>}
+            {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
+            {beatItem && <> · beat: {beatItem.name}</>}
             {!saved
               ? <span className="unsaved" title="Rascunho: se você sair do editor sem salvar, ele é descartado.">Não salvo</span>
               : saveSt.state === 'failed'
@@ -617,9 +623,6 @@ export function Editor({ id }: { id: string }) {
                 </button>
               </ZoomControls>
             )}
-            {(mode === 'mic' ? engine.micOn : !!curve) && !editNotes && (
-              <div className="legend"><span><i /> Sua voz</span>{autotuneOn && <span className="after"><i /> Afinada</span>}</div>
-            )}
             {editNotes && mode === 'file' && buffer && !autotuneOn && (
               <div className="arrange-badge edit-warn">Ligue o Auto-Tune para ouvir as notas editadas</div>
             )}
@@ -644,7 +647,7 @@ export function Editor({ id }: { id: string }) {
       <aside className="rack" aria-label="Controles">
         <div className="rack-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'tune'} className={cx('rack-tab', tab === 'tune' && 'active')} onClick={() => setTab('tune')}>
-            <span className={cx('tab-led', autotuneOn && 'on')} /> Voz
+            <span className={cx('tab-led', autotuneOn && 'on')} /> Auto-Tune
           </button>
           <button type="button" role="tab" aria-selected={tab === 'fx'} className={cx('rack-tab', tab === 'fx' && 'active')} onClick={() => setTab('fx')}>
             <span className={cx('tab-led', fxOn && 'on')} /> Efeitos
@@ -653,7 +656,7 @@ export function Editor({ id }: { id: string }) {
             <span className={cx('tab-led', synthOn && 'on')} /> Synth
           </button>
         </div>
-        <div className="rack-scroll" key={tab}>
+        <div className="rack-scroll">
           {tab === 'tune' ? <TuneRack {...rackProps} /> : tab === 'fx' ? <FxRack {...rackProps} /> : <SynthRack synth={synth} set={setSynth} setInfo={setInfo} />}
         </div>
         {prefs.showInfo && (

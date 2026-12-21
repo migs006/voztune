@@ -156,9 +156,9 @@ export const CONTROLS: Partial<Record<NumKey | 'volume' | 'inputGain' | 'monitor
 
 export const INFO = {
   distStyle: 'Distorção da voz: Leve (válvula) aquece sem rasgar; Rádio corta graves e agudos e satura forte, como megafone ou telefone; Fuzz é a voz virando guitarra distorcida, como no final de Runaway. O volume fica igual ao da voz sem distorção.',
-  harmMode: 'Harmonizador: cópias da sua própria voz em outras notas. Terça, Acorde e Coral montam o acorde pela escala a partir da nota cantada (usam o tom da música). Teclado faz como a Imogen Heap em Hide and Seek: você toca o acorde no teclado (até 4 notas) e as vozes vão exatamente para essas notas, então o acorde pode mudar mesmo com você segurando a mesma nota. Crush (Instant Crush) imita o refrão da música do Daft Punk: 4 vozes que andam sozinhas com a sua (grave nos acordes, terça abaixo, nota parada e uma voz que raspa em cima).',
-  key: 'Tom é o grupo de notas da música: a voz só é puxada para elas. O app acha o tom sozinho, pelo beat ou pela sua voz. Se a voz for para notas estranhas, clique em "Tentar outro tom".',
-  voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha. Quanto mais aguda a faixa, menor o atraso ao vivo: Grave ~36 ms, Média ~25 ms, Aguda ~17 ms (só do Auto-Tune). Notas abaixo da faixa passam sem correção. Escolha a mais aguda que ainda pega as suas notas mais graves.',
+  harmMode: 'Harmonizador: cópias da sua voz cantando outras notas junto com você. Terça, Acorde e Coral fazem isso sozinhos. Em Teclado, você escolhe as notas tocando. Crush é o refrão de Instant Crush.',
+  key: 'Tom é o grupo de notas da música: a voz só é puxada para elas. O app acha sozinho, pelo beat ou pela sua voz. Se a voz for para notas estranhas, clique em "Tentar outro tom".',
+  voiceRange: 'Faixa da voz: a nota mais grave que o Auto-Tune acompanha; abaixo dela, passa sem correção. Quanto mais aguda a faixa, menor o atraso ao vivo. Escolha a mais aguda que ainda pega as suas notas graves.',
   scale: 'Escala: quais notas são permitidas. Na dúvida, Cromática corrige para qualquer semitom; Maior e Menor soam mais musicais quando o tom está certo.',
   power: 'Liga e desliga só o Auto-Tune. Os efeitos continuam.',
   fxPower: 'Liga e desliga a cadeia de efeitos (timbre, limpeza, dobra, eco e reverb).',

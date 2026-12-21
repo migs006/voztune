@@ -43,13 +43,17 @@ function MusicDrop() {
           <div className="drop-status" role="status"><span className="spinner" /><span>Lendo <strong>{importing}</strong>…</span></div>
         ) : (
           <>
-            <p>{over ? 'Solte para abrir.' : 'Arraste uma música para cá ou escolha um arquivo do computador.'}</p>
+            <div className="drop-icon"><Icon name="music" size={22} /></div>
+            <div className="drop-text">
+              <strong>{over ? 'Solte para abrir' : 'Arraste uma música para cá'}</strong>
+              <span>ou <button type="button" className="link-btn" onClick={() => input.current?.click()}>escolha um arquivo</button> do computador · MP3, WAV, M4A, OGG, FLAC</span>
+            </div>
             <div className="drop-actions">
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => input.current?.click()}>
-                <Icon name="upload" size={18} /> Importar música
+              <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
+                <Icon name="upload" size={16} /> Importar música
               </button>
               {fromLibrary.length > 0 && (
-                <MenuButton className="btn btn-lg" label="Usar um áudio da Biblioteca" align="start" width={300}
+                <MenuButton className="btn" label="Usar um áudio da Biblioteca" align="start" width={300}
                   items={[{ head: 'Da Biblioteca' }, ...fromLibrary.map((a) => ({ label: a.name, icon: 'music' as const, onSelect: () => startMusicFromAudio(a.id) }))]}>
                   <Icon name="library" size={16} /> Usar da Biblioteca
                 </MenuButton>

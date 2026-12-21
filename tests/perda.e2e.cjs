@@ -46,7 +46,7 @@ const check = C.check;
   const toast = (p, re) => p.locator('.toast').filter({ hasText: re }).first().waitFor({ timeout: 6000 }).then(() => true, () => false);
   const demo = async (p) => {
     await p.goto(URL);
-    await p.getByRole('button', { name: 'Testar com um exemplo' }).click();
+    await p.getByRole('button', { name: 'Usar voz de exemplo' }).click();
     await p.waitForURL(/#\/editor\//);
     await analysed(p);
   };
@@ -68,7 +68,7 @@ const check = C.check;
   };
   const recordFromMic = async (p) => {
     await p.goto(URL);
-    await p.getByRole('button', { name: 'Gravar minha voz' }).click();
+    await p.getByRole('button', { name: 'Gravar com microfone' }).click();
     await p.waitForSelector('.mic-bar');
     await micOn(p);
     await record(p);
@@ -225,7 +225,8 @@ const check = C.check;
     await demo(p);
     await save(p);
     await p.evaluate(() => { const v = window.__voztune; v.actions.updateProject(v.getState().data.projects[0].id, { noteEdits: [{ t0: 0.2, t1: 0.6, to: 60 }] }); });
-    await p.locator('.voice').nth(4).click();
+    await p.locator('.preset-btn').click();
+    await p.locator('.preset-opt').nth(4).click();
     await p.waitForTimeout(200);
     check('antes da troca há o que desfazer', await p.getByRole('button', { name: 'Desfazer', exact: true }).isEnabled());
     await p.locator('header input[type=file]').setInputFiles(wav);
@@ -235,7 +236,8 @@ const check = C.check;
     await p.waitForTimeout(300);
     const pr = (await data(p)).projects[0];
     check('Ctrl+Z não traz as notas editadas do áudio antigo', (pr.noteEdits || []).length === 0 && pr.audioId === aid);
-    await p.locator('.voice').nth(2).click();
+    await p.locator('.preset-btn').click();
+    await p.locator('.preset-opt').nth(2).click();
     await p.waitForTimeout(200);
     check('e o desfazer volta a valer para mudanças novas', await p.getByRole('button', { name: 'Desfazer', exact: true }).isEnabled());
   });
@@ -248,7 +250,7 @@ const check = C.check;
     await p.reload();
     await p.waitForSelector('.drop');
     await ready(p);
-    await p.getByRole('button', { name: 'Testar com um exemplo' }).click();
+    await p.getByRole('button', { name: 'Usar voz de exemplo' }).click();
     await p.waitForURL(/#\/editor\//);
     await p.waitForFunction(() => !!window.__voztune.engine.buffer, null, { timeout: 8000 }).catch(() => undefined);
     check('o exemplo é criado de novo, sem duplicar', await hasFile(p, id) && (await data(p)).audio.length === 1
@@ -309,8 +311,8 @@ const check = C.check;
     check('mostra o aviso no gráfico', await box.waitFor({ timeout: 6000 }).then(() => true, () => false));
     await p.evaluate(() => { window.__failOff = false; });
     await box.getByRole('button', { name: 'Tentar de novo' }).click();
-    await p.locator('.key-card').getByText('Achado pela sua voz').waitFor({ timeout: 10000 }).catch(() => undefined);
-    check('"Tentar de novo" analisa e o aviso some', await box.count() === 0 && /Achado pela sua voz/.test(await p.locator('.key-card').innerText()));
+    await p.locator('.key-from').getByText('Achado pela sua voz').waitFor({ timeout: 10000 }).catch(() => undefined);
+    check('"Tentar de novo" analisa e o aviso some', await box.count() === 0 && /Achado pela sua voz/.test(await p.locator('.key-from').innerText()));
   });
 
   await scene('gerador de MP3 só ao exportar', async (p, ctx) => {

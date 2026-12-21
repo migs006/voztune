@@ -3,13 +3,20 @@ import { MenuButton, MiniWave } from '../components/Controls';
 import { confirmDialog, promptDialog } from '../components/Dialogs';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
-import { keyNamePt } from '../lib/keyname';
 import { audioBlob } from '../lib/media';
 import { go } from '../lib/router';
 import type { HistoryItem, Project } from '../lib/types';
-import { downloadBlob, fmtAgo, fmtClock } from '../lib/util';
+import { downloadBlob, fmtAgo, fmtBytes, fmtClock } from '../lib/util';
 import { blobs } from '../store/idb';
 import { actions, presetName, useStore } from '../store/store';
+
+export function keyLabel(p: Project): string {
+  const s = p.settings;
+  if (s.scale === 'chromatic') return 'Cromática';
+  if (s.scale === 'custom') return 'Personalizada';
+  const sc = s.scale === 'major' ? 'maior' : s.scale === 'minor' ? 'menor' : (SCALES[s.scale]?.label || '').toLowerCase();
+  return `${NOTE_NAMES[s.key]} ${sc}`;
+}
 
 export async function renameProject(p: Project) {
   const name = await promptDialog('Renomear projeto', 'Nome do projeto', p.name);
@@ -53,7 +60,7 @@ export function ProjectTable({ projects, compact }: { projects: Project[]; compa
                     </div>
                   </div>
                 </td>
-                <td className="hide-sm"><span className="muted">{keyNamePt(p.settings)}</span></td>
+                <td className="hide-sm"><span className="muted">{keyLabel(p)}</span></td>
                 {!compact && <td className="hide-md"><span className="tag">{presetName(p.preset)}</span></td>}
                 <td className="num">{a ? fmtClock(a.duration) : '–'}</td>
                 <td className="num hide-sm">{fmtAgo(p.updatedAt)}</td>
@@ -93,7 +100,7 @@ export function HistoryList({ items, limit }: { items: HistoryItem[]; limit?: nu
           <div className="history-text">
             <span className="cell-title">{h.fileName}</span>
             <span className="cell-sub">
-              {h.preset}, <span className="mono">{fmtClock(h.duration)}</span>, {fmtAgo(h.createdAt)}
+              {h.preset} · <span className="mono">{fmtClock(h.duration)}</span> · <span className="mono">{fmtBytes(h.size)}</span> · {fmtAgo(h.createdAt)}
             </span>
           </div>
           <button type="button" className="icon-btn" title="Baixar de novo" aria-label={`Baixar ${h.fileName}`} onClick={() => downloadHistory(h)}>

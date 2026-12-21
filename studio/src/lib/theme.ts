@@ -31,7 +31,7 @@ function apply() {
   applied = true;
   root.dataset.theme = t;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', t === 'light' ? '#f8f9fe' : '#1a1d37');
+  if (meta) meta.setAttribute('content', t === 'light' ? '#f3f3f1' : '#0c0c0c');
   if (t !== current) { current = t; listeners.forEach((l) => l()); }
 }
 

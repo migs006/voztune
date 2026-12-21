@@ -26,7 +26,7 @@ export async function saveExport(mix: Mix, o: {
     });
   } catch (e) {
     kept = false;
-    console.error('VozTune: a exportação não foi guardada em Exportações', e);
+    console.error('VozTune: a exportação não foi guardada em Arquivos processados', e);
   }
   return { blob, file, kept };
 }

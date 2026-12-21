@@ -23,7 +23,6 @@ declare global {
     id: string; name: string; desc: string;
     basis: 'fonte' | 'parcial' | 'estimativa';
     sourced: string;
-    short: string;          // resumo de 2 ou 3 palavras para o botão da voz
     songKey?: { key: number; scale: string }; // tom da música do preset: palpite até ouvir a voz
     sources: { label: string; url: string }[];
     settings: Partial<EngineSettings>;

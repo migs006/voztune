@@ -121,7 +121,6 @@ export interface Prefs {
   exportFormat: 'wav' | 'mp3';
   reverbTail: boolean;
   showInfo: boolean;       // painel de ajuda no editor
-  advanced: boolean;       // ajustes avançados abertos no painel da voz
   followPlayhead: boolean;
   theme: 'dark' | 'light' | 'system';
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas

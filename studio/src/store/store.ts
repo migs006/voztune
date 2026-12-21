@@ -34,7 +34,6 @@ export const DEFAULT_PREFS: Prefs = {
   exportFormat: 'wav',
   reverbTail: true,
   showInfo: true,
-  advanced: false,
   followPlayhead: true,
   theme: 'dark',
   callDeviceId: '',

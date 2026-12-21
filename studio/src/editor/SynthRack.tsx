@@ -128,7 +128,7 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
 
         <section className="fx-sec">
           <h3>Filtro</h3>
-          <div className="lfo-row" {...hint('Inclinação do filtro passa-baixa. 24 dB é o ladder do Minimoog: corta forte e a ressonância chega a assobiar sozinha. 12 dB corta mais suave e deixa passar mais brilho no mesmo corte: é o filtro padrão do Serum (e de muitos synths de software), usado no tutorial de 20 Min.')}>
+          <div className="lfo-row" {...hint('Inclinação do filtro passa-baixa. 24 dB é o do Minimoog: corta forte e a ressonância chega a assobiar sozinha. 12 dB corta mais suave e deixa passar mais brilho: é o filtro padrão do Serum, usado no tutorial de 20 Min.')}>
             <Seg<string> label="Inclinação do filtro" value={String(synth.fsl)} onChange={(v) => set({ fsl: Number(v) }, true)}
               options={[{ value: '0', label: '24 dB (Moog)' }, { value: '1', label: '12 dB (suave)' }]} />
           </div>

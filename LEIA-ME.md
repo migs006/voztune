@@ -15,17 +15,15 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
 
 ## Como usar
 
-1. Na **Início**, clique em **Gravar minha voz**, em **Abrir um áudio** (ou arraste o arquivo para a
-   página) ou em **Testar com um exemplo**.
-2. No editor, na aba **Voz**, **escolha uma voz**. O desenho em cada uma mostra o que ela faz com a
-   mesma frase cantada. O **tom é achado sozinho** (veja abaixo).
-3. Se quiser, mexa nos quatro controles: **Efeito robô**, **Grossura da voz**, **Eco** e **Reverb**.
-   No gráfico, a linha rosa é a sua voz e a amarela (azul no tema claro) é a voz afinada. Os
-   controles técnicos (Retune, Humanize, Flex-Tune, escala, harmonizador...) ficam em **Ajustes avançados**.
+1. Na **Início**, clique em **Novo projeto**, arraste um arquivo de áudio para a área de importação
+   ou abra a **voz de demonstração**.
+2. No editor, escolha um **preset**. O **tom é achado sozinho** (veja abaixo); dá para trocar o **Tom** e a **Escala** à mão.
+3. Ajuste **Retune Speed**, **Humanize**, **Flex-Tune**, **Pitch** e **Formant**. A curva cinza é a
+   afinação original; a verde, a corrigida.
 4. Use **A/B** para comparar com o original e **Exportar** para baixar em WAV ou MP3.
 5. Para gravar: troque o editor para **Microfone**, ponha **fone de ouvido**, ligue o microfone e
    clique no botão de gravar. A gravação vira um projeto e pode ser reprocessada depois.
-   - **Ganho de entrada** (o quadro ao lado do botão de gravar): quanto a sua voz é
+   - **Ganho de entrada** (o quadro verde ao lado do botão de gravar): quanto a sua voz é
      amplificada na gravação. Cante e ajuste até a dica embaixo dizer "Nível bom"; se disser
      "Alto demais", abaixe. É o mesmo ajuste de Configurações → Ganho do microfone.
    - **Ouvir no fone** liga o retorno da sua voz com o Auto-Tune, e **Volume do fone** ao lado
@@ -95,8 +93,8 @@ mais 4 cópias da sua voz entram sozinhas, como no refrão cantado em 5 vozes:
 - **Pedal**: a nota principal do tom, parada.
 - **Crunchy**: uma voz em cima que "raspa" no acorde.
 
-Para ficar igual à música, o tom deve ser **A#** com a escala **Menor natural**. É o tom que o preset
-usa enquanto não há voz nem beat no projeto; depois vale o tom achado por eles. Os detalhes da medição estão em `FONTES-PRESETS.md`.
+Para ficar igual à música, o tom deve ser **A#** com a escala **Menor natural**; o botão **Usar o tom
+da música** faz isso. Os detalhes da medição estão em `FONTES-PRESETS.md`.
 
 ## Tom automático
 
@@ -107,10 +105,9 @@ VozTune acha sozinho, nesta ordem:
 2. pela **sua voz**, no arquivo ou ao vivo (o primeiro palpite sai depois de uns 3 segundos cantando);
 3. antes de ter voz ou beat, pelo tom da música original, só no preset Instant Crush.
 
-O cartão **Tom** mostra o que foi achado. Se a voz pular para notas estranhas, clique em **Tentar outro
-tom**, que passa pelos quatro mais prováveis. **Achar sozinho** religa o automático. Escolher o tom ou a
-escala à mão em **Ajustes avançados** desliga o automático. Projetos salvos antes dessa mudança
-continuam com o tom que tinham.
+Embaixo do nome do tom aparece de onde ele veio. Se a voz pular para notas estranhas, clique em **Tentar
+outro tom**, que passa pelos quatro mais prováveis. Escolher o tom ou a escala à mão desliga o automático;
+**Detectar** liga de novo. Projetos antigos continuam com o tom que tinham.
 
 O detector pode errar, em geral por uma nota ou duas, quando a voz usa poucas notas.
 
@@ -247,7 +244,7 @@ tempo para a cauda cair 60 dB; **Escurecer** faz os agudos sumirem antes dos gra
 
 1. **Retune speed = 0 ms** e **Humanize = 0%**. São os dois controles que mais mudam o efeito.
 2. **Mix (afinado) = 100%**.
-3. **Tom certo**: o automático cuida disso. Se a escala não bate com a batida, a voz pula para notas que soam erradas.
+3. **Tom e escala certos**: se a escala não bate com a batida, a voz pula para notas que soam erradas.
    Uma escala com menos notas (pentatônica) dá saltos maiores e soa ainda mais robótica.
 4. Cante **com melodia**, mesmo nas partes faladas: o efeito aparece quando a voz passa de uma nota para outra.
 5. Use o **A/B** (tecla B) para comparar com e sem a correção.
@@ -263,7 +260,7 @@ São **pontos de partida** inspirados nesses artistas, e não as configurações
 com links, está em `FONTES-PRESETS.md`. Um preset não muda o tom achado pelo beat ou
 pela voz. Para o delay ficar no tempo da batida, coloque o **BPM** da música.
 
-Os seus próprios presets ficam salvos no navegador (botão **Salvar a minha**, no fim da lista de vozes).
+Os seus próprios presets ficam salvos no navegador (menu de presets → **Salvar ajustes atuais como preset…**).
 
 ## Música (grave, agudo e efeitos numa música pronta)
 
@@ -358,7 +355,7 @@ npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 340 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 29 testes de robustez: limite de 4 GB do WAV, WAV mono, MP3 longo, caminhos do servidor de desenvolvimento
 npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
-npm run test:e2e     # 139 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm run test:e2e     # 150 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
                      # + 43 da seção Música: importar, presets, tocar, comparar, exportar WAV/MP3, cancelar

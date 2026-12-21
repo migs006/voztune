@@ -267,7 +267,7 @@ const check = C.check;
   console.log('\n== ganho de entrada e volume do fone na tela de gravação');
   await page.goto(URL + '#/');
   await page.waitForSelector('.drop');
-  await page.getByRole('button', { name: 'Gravar minha voz' }).click();
+  await page.getByRole('button', { name: 'Gravar com microfone' }).click();
   await page.waitForSelector('.mic-bar');
   check('ganho de entrada em destaque logo na tela de gravação', await page.locator('.mic-gain').isVisible()
     && /Ganho de entrada/.test(await page.locator('.mic-gain').innerText()));
@@ -337,7 +337,7 @@ const check = C.check;
   await page.evaluate(() => window.__voztune.actions.setPrefs({ followPlayhead: true }));
 
   console.log('\n== rascunho aberto em outra aba não é descartado');
-  await page.getByRole('button', { name: 'Gravar minha voz' }).click();
+  await page.getByRole('button', { name: 'Gravar com microfone' }).click();
   await page.waitForSelector('.mic-bar');
   const draft = await page.evaluate(() => location.hash.split('/').pop());
   await page.waitForTimeout(600);
@@ -354,7 +354,7 @@ const check = C.check;
   check('sair do editor sem salvar ainda descarta o rascunho', !(await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft)));
 
   console.log('\n== cancelar a exportação');
-  await page.getByRole('button', { name: 'Testar com um exemplo' }).click();
+  await page.getByRole('button', { name: 'Usar voz de exemplo' }).click();
   await page.waitForURL(/#\/editor\//);
   await page.waitForSelector('.arrange-badge', { state: 'detached', timeout: 20000 });
   const histBefore = await page.evaluate(() => window.__voztune.getState().data.history.length);
