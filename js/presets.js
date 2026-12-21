@@ -5,8 +5,9 @@
  * esses vocais costumam soar nas gravações (correção rápida/lenta, ambiência,
  * eco, dobras). Não são configurações oficiais de nenhum artista ou engenheiro.
  *
- * Tom e escala NÃO fazem parte do preset: dependem da música, então ficam
- * como você deixou.
+ * Tom e escala não fazem parte do preset: o app acha o tom sozinho, pelo beat ou pela voz
+ * (studio/src/lib/autokey.ts). songKey é só o palpite inicial de um preset feito em cima de
+ * uma música, usado enquanto ainda não há beat nem voz para ouvir.
  */
 'use strict';
 
@@ -63,14 +64,14 @@ const DEFAULT_SETTINGS = {
  */
 const FACTORY_PRESETS = [
   {
-    id: 'natural', name: 'Natural', desc: 'Correção leve e transparente, quase imperceptível.',
+    id: 'natural', short: 'só corrige', name: 'Natural', desc: 'Correção leve e transparente, quase imperceptível.',
     basis: 'fonte',
     sourced: 'Retune lento e Humanize alto para correção natural (recomendação da Antares).',
     sources: [{ label: 'Antares: guia de afinação', url: 'https://antarestech.com/community/pitch-correction-the-complete-guide-to-tuning-vocals' }],
     settings: { retune: 80, humanize: 45, revMix: 5, revSize: 1.0, revPredelay: 15 },
   },
   {
-    id: 'travis', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas, eco no tempo e reverb grande e escuro.',
+    id: 'travis', short: 'robô com eco', name: 'Travis Scott', desc: 'Autotune travado, saturado, dobras largas, eco no tempo e reverb grande e escuro.',
     basis: 'parcial',
     sourced: 'Nenhum engenheiro publicou as configurações dele. Medi o acapella de STARGAZING: nos versos a nota pula para o alvo sem transição (retune 0), nos refrões 67% do tempo fica a menos de 10 cents da nota, sem oitava abaixo e com graves cortados. Isso bate com retune 0 e humanize 0. Os guias também indicam delay de 1/4. O reverb grande (3,5 s, 26%) é o da primeira versão do preset, mantido a pedido; nos efeitos dá para trocar por Sala ou Médio. Largura medida na voz separada da prévia oficial de STARGAZING: o lado do estéreo fica 12,5 dB abaixo do centro, e o preset abria bem mais (−7,6 dB); a dobra caiu de 45% para 20%, o que dá −12,2 dB com o mesmo reverb.',
     sources: [
@@ -87,7 +88,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'tpain', name: 'T-Pain', desc: 'O efeito robótico clássico: retune 0, voz limpa e brilhante.',
+    id: 'tpain', short: 'robô clássico', name: 'T-Pain', desc: 'O efeito robótico clássico, com a voz limpa e brilhante.',
     basis: 'fonte',
     sourced: 'Retune 0 é o "efeito Auto-Tune" segundo o próprio manual da Antares, e é o ajuste associado ao T-Pain. EQ e ambiência são estimativa.',
     sources: [
@@ -103,7 +104,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'future', name: 'Future', desc: 'Autotune pesado, voz grave e escura, eco de 1/4 e só um toque de reverb.',
+    id: 'future', short: 'grossa e escura', name: 'Future', desc: 'Autotune pesado, voz grave e escura, eco de 1/4 e só um toque de reverb.',
     basis: 'parcial',
     sourced: 'O engenheiro dele (Seth Firkins) disse que retune abaixo de ~15 já soa robótico, e que Future grava ouvindo Auto-Tune + delay de 1/4 + reverb. À Sound On Sound ele contou que o reverb era o D-Verb padrão do Pro Tools, sala comum, mix de 12–15% e pre-delay de 12 ms (usei 13%). Largura medida na voz separada das prévias oficiais de Mask Off e Draco: a voz dele é quase mono (o lado do estéreo fica 22 dB abaixo do centro nas duas), e o preset abria muito mais (−12 dB). Tirei a dobra e baixei o eco de 22% para 13%, o que dá −22 dB com o reverb de 13% da fonte. O resto é estimativa.',
     sources: [
@@ -123,7 +124,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'uzi', name: 'Lil Uzi Vert', desc: 'Correção rápida, voz alta e na frente, brilhante.',
+    id: 'uzi', short: 'fina e brilhante', name: 'Lil Uzi Vert', desc: 'Correção rápida, voz alta e na frente, brilhante.',
     basis: 'parcial',
     sourced: 'A engenheira dele (Kesha Lee) contou à Sound On Sound que o retune começava em 20 e, a pedido dele, hoje fica entre 5 e 12, com o Auto-Tune sempre em 1º lugar e a voz bem na frente. Usei 8. Largura medida na voz separada das prévias oficiais de XO Tour Llif3 e 20 Min: o lado do estéreo fica 14 a 17 dB abaixo do centro, e o preset abria mais (−9 dB); a dobra caiu de 35% para 15% (−15,4 dB). O resto é estimativa.',
     sources: [
@@ -140,7 +141,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'don', name: 'Don Toliver', desc: 'Suave e melódico, correção mais natural, ambiência vinda do eco.',
+    id: 'don', short: 'suave', name: 'Don Toliver', desc: 'Suave e melódico, correção mais natural, ambiência vinda do eco.',
     basis: 'estimativa',
     sourced: 'Não há configurações publicadas. Um relato da turnê dele cita reverb do álbum, um eco curto e um eco longo. Os guias sugerem delay baixo de 1/8 pontuada; o reverb de 2–3 s que eles citam não tem fonte, então usei um reverb curto e baixo.',
     sources: [{ label: 'VocalPresets: Don Toliver', url: 'https://vocalpresets.com/blog/don-toliver-vocal-chain' }],
@@ -153,7 +154,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'kanye808', name: 'Kanye West (808s)', desc: 'Estilo "Heartless": Auto-Tune rápido e travado, voz seca, escura e um pouco aberta.',
+    id: 'kanye808', short: 'robô seco', name: 'Kanye West (808s)', desc: 'Estilo "Heartless": Auto-Tune rápido e travado, voz seca, escura e um pouco aberta.',
     basis: 'parcial',
     sourced: 'Medido no acapella oficial de "Heartless": a voz fica a menos de 10 cents da nota em 69% do tempo e troca de nota em ~30 ms (retune 20 no VozTune); não tem voz uma oitava abaixo (−45 dB em f/2); quase sem reverb e sem eco (o som cai 40 dB em 0,5 s no fim); timbre escuro (−24 dB em 3–6 kHz). Distorção e dobra são estimativa. A música está em Si bemol menor.',
     sources: [
@@ -169,7 +170,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'runaway', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com uma voz grave por baixo.',
+    id: 'runaway', short: 'vira guitarra', name: 'Kanye West (final de Runaway)', desc: 'A voz distorcida que vira "guitarra" no final de Runaway: fuzz pesado, abafada e com uma voz grave por baixo.',
     basis: 'estimativa',
     sourced: 'Não há créditos técnicos publicados para o final de Runaway. As descrições concordam em voz com Auto-Tune muito distorcido, soando como guitarra elétrica; a mais citada fala em vocoder, e uma recriação em plugin (Splice) chega ao som com distorção e correção de afinação fazendo a maior parte, mais um pouco de vocoder. Por isso: distorção fuzz forte (80%, na aba Auto-Tune), uma voz uma oitava abaixo (25%) para dar peso, timbre abafado e correção rápida que ainda deixa os gemidos deslizarem. Valores são estimativa.',
     sources: [
@@ -186,7 +187,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'imogen', name: 'Imogen Heap (Hide and Seek)', desc: 'Coro de vozes suas nos acordes que você toca no teclado, todas travadas na nota, num salão grande.',
+    id: 'imogen', short: 'coro no teclado', name: 'Imogen Heap (Hide and Seek)', desc: 'Coro de vozes suas nos acordes que você toca no teclado, todas travadas na nota, num salão grande.',
     basis: 'parcial',
     sourced: 'Hide and Seek foi feita só com a voz dela passando por um harmonizador da DigiTech (linha Vocalist): ela tocava os acordes num teclado e o aparelho criava cópias da voz em cada nota, com timbre robótico. O modelo exato não é confirmado. Por isso o preset usa o Harmonizador no modo Teclado: você segura as notas do acorde no teclado do coro (embaixo do gráfico) e cada nota vira uma cópia da sua voz, como no aparelho. Assim o acorde muda mesmo quando a melodia fica parada, que é o que acontece na música. Retune 0 deixa as vozes travadas. Reverb grande é estimativa.',
     sources: [
@@ -203,13 +204,14 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'instantcrush', name: 'Instant Crush (Daft Punk)', desc: 'Sua voz robótica com mais 4 vozes que andam sozinhas: grave nos acordes, terça, nota parada e uma voz que raspa em cima.',
+    id: 'instantcrush', short: 'cinco vozes', name: 'Instant Crush (Daft Punk)', desc: 'Sua voz robótica com mais 4 vozes que andam sozinhas: grave nos acordes, terça, nota parada e uma voz que raspa em cima.',
     basis: 'parcial',
     sourced: 'Na música, a voz do Julian Casablancas passa bastante por um vocoder (o efeito de voz robótica), por isso a correção fica em 0 e o timbre é estreito, sem graves nem agudos sobrando. As 4 vozes extras foram medidas num arranjo a cappella do refrão cantado em 5 vozes (vídeo enviado pelo usuário, no mesmo tom da prévia oficial, Si♭ menor): o mapa de notas mostrou a terça sempre dois graus da escala abaixo da melodia, uma voz parada no Si♭ quase o tempo todo, o grave nas notas de baixo dos acordes Mi♭m, Lá♭, Si♭m e Sol♭ (perto de Mi♭3 e Fá3) e uma voz em cima alternando Mi♭ e Fá. O modo Instant Crush do harmonizador escolhe o acorde pela nota que você canta, como no refrão. EQ, dobra e reverb são estimativa.',
     sources: [
       { label: 'Wikipedia: Instant Crush (voz no vocoder)', url: 'https://en.wikipedia.org/wiki/Instant_Crush' },
       { label: 'Instant Crush (prévia oficial na Apple Music)', url: 'https://music.apple.com/us/album/instant-crush/617154241?i=617154362' },
     ],
+    songKey: { key: 10, scale: 'minor' },
     settings: {
       retune: 0, humanize: 0, harm: 70, harmMode: 4,
       hp: 140, body: -1, presence: 3, air: 0, lp: 9500, drive: 10,
@@ -219,7 +221,7 @@ const FACTORY_PRESETS = [
     },
   },
   {
-    id: 'thug', name: 'Young Thug', desc: 'Correção que deixa as variações malucas da voz passarem, timbre cru.',
+    id: 'thug', short: 'solta e crua', name: 'Young Thug', desc: 'Correção que deixa as variações malucas da voz passarem, timbre cru.',
     basis: 'estimativa',
     sourced: 'O engenheiro dele (Alex Tumay) fala de usar vários Auto-Tunes e regulagens diferentes por artista, mas não publicou números para o Thug. Os guias divergem (0–30), então usei um valor no meio. Largura medida na voz separada da prévia oficial de Best Friend: o lado do estéreo fica 17 dB abaixo do centro, e o preset abria bem mais (−8,6 dB); a dobra caiu de 40% para 10% (−16,8 dB).',
     sources: [

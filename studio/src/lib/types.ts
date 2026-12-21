@@ -19,6 +19,7 @@ export interface Project {
   audioId: string | null;
   preset: string;          // id do preset de origem ('' = nenhum)
   settings: TuneSettings;
+  autoKey?: boolean;       // tom escolhido sozinho pelo beat ou pela voz; ausente = escolhido à mão
   autotuneOn: boolean;
   fxOn: boolean;
   beatId?: string | null;  // instrumental para cantar por cima (fica na Biblioteca)
@@ -119,6 +120,7 @@ export interface Prefs {
   exportFormat: 'wav' | 'mp3';
   reverbTail: boolean;
   showInfo: boolean;       // painel de ajuda no editor
+  advanced: boolean;       // ajustes avançados abertos no painel da voz
   followPlayhead: boolean;
   theme: 'dark' | 'light' | 'system';
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas

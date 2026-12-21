@@ -5,9 +5,10 @@ import { Icon, Logo } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { engine, type KeyTarget } from '../engine/engine';
 import { allowedNotes } from '../engine/dsp';
-import { analyzePitch, keyFromCurve, type PitchCurve } from '../engine/offline';
+import { analyzePitch, keysFromCurve, type PitchCurve } from '../engine/offline';
 import { INFO } from '../lib/controls';
-import { ACCEPT, importFile, loadBuffer, saveTake } from '../lib/media';
+import { LiveKey, nextKey } from '../lib/autokey';
+import { ACCEPT, importFile, loadBuffer, mixdown, saveTake } from '../lib/media';
 import { normalizeSynth, type SynthBend, type SynthNote, type SynthPatch } from '../lib/synth';
 import { go, href } from '../lib/router';
 import type { NoteEdit, TuneSettings } from '../lib/types';
@@ -18,7 +19,7 @@ import { Arrange } from './Arrange';
 import { BeatDialog } from './BeatDialog';
 import { ExportDialog } from './ExportDialog';
 import { MicBar } from './MicBar';
-import { FxRack, TuneRack, type RackProps } from './Rack';
+import { FxRack, TuneRack, type KeyFrom, type RackProps } from './Rack';
 import { SynthKeys } from './SynthKeys';
 import { SynthRack } from './SynthRack';
 import { Transport, ZoomControls, useEngine } from './Transport';
@@ -55,9 +56,7 @@ const NO_EDITS: NoteEdit[] = [];
 
 /** Um passo do desfazer: ajustes da voz, som do synth e faixa do synth. */
 // o preset escolhido entra no desfazer: sem ele, desfazer a troca de preset voltava o som mas não o nome
-interface Snap { settings: TuneSettings; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; synthBends?: SynthBend[]; harmNotes?: SynthNote[]; noteEdits?: NoteEdit[] }
-
-function keyName(key: number, mode: 'major' | 'minor') { return `${NOTE_NAMES[key]} ${mode === 'major' ? 'maior' : 'menor'}`; }
+interface Snap { settings: TuneSettings; autoKey?: boolean; preset?: string; synth?: SynthPatch; synthNotes?: SynthNote[]; synthBends?: SynthBend[]; harmNotes?: SynthNote[]; noteEdits?: NoteEdit[] }
 
 export function Editor({ id }: { id: string }) {
   const project = useStore((s) => s.data.projects.find((p) => p.id === id));
@@ -79,7 +78,8 @@ export function Editor({ id }: { id: string }) {
   const [exporting, setExporting] = useState(false);
   const [beatOpen, setBeatOpen] = useState(false);
   const [beatBuf, setBeatBuf] = useState<AudioBuffer | null>(null);
-  const [detecting, setDetecting] = useState(false);
+  const [beatKeys, setBeatKeys] = useState<RankedKey[] | null>(null);
+  const [liveKeys, setLiveKeys] = useState<RankedKey[] | null>(null);
   const [editingName, setEditingName] = useState(false);
   const replaceInput = useRef<HTMLInputElement>(null);
   const arrangeBox = useRef<HTMLDivElement>(null);
@@ -108,7 +108,7 @@ export function Editor({ id }: { id: string }) {
   // (duplo clique, preset, tom) sempre viram um passo próprio.
   const undo = useRef<{ past: Snap[]; future: Snap[]; last: number; group: string }>({ past: [], future: [], last: 0, group: '' });
   const [, bump] = useState(0);
-  const snap = (p: Snap): Snap => ({ settings: p.settings, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, synthBends: p.synthBends || [], harmNotes: p.harmNotes, noteEdits: p.noteEdits || [] });
+  const snap = (p: Snap): Snap => ({ settings: p.settings, autoKey: !!p.autoKey, preset: p.preset, synth: p.synth, synthNotes: p.synthNotes, synthBends: p.synthBends || [], harmNotes: p.harmNotes, noteEdits: p.noteEdits || [] });
 
   const record = useCallback((group: string) => {
     if (!project) return;
@@ -120,7 +120,7 @@ export function Editor({ id }: { id: string }) {
     u.future = [];
   }, [project]);
 
-  const commit = useCallback((next: TuneSettings, extra: { preset?: string } = {}, group = '') => {
+  const commit = useCallback((next: TuneSettings, extra: { preset?: string; autoKey?: boolean } = {}, group = '') => {
     if (!project) return;
     record(group);
     actions.updateProject(project.id, { settings: next, ...extra });
@@ -168,7 +168,8 @@ export function Editor({ id }: { id: string }) {
   }, [id]);
 
   const set = useCallback((patch: Partial<TuneSettings>, discrete = false) =>
-    commit({ ...s, ...patch }, {}, discrete ? '' : Object.keys(patch).sort().join(',')), [commit, s]);
+    // mexer no tom ou na escala à mão desliga o tom automático
+    commit({ ...s, ...patch }, 'key' in patch || 'scale' in patch ? { autoKey: false } : {}, discrete ? '' : Object.keys(patch).sort().join(',')), [commit, s]);
 
   const doUndo = useCallback(() => {
     const u = undo.current;
@@ -192,7 +193,7 @@ export function Editor({ id }: { id: string }) {
   // ---------------------------------------------------------------- presets
   const presetBase = useMemo(() => presetToSettings(project?.preset || '', s), [project?.preset, s, userPresets]); // eslint-disable-line react-hooks/exhaustive-deps
   const modified = !!project?.preset && !sameSound(s, presetBase);
-  const applyPreset = (pid: string) => { commit(presetToSettings(pid, s), { preset: pid }); toast(`Preset ${presetName(pid)} aplicado.`, 'info', 2500); };
+  const applyPreset = (pid: string) => commit(presetToSettings(pid, s), { preset: pid });
   const reset = () => { commit(presetToSettings(project?.preset || 'natural', s)); toast('Parâmetros restaurados. Ctrl+Z desfaz.', 'info', 3000); };
   const savePreset = async () => {
     const n = await promptDialog('Salvar preset', 'Nome do preset', project?.preset && modified ? presetName(project.preset) + ' (meu)' : 'Meu preset');
@@ -367,35 +368,42 @@ export function Editor({ id }: { id: string }) {
     } catch (e) { toast((e as Error).message, 'error', 6000); }
   };
 
-  // ---------------------------------------------------------------- detectar tom
-  const runDetectKey = async () => {
-    if (mode === 'file') {
-      if (!curve) return;
-      const r = keyFromCurve(curve);
-      if (!r) { toast('Não encontrei voz cantada suficiente para detectar o tom.', 'error'); return; }
-      set({ key: r.key, scale: r.mode }, true);
-      const rel = r.mode === 'major' ? keyName((r.key + 9) % 12, 'minor') : keyName((r.key + 3) % 12, 'major');
-      toast(`Tom detectado: ${keyName(r.key, r.mode)}. Se soar estranho, tente o relativo (${rel}): usa as mesmas notas.`, 'info', 8000);
-      return;
-    }
-    if (!engine.micOn) { toast('Ligue o microfone primeiro.', 'info'); return; }
-    setDetecting(true);
-    toast('Cante a melodia da música por 10 segundos…', 'info', 9000);
-    const hist = new Array(12).fill(0);
-    let voiced = 0;
-    const off = engine.onPitch((f) => {
-      if (!f.voiced) return;
-      const r = Math.round(f.midiIn);
-      hist[((r % 12) + 12) % 12] += Math.max(0, 1 - 2 * Math.abs(f.midiIn - r));
-      voiced += 512 / engine.sampleRate;
-    });
-    await new Promise((r) => setTimeout(r, 10000));
-    off();
-    setDetecting(false);
-    if (voiced < 2.5) { toast('Não ouvi voz suficiente. Tente de novo mais perto do microfone.', 'error'); return; }
-    const r = detectKey(hist);
-    set({ key: r.key, scale: r.mode }, true);
-    toast(`Tom detectado: ${keyName(r.key, r.mode)}.`, 'info', 6000);
+  // ---------------------------------------------------------------- tom automático
+  // Quem manda, em ordem: o beat (a voz tem de combinar com ele), o que está sendo cantado no
+  // microfone, a voz do arquivo e, sem nada disso, o tom da música do preset.
+  const autoKey = !!project?.autoKey;
+  useEffect(() => {
+    setBeatKeys(null);
+    if (!beatBuf) return;
+    const t = setTimeout(() => setBeatKeys(detectBeatKey(mixdown(beatBuf), beatBuf.sampleRate)), 0);
+    return () => clearTimeout(t);
+  }, [beatBuf]);
+  const micOn = engine.micOn;
+  useEffect(() => {
+    if (!micOn || mode !== 'mic') return;
+    setLiveKeys(null);
+    const live = new LiveKey();
+    return engine.onPitch((f) => { if (live.push(f, 512 / engine.sampleRate)) setLiveKeys(live.ranked); });
+  }, [micOn, mode]);
+  const voiceKeys = useMemo(() => (curve ? keysFromCurve(curve) : null), [curve]);
+  const songKey = FACTORY_PRESETS.find((f) => f.id === project?.preset)?.songKey;
+  const heard: { from: KeyFrom; keys: RankedKey[] } | null = beatKeys ? { from: 'beat', keys: beatKeys }
+    : mode === 'mic' && liveKeys ? { from: 'voz', keys: liveKeys }
+      : voiceKeys ? { from: 'voz', keys: voiceKeys } : null;
+  const keyFrom: KeyFrom | null = heard ? heard.from : songKey ? 'preset' : null;
+  const best = heard ? { key: heard.keys[0]!.key, scale: heard.keys[0]!.mode as string } : songKey;
+  const bestKey = best?.key, bestScale = best?.scale;
+  useEffect(() => {
+    if (!project || !autoKey || bestKey === undefined || !bestScale) return;
+    if (sameNotes(s.key, s.scale, bestKey, bestScale)) return;
+    // não entra no desfazer: não foi a pessoa que mexeu
+    actions.updateProject(project.id, { settings: { ...s, key: bestKey, scale: bestScale, customNotes: null } });
+  }, [project, autoKey, bestKey, bestScale, s]);
+  const setAutoKey = () => commit(best ? { ...s, key: best.key, scale: best.scale, customNotes: null } : s, { autoKey: true });
+  const tryOtherKey = () => {
+    if (!heard) return;
+    const n = nextKey(heard.keys, s.key, s.scale);
+    commit({ ...s, key: n.key, scale: n.mode, customNotes: null }, { autoKey: false });
   };
 
   const toggleNote = (pc: number) => {
@@ -456,7 +464,7 @@ export function Editor({ id }: { id: string }) {
   }
 
   // O teclado embaixo do gráfico toca o synth (aba Synth) ou escolhe as notas do coro
-  // (aba Auto-Tune com o harmonizador no modo Teclado).
+  // (aba Voz com o harmonizador no modo Teclado).
   const keysTarget: KeyTarget = tab === 'synth' ? 'synth' : 'coro';
   const showKeys = tab === 'synth' || (tab === 'tune' && s.harmMode === 3);
   useEffect(() => { engine.setKeyTarget(keysTarget); }, [keysTarget]);
@@ -479,7 +487,7 @@ export function Editor({ id }: { id: string }) {
     autotuneOn, setAutotuneOn: (v) => actions.updateProject(project.id, { autotuneOn: v }),
     fxOn, setFxOn: (v) => actions.updateProject(project.id, { fxOn: v }),
     presetId: project.preset, modified, userPresets, applyPreset, savePreset, deletePreset, reset,
-    detectKey: runDetectKey, canDetect: mode === 'file' ? !!curve : engine.micOn, detecting,
+    autoKey, setAutoKey, tryOtherKey: heard ? tryOtherKey : null, keyFrom, listening: mode === 'mic' ? micOn : analyzing && !curve,
     liveActive: true, info, setInfo, showInfo: prefs.showInfo,
   };
 
@@ -496,8 +504,8 @@ export function Editor({ id }: { id: string }) {
             <button type="button" className="ed-name" onClick={() => setEditingName(true)} title="Clique para renomear">{project.name}</button>
           )}
           <span className="ed-meta">
-            {audioItem ? <>{audioItem.name} · <span className="mono">{fmtClock(audioItem.duration)}</span> · <span className="mono">{(audioItem.sampleRate / 1000).toFixed(1).replace('.', ',')} kHz</span></> : 'Sem áudio ainda'}
-            {beatItem && <> · beat: {beatItem.name}</>}
+            {audioItem ? <span className="mono">{fmtClock(audioItem.duration)}</span> : 'Sem áudio ainda'}
+            {beatItem && <span>com o beat {beatItem.name}</span>}
             {!saved
               ? <span className="unsaved" title="Rascunho: se você sair do editor sem salvar, ele é descartado.">Não salvo</span>
               : saveSt.state === 'failed'
@@ -577,6 +585,9 @@ export function Editor({ id }: { id: string }) {
                 </button>
               </ZoomControls>
             )}
+            {(mode === 'mic' ? engine.micOn : !!curve) && !editNotes && (
+              <div className="legend"><span><i /> Sua voz</span>{autotuneOn && <span className="after"><i /> Afinada</span>}</div>
+            )}
             {editNotes && mode === 'file' && buffer && !autotuneOn && (
               <div className="arrange-badge edit-warn">Ligue o Auto-Tune para ouvir as notas editadas</div>
             )}
@@ -601,7 +612,7 @@ export function Editor({ id }: { id: string }) {
       <aside className="rack" aria-label="Controles">
         <div className="rack-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'tune'} className={cx('rack-tab', tab === 'tune' && 'active')} onClick={() => setTab('tune')}>
-            <span className={cx('tab-led', autotuneOn && 'on')} /> Auto-Tune
+            <span className={cx('tab-led', autotuneOn && 'on')} /> Voz
           </button>
           <button type="button" role="tab" aria-selected={tab === 'fx'} className={cx('rack-tab', tab === 'fx' && 'active')} onClick={() => setTab('fx')}>
             <span className={cx('tab-led', fxOn && 'on')} /> Efeitos
@@ -610,7 +621,7 @@ export function Editor({ id }: { id: string }) {
             <span className={cx('tab-led', synthOn && 'on')} /> Synth
           </button>
         </div>
-        <div className="rack-scroll">
+        <div className="rack-scroll" key={tab}>
           {tab === 'tune' ? <TuneRack {...rackProps} /> : tab === 'fx' ? <FxRack {...rackProps} /> : <SynthRack synth={synth} set={setSynth} setInfo={setInfo} />}
         </div>
         {prefs.showInfo && (

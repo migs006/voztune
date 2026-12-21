@@ -1084,6 +1084,57 @@ function editTests() {
   }
 }
 
+// ------------------------------------------------------------------ tom automático
+function keyTests() {
+  console.log('\n== tom automático');
+  const M = require('../js/music.js');
+  const hop = 512 / 44100;
+  // melodia que usa as 7 notas, com repouso na tônica; cada nota desafinada e com escorregão
+  const tune = [0, 2, 4, 5, 4, 2, 0, 7, 9, 7, 5, 4, 11, 12, 7, 4, 2, 0];
+  const curve = (root) => {
+    const out = [];
+    tune.forEach((n, k) => {
+      const len = k % 5 === 0 ? 60 : 25, det = ((k * 7) % 5 - 2) * 0.12;
+      for (let i = 0; i < len; i++) out.push(root + n + det - 1.5 * Math.exp(-i * hop / 0.05) + 0.3 * Math.sin(i * 0.38));
+      for (let i = 0; i < 4; i++) out.push(NaN);
+    });
+    return out;
+  };
+  let ok = 0;
+  for (let k = 0; k < 12; k++) {
+    const r = M.rankKeys(M.voiceHist(curve(48 + k), hop).hist)[0];
+    if (M.sameNotes(r.key, r.mode, k, 'major')) ok++;
+  }
+  check('voz desafinada: acha as notas certas nos 12 tons', ok === 12, `${ok}/12`);
+  check('relativos usam as mesmas notas', M.sameNotes(9, 'minor', 0, 'major') && !M.sameNotes(9, 'minor', 7, 'major'));
+  check('a lista tem 12 opções, todas diferentes', (() => { const r = M.rankKeys(M.voiceHist(curve(50), hop).hist); return r.length === 12 && new Set(r.map((q) => M.scaleNotes(q.key, q.mode).join())).size === 12; })());
+  check('sem voz não inventa tom', M.rankKeys(M.voiceHist([NaN, NaN], hop).hist).length === 0);
+  const sr = 44100, n = sr * 8;
+  let seed = 3;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 * 2 - 1; };
+  const drums = (x) => { for (let k = 0; k < 32; k++) { const o = Math.round(k * 0.25 * sr); for (let j = 0; j < sr * 0.2 && o + j < n; j++) { const t = j / sr; x[o + j] += (k % 4 === 2 ? 0.35 * Math.exp(-t * 22) : 0.08 * Math.exp(-t * 90)) * rnd(); } } return x; };
+  ok = 0;
+  for (let k = 0; k < 12; k++) {
+    // I, IV, V, vi com baixo e bateria
+    const x = drums(new Float32Array(n));
+    [[0, 4, 7], [5, 9, 12], [7, 11, 14], [9, 12, 16]].forEach((ch, q) => ch.concat(ch[0] - 12).forEach((m) => {
+      const f = 440 * Math.pow(2, (48 + k + m - 69) / 12);
+      for (let i = 0; i < sr * 2; i++) { const t = i / sr; for (let h = 1; h < 6; h++) x[q * sr * 2 + i] += 0.08 * Math.sin(2 * Math.PI * f * h * t) / h; }
+    }));
+    const r = M.detectBeatKey(x, sr);
+    if (r && M.sameNotes(r[0].key, r[0].mode, k, 'major')) ok++;
+  }
+  check('beat com acordes e bateria: acha o tom nos 12 tons', ok === 12, `${ok}/12`);
+  check('só bateria: não diz tom nenhum', M.detectBeatKey(drums(new Float32Array(n)), sr) === null);
+  {
+    const x = drums(new Float32Array(n));
+    for (let k = 0; k < 16; k++) { const o = k * 0.5 * sr; for (let j = 0; j < sr * 0.45; j++) { const t = j / sr; x[o + j] += 0.7 * Math.sin(2 * Math.PI * (50 + 90 * Math.exp(-t * 30)) * t) * Math.exp(-t * 5); } }
+    check('bateria com bumbo de nota definida: não diz tom nenhum', M.detectBeatKey(x, sr) === null);
+  }
+  check('silêncio: não diz tom nenhum', M.detectBeatKey(new Float32Array(n), sr) === null);
+}
+
+keyTests();
 reverbTests();
 editTests();
 vibratoTests();

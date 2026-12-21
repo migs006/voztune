@@ -10,7 +10,7 @@ export const MAX_BYTES = 200 * 1024 * 1024;
 
 const cache = new Map<string, AudioBuffer>();
 
-function mixdown(buf: AudioBuffer): Float32Array {
+export function mixdown(buf: AudioBuffer): Float32Array {
   if (buf.numberOfChannels === 1) return buf.getChannelData(0);
   const out = new Float32Array(buf.length);
   for (let c = 0; c < buf.numberOfChannels; c++) {

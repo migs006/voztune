@@ -31,6 +31,7 @@ export const DEFAULT_PREFS: Prefs = {
   exportFormat: 'wav',
   reverbTail: true,
   showInfo: true,
+  advanced: false,
   followPlayhead: true,
   theme: 'dark',
   callDeviceId: '',
@@ -285,7 +286,7 @@ export const actions = {
     const now = Date.now();
     const p: Project = {
       id: 'p_' + uid(), name, createdAt: now, updatedAt: now, audioId,
-      preset: presetId, settings: presetToSettings(presetId, defaultTune()), autotuneOn: true, fxOn: true,
+      preset: presetId, settings: presetToSettings(presetId, defaultTune()), autoKey: true, autotuneOn: true, fxOn: true,
       saved: false,
     };
     setData((d) => ({ projects: [p, ...d.projects] }));

@@ -82,13 +82,13 @@ export function Transport({ view, plotW, onInfo }: {
   return (
     <div className="transport">
       <div className="tp-group">
-        <button type="button" className="icon-btn" disabled={!has} onClick={() => engine.seek(0)} title="Voltar ao início (Home)" aria-label="Voltar ao início">
+        <button type="button" className="icon-btn hide-xs" disabled={!has} onClick={() => engine.seek(0)} title="Voltar ao início (Home)" aria-label="Voltar ao início">
           <Icon name="toStart" size={18} />
         </button>
         <button type="button" className="play-btn" disabled={!has} onClick={() => engine.toggle()} aria-label={engine.playing ? 'Pausar' : 'Tocar'} title={(engine.playing ? 'Pausar' : 'Tocar') + ' (Espaço)'}>
           <Icon name={engine.playing ? 'pause' : 'play'} size={18} stroke={2.4} />
         </button>
-        <button type="button" className={'icon-btn' + (engine.loop ? ' on' : '')} disabled={!has} aria-pressed={engine.loop}
+        <button type="button" className={'icon-btn hide-xs' + (engine.loop ? ' on' : '')} disabled={!has} aria-pressed={engine.loop}
           onClick={() => engine.setLoop(!engine.loop)} title="Repetir" aria-label="Repetir">
           <Icon name="loop" size={18} />
         </button>
@@ -112,7 +112,7 @@ export function Transport({ view, plotW, onInfo }: {
 
       <div className="tp-group" onMouseEnter={() => onInfo(INFO.compare)} onMouseLeave={() => onInfo(null)}>
         <Seg label="Comparar" value={engine.comparing ? 'a' : 'b'} onChange={(v) => engine.setCompare(v === 'a')}
-          options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Processado' }]} />
+          options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Com efeito' }]} />
       </div>
 
       <div className="tp-group tp-vol" onMouseEnter={() => onInfo(CONTROLS.volume!.help)} onMouseLeave={() => onInfo(null)}>

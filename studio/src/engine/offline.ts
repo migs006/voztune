@@ -75,20 +75,12 @@ export async function analyzePitch(buffer: AudioBuffer, s: TuneSettings, edits?:
   return { hop: BLOCK / sr, t0, inp, out, auto, min, max };
 }
 
-/** Histograma de notas cantadas -> tom mais provável. */
-export function keyFromCurve(c: PitchCurve): { key: number; mode: 'major' | 'minor'; voicedSeconds: number } | null {
-  const hist = new Array(12).fill(0);
-  let voiced = 0;
-  for (const m of c.inp) {
-    if (!(m === m)) continue;
-    const r = Math.round(m);
-    hist[((r % 12) + 12) % 12] += Math.max(0, 1 - 2 * Math.abs(m - r));
-    voiced++;
-  }
-  const voicedSeconds = voiced * c.hop;
-  if (voicedSeconds < 1.5) return null;
-  const r = detectKey(hist);
-  return { key: r.key, mode: r.mode, voicedSeconds };
+/** Tons mais prováveis da voz do arquivo (do melhor para o pior), ou null com pouca voz. */
+export function keysFromCurve(c: PitchCurve): RankedKey[] | null {
+  const { hist, seconds } = voiceHist(c.inp, c.hop);
+  if (seconds < 1.5) return null;
+  const r = rankKeys(hist);
+  return r.length ? r : null;
 }
 
 export interface RenderOptions {

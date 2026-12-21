@@ -23,6 +23,8 @@ declare global {
     id: string; name: string; desc: string;
     basis: 'fonte' | 'parcial' | 'estimativa';
     sourced: string;
+    short: string;          // resumo de 2 ou 3 palavras para o botão da voz
+    songKey?: { key: number; scale: string }; // tom da música do preset: palpite até ouvir a voz
     sources: { label: string; url: string }[];
     settings: Partial<EngineSettings>;
   }
@@ -33,6 +35,12 @@ declare global {
   function scaleNotes(key: number, scaleId: string): boolean[];
   function midiToNoteName(midi: number): { name: string; pc: number; cents: number };
   function detectKey(hist: number[]): { key: number; mode: 'major' | 'minor'; score: number };
+  interface RankedKey { key: number; mode: 'major' | 'minor'; inside: number; confidence: number }
+  function sameNotes(keyA: number, scaleA: string, keyB: number, scaleB: string): boolean;
+  function rankKeys(hist: number[]): RankedKey[];
+  function addPitch(hist: number[], midi: number, weight: number): void;
+  function voiceHist(midi: ArrayLike<number>, hop: number): { hist: number[]; seconds: number };
+  function detectBeatKey(x: Float32Array, sr: number): RankedKey[] | null;
   function detectTempo(x: Float32Array, sr: number): { bpm: number; confidence: number } | null;
 
   const DEFAULT_SETTINGS: EngineSettings;

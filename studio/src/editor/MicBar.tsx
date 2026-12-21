@@ -155,7 +155,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
 
       <div className="tp-group tp-push" onMouseEnter={() => onInfo(INFO.compare)} onMouseLeave={() => onInfo(null)}>
         <Seg label="Comparar" value={engine.comparing ? 'a' : 'b'} onChange={(v) => engine.setCompare(v === 'a')}
-          options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Processado' }]} />
+          options={[{ value: 'a', label: 'Original' }, { value: 'b', label: 'Com efeito' }]} />
       </div>
       <span className="tp-break" />
 

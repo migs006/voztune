@@ -54,7 +54,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
       });
       setStage({ kind: 'done', blob, name: file, kept });
       if (kept) toast(`${file} exportado.`);
-      else toast(`${file} foi baixado, mas não coube em Arquivos processados (o navegador está sem espaço).`, 'info', 7000);
+      else toast(`${file} foi baixado, mas não coube em Exportações (o navegador está sem espaço).`, 'info', 7000);
     } catch (e) {
       if ((e as Error).name === 'AbortError') {
         if (abort.current === ctrl) { setStage({ kind: 'idle' }); toast('Exportação cancelada.', 'info'); }
@@ -88,7 +88,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
           <span className="done-icon"><Icon name="check" size={22} stroke={2.2} /></span>
           <div>
             <strong>{stage.name}</strong>
-            <p className="muted">{fmtBytes(stage.blob.size)} · {stage.kept ? 'salvo também em Arquivos processados' : 'baixado (não coube em Arquivos processados)'}</p>
+            <p className="muted">{fmtBytes(stage.blob.size)}, {stage.kept ? 'salvo também em Exportações' : 'baixado (não coube em Exportações)'}</p>
           </div>
         </div>
       ) : (

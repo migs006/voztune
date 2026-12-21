@@ -38,7 +38,7 @@ os valores vieram da medição do acapella oficial:
 | Queda do som no fim da música | 40 dB em 0,5 s, sem repetições | Reverb 4%, curto; eco desligado |
 | Timbre (3–6 kHz vs 200–400 Hz) | −24 dB (escuro) | Agudos cortados em 10 kHz, Air −2 |
 | Lado/centro do estéreo | −11 dB | Dobra 30%, largura 80% |
-| Notas mais usadas | Si bemol menor | (o tom é escolhido no editor) |
+| Notas mais usadas | Si bemol menor | (o tom vem do beat ou da voz) |
 
 Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
@@ -111,7 +111,7 @@ O acapella não foi incluído no repositório; serviu só para medir. Os refrõe
 | Oscilação em notas longas | cerca de 6 cents (refrão) | Sem Flex-Tune |
 | Oitava abaixo | Nenhuma | Oitava −1 desligada |
 | Graves | Corte forte abaixo de ~120 Hz | Corta graves 120 Hz (já era) |
-| Notas | Primeira parte em Sol menor (refrão em Si bemol, Dó, Ré, Fá) | Tom escolhido no editor |
+| Notas | Primeira parte em Sol menor (refrão em Si bemol, Dó, Ré, Fá) | Tom achado pelo beat ou pela voz |
 
 A segunda parte da música (depois de ~2:13) é bem mais solta (28% a menos de 10 cents), mas o
 preset segue o refrão. As configurações de autotune que já existiam bateram com a medição, então
