@@ -53,6 +53,14 @@ async function wavTests() {
   msg = '';
   try { encodeWav(L, R.subarray(1), sr); } catch (e) { msg = e.message; }
   check('canais de tamanhos diferentes: erro', /mesmo tamanho/.test(msg));
+  const mono = Buffer.from(await encodeWav(L, null, sr).arrayBuffer());
+  let same = true;
+  for (let i = 0; i < n; i += 997) if (mono.readInt16LE(44 + i * 2) !== buf.readInt16LE(44 + i * 4)) same = false;
+  check('mono: metade do tamanho, cabeçalho certo e as mesmas amostras', same && mono.length === 44 + n * 2
+    && mono.readUInt16LE(22) === 1 && mono.readUInt16LE(32) === 2 && mono.readUInt32LE(28) === sr * 2 && mono.readUInt32LE(40) === n * 2);
+  msg = '';
+  try { encodeWav(L, undefined, sr); } catch (e) { msg = e.message; }
+  check('esquecer o canal direito continua sendo erro', /mesmo tamanho/.test(msg));
   msg = '';
   try { encodeWav(L, R, 0); } catch (e) { msg = e.message; }
   check('taxa de amostragem inválida: erro', /taxa de amostragem/.test(msg));

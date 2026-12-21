@@ -1,7 +1,8 @@
 /*
  * Testes no Chromium (Playwright) contra perda de áudio e telas em branco, usando o build da raiz:
  *   áudio da Biblioteca aberto e não salvo, gravação interrompida, lista de projetos ilegível,
- *   excluir o projeto aberto, desfazer depois de trocar o áudio, exemplo sem arquivo, endereço quebrado.
+ *   excluir o projeto aberto, desfazer depois de trocar o áudio, exemplo sem arquivo, endereço quebrado,
+ *   microfone desconectado, análise da voz com erro; e peso: MP3 sob demanda, gravação em mono, memória.
  *   npm run build && node tests/perda.e2e.cjs
  */
 'use strict';
@@ -261,6 +262,101 @@ const check = C.check;
       await p.waitForTimeout(700);
       check(`${h} abre uma tela normal`, await text(p) > 20);
     }
+  });
+
+  await scene('microfone desconectado no meio da gravação', async (p, ctx) => {
+    await ctx.addInitScript(() => {
+      const gum = MediaDevices.prototype.getUserMedia;
+      MediaDevices.prototype.getUserMedia = async function (c) { const s = await gum.call(this, c); window.__mic = s; return s; };
+      window.__persist = 0;
+      const ps = StorageManager.prototype.persist;
+      StorageManager.prototype.persist = function () { window.__persist++; return ps.call(this); };
+    });
+    const unplug = () => p.evaluate(() => { window.__mic.getAudioTracks()[0].dispatchEvent(new Event('ended')); });
+    await recordFromMic(p);
+    check('antes de guardar algo, não pede nada ao navegador', await p.evaluate(() => window.__persist) === 0);
+    await unplug();
+    check('avisa que o microfone caiu e a gravação parou', await toast(p, 'desconectado e a gravação parou'));
+    check('e guarda o que já foi gravado', await toast(p, 'Gravação salva'));
+    const t = await takes(p);
+    check('a gravação está no projeto', t.length === 1 && t[0].duration > 1 && (await data(p)).projects[0].audioId === t[0].id);
+    check('pede ao navegador para proteger os arquivos, uma vez', await p.evaluate(() => window.__persist) === 1);
+    const file = await p.evaluate(async (id) => {
+      const v = window.__voztune, b = await v.blobs.get(id), ab = await b.arrayBuffer(), h = new DataView(ab);
+      const dec = await v.engine.decode(ab.slice(0)), now = v.engine.buffer;
+      const a = dec.getChannelData(0), c = now.getChannelData(0);
+      let diff = 0, peak = 0;
+      for (let i = 0; i < Math.min(a.length, c.length); i++) { diff = Math.max(diff, Math.abs(a[i] - c[i])); peak = Math.max(peak, Math.abs(c[i])); }
+      return { ch: h.getUint16(22, true), size: b.size, frames: now.length, len: dec.length, diff, peak };
+    }, t[0].id);
+    check('guardada em um canal (metade do espaço) com o mesmo som', file.ch === 1 && file.size === 44 + file.frames * 2 && file.len === file.frames && file.peak > 0.01 && file.diff < 1e-4, JSON.stringify(file));
+    await p.locator('.seg').getByText('Microfone', { exact: true }).click();
+    await micOn(p);
+    await unplug();
+    check('sem gravar, também avisa', await toast(p, 'Ligue-o de novo') && !(await p.evaluate(() => window.__voztune.engine.micOn)));
+  });
+
+  await scene('a análise da voz dá erro', async (p, ctx) => {
+    await ctx.addInitScript(() => {
+      window.__failOff = true;
+      const sr = OfflineAudioContext.prototype.startRendering;
+      OfflineAudioContext.prototype.startRendering = function () { return window.__failOff ? Promise.reject(new Error('teste: sem memória')) : sr.call(this); };
+    });
+    await p.goto(URL);
+    await p.locator('.drop input[type=file]').setInputFiles(wav);
+    await p.waitForURL(/#\/editor\//);
+    const box = p.locator('.arrange-failed');
+    check('mostra o aviso no gráfico', await box.waitFor({ timeout: 6000 }).then(() => true, () => false));
+    await p.evaluate(() => { window.__failOff = false; });
+    await box.getByRole('button', { name: 'Tentar de novo' }).click();
+    await p.locator('.key-card').getByText('Achado pela sua voz').waitFor({ timeout: 10000 }).catch(() => undefined);
+    check('"Tentar de novo" analisa e o aviso some', await box.count() === 0 && /Achado pela sua voz/.test(await p.locator('.key-card').innerText()));
+  });
+
+  await scene('gerador de MP3 só ao exportar', async (p, ctx) => {
+    const asked = [];
+    p.on('request', (r) => { if (/lame\.min\.js/.test(r.url())) asked.push(r.url()); });
+    await demo(p);
+    check('abrir o site e o editor não baixa o gerador', asked.length === 0);
+    await p.getByRole('button', { name: 'Exportar' }).click();
+    const dlg = p.getByRole('dialog');
+    await dlg.getByText('WAV · 16 bits').click();
+    await Promise.all([p.waitForEvent('download'), dlg.getByRole('button', { name: 'Exportar WAV' }).click()]);
+    check('exportar WAV também não', asked.length === 0);
+    await dlg.getByRole('button', { name: 'Concluir' }).click();
+    await ctx.route(/lame\.min\.js/, (r) => r.abort());
+    await p.getByRole('button', { name: 'Exportar' }).click();
+    await dlg.getByText('MP3 · 320 kbps').click();
+    await dlg.getByRole('button', { name: 'Exportar MP3' }).click();
+    check('sem internet, explica o que fazer', await dlg.getByText('Confira a internet').waitFor({ timeout: 6000 }).then(() => true, () => false));
+    await ctx.unroute(/lame\.min\.js/);
+    const [dl] = await Promise.all([p.waitForEvent('download'), dlg.getByRole('button', { name: 'Exportar MP3' }).click()]);
+    const mp3 = fs.readFileSync(await dl.path());
+    check('com internet de volta, exporta um MP3 de verdade', mp3.length > 50000 && mp3[0] === 0xFF && (mp3[1] & 0xE0) === 0xE0, `${mp3.length} bytes`);
+    check('o endereço leva a versão do arquivo', /\?v=[0-9a-f]{10}$/.test(asked[0] || ''));
+  });
+
+  await scene('memória com vários áudios longos', async (p) => {
+    // 90 s estéreo = ~33 MB decodificado cada um; seis passam do limite
+    const big = path.join(dir, 'longo.wav');
+    const L = new Float32Array(48000 * 90);
+    for (let i = 0; i < L.length; i++) L[i] = 0.2 * Math.sin(i * 0.02);
+    fs.writeFileSync(big, Buffer.from(await require('../js/wav.js').encodeWav(L, L, 48000).arrayBuffer()));
+    await p.goto(URL + '#/biblioteca');
+    await ready(p);
+    const buf = fs.readFileSync(big);
+    for (let i = 1; i <= 6; i++) {
+      await p.locator('header input[type=file]').setInputFiles({ name: `longo ${i}.wav`, mimeType: 'audio/wav', buffer: buf });
+      await p.waitForFunction((n) => window.__voztune.getState().data.audio.length === n, i, { timeout: 30000 });
+      await p.waitForTimeout(150);
+    }
+    const info = await p.evaluate(() => window.__voztune.cacheInfo());
+    const first = (await data(p)).audio.find((a) => a.name === 'longo 1').id;
+    check('a memória fica dentro do limite e os mais antigos saem', info.bytes <= info.max && info.ids.length >= 3 && !info.ids.includes(first), `${info.ids.length} de 6, ${(info.bytes / 1048576).toFixed(0)} MB`);
+    await p.locator('tr', { hasText: 'longo 1' }).getByRole('button', { name: 'Abrir no editor' }).click();
+    await p.waitForFunction(() => window.__voztune.engine.buffer && window.__voztune.engine.buffer.duration > 89, null, { timeout: 20000 });
+    const back = await p.evaluate(() => window.__voztune.cacheInfo());
+    check('o que saiu da memória abre normalmente', back.ids.includes(first) && back.bytes <= back.max);
   });
 
   check('nenhum erro de página', errors.length === 0, errors.join(' | '));

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { renderMusic } from '../engine/music';
 import { saveExport } from '../lib/exportFile';
+import { loadMp3 } from '../lib/mp3';
 import { musicPresetName, musicTail } from '../lib/music';
 import type { MusicProject } from '../lib/types';
 import { downloadBlob, fmtBytes, fmtClock } from '../lib/util';
@@ -35,6 +36,7 @@ export function MusicExportDialog({ music, buffer, onClose }: { music: MusicProj
     const label = 'Aplicando os efeitos';
     try {
       setStage({ kind: 'work', label, p: 0 });
+      if (format === 'mp3') await loadMp3();
       const mix = await renderMusic(buffer, s, {
         tail, signal, onProgress: (f) => setStage({ kind: 'work', label, p: format === 'mp3' ? f * 0.5 : f }),
       });

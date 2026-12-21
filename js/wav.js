@@ -1,14 +1,15 @@
-/* Codificador WAV PCM 16 bits estéreo. */
+/* Codificador WAV PCM 16 bits, estéreo ou mono. */
 'use strict';
 
 /** Maior bloco de áudio que o cabeçalho RIFF comum consegue descrever (campos de 32 bits). */
 const WAV_MAX_DATA = 0xFFFFFFFF - 36;
 
+/** `right` null = arquivo mono (metade do tamanho). */
 function encodeWav(left, right, sampleRate) {
   const frames = left.length;
   const bytesPerSample = 2;
-  const channels = 2;
-  if (!right || right.length !== frames) throw new Error('WAV: os dois canais precisam ter o mesmo tamanho.');
+  const channels = right === null ? 1 : 2;
+  if (right !== null && (!right || right.length !== frames)) throw new Error('WAV: os dois canais precisam ter o mesmo tamanho.');
   if (!(sampleRate > 0)) throw new Error('WAV: taxa de amostragem inválida (' + sampleRate + ').');
   const dataSize = frames * channels * bytesPerSample;
   if (dataSize > WAV_MAX_DATA) {
@@ -46,9 +47,11 @@ function encodeWav(left, right, sampleRate) {
     for (let i = start; i < start + n; i++) {
       let s = Math.max(-1, Math.min(1, left[i]));
       d.setInt16(off, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
+      off += 2;
+      if (right === null) continue;
       s = Math.max(-1, Math.min(1, right[i]));
-      d.setInt16(off + 2, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
-      off += 4;
+      d.setInt16(off, s < 0 ? Math.round(s * 32768) : Math.round(s * 32767), true);
+      off += 2;
     }
     parts.push(buf);
   }

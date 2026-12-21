@@ -13,6 +13,8 @@ interface Props {
   buffer: AudioBuffer | null;
   curve: PitchCurve | null;
   analyzing: boolean;
+  failed: boolean;            // a análise da voz deu erro
+  onRetry: () => void;
   settings: TuneSettings;
   autotuneOn: boolean;
   mode: 'file' | 'mic';
@@ -591,6 +593,12 @@ export function Arrange(p: Props) {
       <canvas ref={over} className="arrange-layer" />
       {p.analyzing && p.mode === 'file' && (
         <div className="arrange-badge"><span className="spinner" /> Analisando afinação</div>
+      )}
+      {p.failed && !p.analyzing && p.mode === 'file' && p.buffer && (
+        <div className="arrange-badge arrange-failed" role="alert" onPointerDown={(e) => e.stopPropagation()}>
+          Não deu para analisar sua voz. O efeito funciona, mas sem o gráfico e o tom automático.
+          <button type="button" className="btn btn-sm" onClick={p.onRetry}>Tentar de novo</button>
+        </div>
       )}
       {empty && <div className="arrange-empty">Este projeto ainda não tem áudio.</div>}
     </div>

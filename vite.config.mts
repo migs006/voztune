@@ -47,7 +47,12 @@ function versionEngine(): Plugin {
   };
 }
 
+/** O gerador de MP3 só é baixado ao exportar (lib/mp3.ts); a versão no endereço segue a regra acima. */
+const LAME = 'js/vendor/lame.min.js';
+const lameUrl = `./${LAME}?v=${createHash('sha256').update(readFileSync(join(ROOT, LAME))).digest('hex').slice(0, 10)}`;
+
 export default defineConfig({
+  define: { __LAME_URL__: JSON.stringify(lameUrl) },
   root: resolve(ROOT, 'studio'),
   base: './',
   publicDir: false,

@@ -72,6 +72,8 @@
 .arrange.editing:focus { outline: none; }
 .arrange.editing:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .arrange-badge.edit-warn { top: 34px; left: 64px; right: auto; }
+.arrange-failed { left: 64px; justify-content: space-between; border-color: var(--warn-line); pointer-events: auto; cursor: default; }
+.arrange-failed .btn { flex-shrink: 0; }
 .tp-vol { gap: 4px; }
 .vol { display: grid; gap: 3px; width: 96px; }
 .vol input[type='range'] { height: 14px; }

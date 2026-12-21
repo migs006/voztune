@@ -309,6 +309,20 @@ export function useStore<T>(sel: (s: State) => T): T {
   );
 }
 
+/**
+ * Pede ao navegador para não apagar os arquivos do site quando faltar espaço no computador.
+ * Só depois de a pessoa guardar algo dela, porque o Firefox mostra uma pergunta; o Chrome decide sozinho.
+ */
+let persistAsked = false;
+function askPersist() {
+  if (persistAsked || !navigator.storage?.persist) return;
+  persistAsked = true;
+  void (async () => {
+    if (await navigator.storage.persisted()) return;
+    if (!(await navigator.storage.persist())) console.info('VozTune: o navegador não garantiu os arquivos (pode apagá-los se faltar espaço)');
+  })().catch((e) => console.warn('VozTune: não deu para pedir a proteção dos arquivos', e));
+}
+
 // ------------------------------------------------------------------ ações
 export const actions = {
   setPrefs(p: Partial<Prefs>) { commit({ prefs: { ...state.prefs, ...p } }); },
@@ -320,6 +334,7 @@ export const actions = {
       await blobs.put(item.id, blob);
       setData((d) => ({ audio: [item, ...d.audio] }));
     } finally { writing.delete(item.id); }
+    if (item.kind !== 'demo') askPersist();
     return item;
   },
   renameAudio(id: string, name: string) {

@@ -536,8 +536,13 @@ class Engine {
     }
     this.micOn = true;
     const track = stream.getAudioTracks()[0];
-    // microfone desconectado (cabo, Bluetooth): desliga em vez de ficar "ligado" sem som
-    if (track) track.addEventListener('ended', () => { if (this.stream === stream && !this.recording) void this.stopMic(); });
+    // microfone desconectado (cabo, Bluetooth): desliga em vez de ficar "ligado" sem som.
+    // O que já foi gravado é entregue (onInterruptedTake)
+    if (track) track.addEventListener('ended', () => {
+      if (this.stream !== stream) return;
+      this.onMicLost?.(this.recording);
+      void this.stopMic();
+    });
     this.applyMonitor();
     this.emit();
     return track?.getSettings?.().deviceId || '';
@@ -596,6 +601,8 @@ class Engine {
 
   /** Quem recebe a gravação quando o microfone é desligado no meio dela (null = curta demais). */
   onInterruptedTake: ((buf: AudioBuffer | null) => void) | null = null;
+  /** O microfone foi desconectado (não foi a pessoa que desligou). */
+  onMicLost: ((recording: boolean) => void) | null = null;
   /** Gravação terminando agora (quem pediu para parar primeiro é quem recebe a tomada). */
   finishing: Promise<AudioBuffer | null> | null = null;
 

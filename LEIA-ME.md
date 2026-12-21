@@ -344,7 +344,7 @@ js/effects.js          cadeia de efeitos (Web Audio); gate, de-esser e reverb ro
 js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
 js/presets.js          presets
 js/wav.js, js/mp3.js   exportação WAV e MP3
-js/vendor/lame.min.js  codificador MP3 lamejs (LGPL-3.0)
+js/vendor/lame.min.js  codificador MP3 lamejs (LGPL-3.0), baixado só ao exportar em MP3
 js/vendor/signalsmith-stretch.js  pitch shift de alta qualidade (MIT), roda dentro do AudioWorklet
 tests/                 testes automáticos
 ```
@@ -356,14 +356,15 @@ npm install
 npm run dev          # servidor de desenvolvimento com recarga automática
 npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 340 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
-npm test             # + 27 testes de robustez: limite de 4 GB do WAV, MP3 longo, caminhos do servidor de desenvolvimento
+npm test             # + 29 testes de robustez: limite de 4 GB do WAV, WAV mono, MP3 longo, caminhos do servidor de desenvolvimento
 npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
 npm run test:e2e     # 139 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
                      # + 43 da seção Música: importar, presets, tocar, comparar, exportar WAV/MP3, cancelar
-                     # + 30 contra perda de áudio: sair sem salvar, gravação interrompida, lista de projetos
-                     #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado
+                     # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
+                     #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
+                     #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

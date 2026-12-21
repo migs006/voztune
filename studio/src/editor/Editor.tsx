@@ -255,6 +255,7 @@ export function Editor({ id }: { id: string }) {
   useEffect(() => {
     alive.current = true;
     engine.onInterruptedTake = (buf) => takeRef.current(buf);
+    engine.onMicLost = (rec) => toast(rec ? 'O microfone foi desconectado e a gravação parou.' : 'O microfone foi desconectado. Ligue-o de novo para continuar.', 'error', 8000);
     engine.setVolume(prefs.volume);
     engine.setInputGain(prefs.inputGain);
     engine.setMonitorMic(prefs.monitor);
@@ -262,6 +263,7 @@ export function Editor({ id }: { id: string }) {
     engine.init().catch((e) => toast((e as Error).message, 'error', 8000));
     return () => {
       alive.current = false;
+      engine.onMicLost = null;
       if (engine.synthRecording) engine.stopSynthRec();
       engine.synthAllOff();
       engine.setSynthNotes([]);
@@ -315,6 +317,7 @@ export function Editor({ id }: { id: string }) {
   hasCurve.current = !!curve;
   const job = useRef({ running: false, pending: false, token: 0 });
   const [rerun, setRerun] = useState(0);
+  const [pitchFailed, setPitchFailed] = useState(false);
   useEffect(() => {
     if (!buffer) return;
     const j = job.current;
@@ -324,11 +327,13 @@ export function Editor({ id }: { id: string }) {
       if (j.running) { j.pending = true; return; }
       j.running = true;
       setAnalyzing(true);
+      setPitchFailed(false);
       try {
         const c = await analyzePitch(buffer, latest.current, latestEdits.current);
         if (token === j.token) setCurve(c);
       } catch (e) {
-        console.error(e);
+        console.error('VozTune: a análise da voz falhou', e);
+        if (token === j.token) setPitchFailed(true);
       } finally {
         j.running = false;
         if (j.pending) { j.pending = false; setRerun((x) => x + 1); } else setAnalyzing(false);
@@ -594,7 +599,7 @@ export function Editor({ id }: { id: string }) {
             </div>
           ) : (
             <>
-            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes} chordNotes={s.harmMode === 3 ? harmNotes : undefined}
+            <Arrange buffer={mode === 'file' ? buffer : null} curve={curve} analyzing={analyzing} failed={pitchFailed} onRetry={() => setRerun((x) => x + 1)} settings={s} autotuneOn={autotuneOn} synthNotes={synthNotes} chordNotes={s.harmMode === 3 ? harmNotes : undefined}
               mode={mode} follow={prefs.followPlayhead} view={view} setView={setView} onToggleNote={toggleNote} onInfo={setInfo}
               editMode={editNotes && mode === 'file'} noteEdits={noteEdits} onMoveNote={onMoveNote} />
             {mode === 'file' && buffer && (

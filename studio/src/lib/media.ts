@@ -8,7 +8,29 @@ import { computePeaks, downloadBlob, safeFileName } from './util';
 export const ACCEPT = 'audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.flac,.webm,.opus';
 export const MAX_BYTES = 200 * 1024 * 1024;
 
+/*
+ * Áudios já decodificados, do usado há mais tempo para o mais recente. Decodificado, um áudio
+ * ocupa bem mais que o arquivo (3 min estéreo = ~69 MB): acima do limite, os mais antigos saem
+ * e são lidos de novo do navegador se forem abertos outra vez.
+ */
 const cache = new Map<string, AudioBuffer>();
+const CACHE_MAX = 160 * 1024 * 1024;
+const bufBytes = (b: AudioBuffer) => b.length * b.numberOfChannels * 4;
+
+function remember(id: string, buf: AudioBuffer) {
+  cache.delete(id);
+  cache.set(id, buf);
+  const listed = new Set(getState().data.audio.map((a) => a.id));
+  let total = 0;
+  for (const [k, b] of [...cache]) { if (listed.has(k)) total += bufBytes(b); else cache.delete(k); }
+  for (const [k, b] of [...cache]) {
+    if (total <= CACHE_MAX || k === id) break;
+    cache.delete(k);
+    total -= bufBytes(b);
+  }
+}
+/** Para os testes: ids na memória e bytes ocupados. */
+export const cacheInfo = () => ({ ids: [...cache.keys()], bytes: [...cache.values()].reduce((n, b) => n + bufBytes(b), 0), max: CACHE_MAX });
 
 export function mixdown(buf: AudioBuffer): Float32Array {
   if (buf.numberOfChannels === 1) return buf.getChannelData(0);
@@ -44,13 +66,13 @@ export async function importFile(file: File, kind: 'import' | 'beat' | 'music' =
     peaks: computePeaks(mixdown(buf), 120),
     ...(kind === 'beat' ? { bpm: detectTempo(mixdown(buf), buf.sampleRate)?.bpm } : {}),
   });
-  cache.set(item.id, buf);
+  remember(item.id, buf);
   return item;
 }
 
 export async function saveTake(buf: AudioBuffer, name: string): Promise<AudioItem> {
   const data = buf.getChannelData(0);
-  const blob = encodeWav(data, data, buf.sampleRate);
+  const blob = encodeWav(data, null, buf.sampleRate);
   let item: AudioItem;
   try {
     item = await actions.addAudio(blob, {
@@ -63,7 +85,7 @@ export async function saveTake(buf: AudioBuffer, name: string): Promise<AudioIte
     downloadBlob(blob, safeFileName(name) + '.wav');
     throw new Error('A gravação não coube no navegador (sem espaço) e foi baixada como WAV. Libere espaço na Biblioteca e importe o arquivo baixado.');
   }
-  cache.set(item.id, buf);
+  remember(item.id, buf);
   return item;
 }
 
@@ -71,7 +93,7 @@ export async function createDemo(): Promise<AudioItem> {
   const existing = getState().data.audio.find((a) => a.kind === 'demo');
   if (existing && await blobs.get(existing.id)) return existing;
   const { data, sampleRate } = demoVoice();
-  const blob = encodeWav(data, data, sampleRate);
+  const blob = encodeWav(data, null, sampleRate);
   if (existing) {
     // o arquivo sumiu do navegador: grava de novo no mesmo lugar (projetos que usam o exemplo voltam também)
     await blobs.put(existing.id, blob);
@@ -85,11 +107,11 @@ export async function createDemo(): Promise<AudioItem> {
 
 export async function loadBuffer(audioId: string): Promise<AudioBuffer> {
   const hit = cache.get(audioId);
-  if (hit) return hit;
+  if (hit) { remember(audioId, hit); return hit; }
   const blob = await blobs.get(audioId);
   if (!blob) throw new Error('O arquivo de áudio deste projeto não está mais no navegador.');
   const buf = await engine.decode(await blob.arrayBuffer());
-  cache.set(audioId, buf);
+  remember(audioId, buf);
   return buf;
 }
 

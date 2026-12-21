@@ -6,6 +6,7 @@ import { renderMix } from '../engine/offline';
 import { normalizeSynth } from '../lib/synth';
 import type { Project } from '../lib/types';
 import { saveExport } from '../lib/exportFile';
+import { loadMp3 } from '../lib/mp3';
 import { downloadBlob, fmtBytes, fmtClock } from '../lib/util';
 import { actions, presetName, useStore } from '../store/store';
 
@@ -40,6 +41,7 @@ export function ExportDialog({ project, buffer, beat, onClose }: { project: Proj
     const signal = ctrl.signal;
     try {
       setStage({ kind: 'work', label: 'Aplicando Auto-Tune e efeitos', p: 0 });
+      if (format === 'mp3') await loadMp3();
       const mix = await renderMix(buffer, project.settings, {
         autotune: project.autotuneOn, fx, tail: tailS,
         beat: withBeat && beat ? { buffer: beat, db: project.beatVol ?? -6 } : null,
