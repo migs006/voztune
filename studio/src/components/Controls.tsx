@@ -144,10 +144,14 @@ export function Modal({ title, onClose, children, footer, wide, labelledBy }: {
   title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; labelledBy?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // onClose costuma ser uma função nova a cada render. Se o efeito dependesse dela, cada letra
+  // digitada numa janela o refaria, e a limpeza tiraria o cursor do campo.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); }
       if (e.key === 'Tab' && ref.current) {
         const f = Array.from(ref.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled'));
         if (!f.length) return;
@@ -162,7 +166,7 @@ export function Modal({ title, onClose, children, footer, wide, labelledBy }: {
       el?.focus();
     }, 30);
     return () => { window.removeEventListener('keydown', key, true); clearTimeout(t); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   const hid = labelledBy || 'modal-title';
   return createPortal(
     <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

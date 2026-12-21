@@ -454,7 +454,17 @@ function parseWav(buf) {
 
   console.log('\n== configurações');
   await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.locator('#set-name').fill('MC Teste');
+  {
+    // digitando de verdade, tecla por tecla: o cursor não pode sair do campo (fill() não pega esse defeito)
+    const nm = page.locator('#set-name'), stays = () => nm.evaluate((e) => document.activeElement === e);
+    await nm.click();
+    await page.keyboard.press('End');
+    let ok = true;
+    for (let i = 0; i < 9; i++) { await page.keyboard.press('Backspace'); await page.waitForTimeout(45); ok = ok && await stays(); }
+    check('apagar o nome inteiro sem sair do campo', ok && await nm.inputValue() === '', JSON.stringify(await nm.inputValue()));
+    for (const c of 'MC Teste') { await page.keyboard.press(c === ' ' ? 'Space' : c); await page.waitForTimeout(45); ok = ok && await stays(); }
+    check('escrever o nome novo sem sair do campo', ok && await nm.inputValue() === 'MC Teste', JSON.stringify(await nm.inputValue()));
+  }
   await shot('11-configuracoes');
   await page.keyboard.press('Escape');
   check('nome do usuário salvo', (await st()).prefs.userName === 'MC Teste' && await page.locator('.sidebar .avatar').innerText() === 'MT');
