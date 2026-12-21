@@ -73,3 +73,8 @@ export function computePeaks(data: Float32Array, n: number): number[] {
   }
   return out.map((v) => Math.round((max > 0 ? v / max : 0) * 1000) / 1000);
 }
+
+/** Id que veio do endereço da página; '' se estiver malformado (um "%" solto faz decodeURIComponent falhar). */
+export function decodeId(s: string): string {
+  try { return decodeURIComponent(s); } catch { return ''; }
+}

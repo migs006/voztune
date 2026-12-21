@@ -94,6 +94,7 @@ function parseWav(buf) {
   await shot('02-editor');
 
   console.log('\n== painel simples');
+  await waitAnalysis();   // o tom só é achado depois da análise da voz
   check('projeto novo já vem com o tom automático, achado pela voz', proj.autoKey === true && /Achado pela sua voz/.test(await page.locator('.key-card').innerText()), (await page.locator('.key-card-name').innerText()));
   check('ajustes técnicos ficam escondidos', await page.locator('#k-humanize').count() === 0 && await page.locator('.pk').count() === 0);
   check('uma voz por preset, com desenho', await page.locator('.voice .voice-line').count() === await page.evaluate(() => FACTORY_PRESETS.length));

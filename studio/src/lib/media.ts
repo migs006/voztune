@@ -69,9 +69,14 @@ export async function saveTake(buf: AudioBuffer, name: string): Promise<AudioIte
 
 export async function createDemo(): Promise<AudioItem> {
   const existing = getState().data.audio.find((a) => a.kind === 'demo');
-  if (existing) return existing;
+  if (existing && await blobs.get(existing.id)) return existing;
   const { data, sampleRate } = demoVoice();
   const blob = encodeWav(data, data, sampleRate);
+  if (existing) {
+    // o arquivo sumiu do navegador: grava de novo no mesmo lugar (projetos que usam o exemplo voltam também)
+    await blobs.put(existing.id, blob);
+    return existing;
+  }
   return actions.addAudio(blob, {
     name: 'Voz de exemplo (Lá menor, desafinada)', kind: 'demo',
     duration: data.length / sampleRate, sampleRate, channels: 1, peaks: computePeaks(data, 120),

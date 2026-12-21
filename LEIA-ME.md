@@ -362,6 +362,8 @@ npm run test:e2e     # 139 verificações no Chromium com microfone simulado (pr
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
                      # + 43 da seção Música: importar, presets, tocar, comparar, exportar WAV/MP3, cancelar
+                     # + 30 contra perda de áudio: sair sem salvar, gravação interrompida, lista de projetos
+                     #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

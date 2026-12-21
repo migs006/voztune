@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { flushSave, useSaveStatus } from '../store/store';
+import { downloadBlob } from '../lib/util';
+import { dismissBroken, flushSave, useBrokenCopy, useSaveStatus } from '../store/store';
 import { toast } from './Toasts';
 
 /**
@@ -8,13 +9,26 @@ import { toast } from './Toasts';
  */
 export function SaveNotice() {
   const st = useSaveStatus();
+  const broken = useBrokenCopy();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (st.state === 'ok' && st.recovered) {
       toast('As últimas mudanças que não couberam no navegador foram recuperadas da cópia de segurança.', 'info', 7000);
     }
   }, [st]);
-  if (st.state === 'ok' || st.state === 'pending') return null;
+  if (st.state === 'ok' || st.state === 'pending') {
+    if (!broken) return null;
+    return (
+      <div className="save-notice broken" role="alert">
+        <p>
+          <strong>Não deu para ler sua lista de projetos.</strong> Ela estava com defeito, então o site abriu sem ela.
+          Nenhum áudio foi apagado e a lista antiga está guardada. Para tentar recuperar, baixe a cópia e não limpe os dados do navegador.
+        </p>
+        <button type="button" className="btn btn-sm" onClick={() => downloadBlob(broken, 'voztune-lista-com-defeito.json')}>Baixar cópia</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={dismissBroken}>Entendi</button>
+      </div>
+    );
+  }
   const why = st.problem === 'quota'
     ? 'o espaço do navegador para este site acabou'
     : st.problem === 'blocked'

@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { MUSIC_DEFAULTS, normalizeMusic } from '../lib/music';
 import type { AudioItem, HistoryItem, MusicProject, MusicSettings, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
-import { uid } from '../lib/util';
+import { decodeId, uid } from '../lib/util';
 import { blobs } from './idb';
 import { addTombstones, mergeList, mergePrefs, mergeTombstones, pruneTombstones, same, type Tombstones } from './merge';
 
 const KEY_DATA = 'voztune.v2.data';
 const KEY_PREFS = 'voztune.v2.prefs';
 const KEY_OLD_PRESETS = 'voztune.presets.v1';
+/** Lista de projetos que não deu para ler: passa por aqui a caminho do IndexedDB (setAsideBroken). */
+const KEY_BROKEN = 'voztune.v2.quebrado';
+const KEY_BROKEN_SEEN = 'voztune.v2.quebrado.visto';
 
 export interface Data {
   projects: Project[];
@@ -62,6 +65,30 @@ function load<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
+
+/**
+ * Lista de projetos ilegível: tira do lugar antes que o próximo salvamento grave por cima.
+ * Mover (e não copiar) não gasta espaço a mais, então funciona com o localStorage cheio.
+ */
+function setAsideBroken() {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY_DATA);
+    if (!raw) return;
+    try {
+      const v = JSON.parse(raw);
+      if (v && typeof v === 'object' && !Array.isArray(v)) return;
+    } catch { /* ilegível: segue */ }
+    localStorage.removeItem(KEY_DATA);
+    localStorage.setItem(KEY_BROKEN, raw);
+    localStorage.removeItem(KEY_BROKEN_SEEN);
+    console.error('VozTune: a lista de projetos estava ilegível e foi guardada à parte');
+  } catch (e) {
+    console.error('VozTune: não foi possível guardar à parte a lista ilegível', e);
+    try { if (raw) localStorage.setItem(KEY_DATA, raw); } catch { /* armazenamento bloqueado */ }
+  }
+}
+setAsideBroken();
 
 /** Dados lidos (do localStorage ou da cópia de segurança) no formato atual. */
 function normalizeData(d: Partial<Data>): Data {
@@ -135,6 +162,34 @@ export function storageProblem(e: unknown): SaveProblem {
   if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || (err && (err.code === 22 || err.code === 1014))) return 'quota';
   if (name === 'SecurityError') return 'blocked';
   return 'other';
+}
+
+// ------------------------------------------------------------------ lista ilegível guardada à parte
+const BROKEN_PREFIX = '__voztune_quebrado__';
+/** Cópia da lista ilegível que a pessoa ainda não viu (null = nenhuma). */
+let brokenCopy: Blob | null = null;
+export function useBrokenCopy(): Blob | null {
+  return useSyncExternalStore((l) => { statusListeners.add(l); return () => statusListeners.delete(l); }, () => brokenCopy);
+}
+/** Fecha o aviso. A cópia fica guardada. */
+export function dismissBroken() {
+  brokenCopy = null;
+  try { localStorage.setItem(KEY_BROKEN_SEEN, '1'); } catch { /* o aviso volta na próxima visita */ }
+  statusListeners.forEach((l) => l());
+}
+
+/** Passa a lista ilegível do localStorage para o IndexedDB (mais espaço) e prepara o aviso. */
+async function keepBroken() {
+  const raw = localStorage.getItem(KEY_BROKEN);
+  if (raw) {
+    brokenCopy = new Blob([raw], { type: 'application/json' });
+    statusListeners.forEach((l) => l());
+    await blobs.put(BROKEN_PREFIX + Date.now(), brokenCopy);
+    localStorage.removeItem(KEY_BROKEN);
+  } else if (!localStorage.getItem(KEY_BROKEN_SEEN)) {
+    const last = (await blobs.keys()).filter((k) => k.startsWith(BROKEN_PREFIX)).sort().pop();
+    if (last) { brokenCopy = (await blobs.get(last)) || null; statusListeners.forEach((l) => l()); }
+  }
 }
 
 let backupSeq = 0;
@@ -281,13 +336,15 @@ export const actions = {
     await deleteBlob(id);
   },
 
-  createProject(name: string, audioId: string | null): Project {
+  /** `ownsAudio`: o áudio acabou de ser importado para este projeto (não veio da Biblioteca). */
+  createProject(name: string, audioId: string | null, ownsAudio = false): Project {
     const presetId = state.prefs.defaultPreset;
     const now = Date.now();
     const p: Project = {
       id: 'p_' + uid(), name, createdAt: now, updatedAt: now, audioId,
       preset: presetId, settings: presetToSettings(presetId, defaultTune()), autoKey: true, autotuneOn: true, fxOn: true,
       saved: false,
+      ...(ownsAudio && audioId ? { draftAudio: audioId } : {}),
     };
     setData((d) => ({ projects: [p, ...d.projects] }));
     return p;
@@ -311,15 +368,15 @@ export const actions = {
     actions.updateProject(id, name ? { saved: true, name } : { saved: true });
   },
   /**
-   * Apaga um rascunho e o áudio que só ele usava (gravação ou arquivo importado).
-   * Beats e a voz de exemplo ficam na Biblioteca.
+   * Apaga um rascunho e o áudio que nasceu nele (gravação ou arquivo importado), se nada mais
+   * usar. O que já estava na Biblioteca antes do rascunho, os beats e a voz de exemplo ficam.
    */
   async discardDraft(id: string) {
     const p = state.data.projects.find((x) => x.id === id);
     if (!p || isSaved(p)) return;
     const rest = state.data.projects.filter((x) => x.id !== id);
     const orphan = (aid: string | null | undefined) => {
-      if (!aid || rest.some((x) => x.audioId === aid || x.beatId === aid) || state.data.music.some((m) => m.audioId === aid)) return null;
+      if (!aid || aid !== p.draftAudio || rest.some((x) => x.audioId === aid || x.beatId === aid) || state.data.music.some((m) => m.audioId === aid)) return null;
       const a = state.data.audio.find((x) => x.id === aid);
       return a && (a.kind === 'take' || a.kind === 'import') ? a.id : null;
     };
@@ -392,6 +449,8 @@ export const actions = {
       console.error('VozTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
     }
     hasBackup = false;
+    brokenCopy = null;
+    try { localStorage.removeItem(KEY_BROKEN); localStorage.removeItem(KEY_BROKEN_SEEN); } catch { /* bloqueado: nada a apagar */ }
     commit({ data: { projects: [], audio: [], history: [], userPresets: [], music: [], deleted: state.data.deleted }, prefs: { ...DEFAULT_PREFS } });
     saveNow();
     return ok;
@@ -428,6 +487,8 @@ async function deleteBlob(id: string) {
  * (sobras de exclusões que falharam ou de versões antigas) e tira do histórico as
  * exportações cujo arquivo sumiu (não dá mais para baixá-las). Os áudios sem arquivo ficam
  * na lista: os projetos que os usam mostram o aviso de áudio não encontrado.
+ * Se a lista já se perdeu alguma vez (setAsideBroken), nenhum arquivo é apagado: os áudios
+ * dela não aparecem em lugar nenhum, mas ainda podem ser recuperados.
  */
 export async function checkStorage(): Promise<{ removedFiles: number; removedHistory: number; missingAudio: number }> {
   const keys = await blobs.keys();
@@ -436,7 +497,8 @@ export async function checkStorage(): Promise<{ removedFiles: number; removedHis
   // só arquivos do próprio VozTune (a_ áudio, x_ exportação) e com mais de 10 minutos: outra aba
   // aberta pode ter acabado de gravar um arquivo que esta aba ainda não conhece
   const now = Date.now();
-  const orphans = keys.filter((k) => /^[ax]_/.test(k) && !used.has(k) && !writing.has(k) && now - keyTime(k) > ORPHAN_AGE);
+  const lostList = keys.some((k) => k.startsWith(BROKEN_PREFIX)) || !!localStorage.getItem(KEY_BROKEN);
+  const orphans = lostList ? [] : keys.filter((k) => /^[ax]_/.test(k) && !used.has(k) && !writing.has(k) && now - keyTime(k) > ORPHAN_AGE);
   for (const k of orphans) await deleteBlob(k);
   const lost = state.data.history.filter((h) => !have.has(h.blobId) && !writing.has(h.blobId));
   if (lost.length) {
@@ -495,13 +557,14 @@ async function openInTabs(): Promise<Set<string> | null> {
  * os arquivos. A conferência só roda se a lista carregada for a mais nova.
  */
 export const storageReady: Promise<void> = (async () => {
+  try { await keepBroken(); } catch (e) { console.error('VozTune: a lista ilegível não foi para o IndexedDB', e); }
   let rec: 'none' | 'recovered' | 'skipped' | 'error' = 'none';
   try { rec = await recoverBackup(); } catch (e) {
     rec = 'error';
     console.error('VozTune: não foi possível ler a cópia de segurança', e);
   }
   const m = location.hash.match(/^#\/editor\/([^/?]+)/);
-  const open = m ? decodeURIComponent(m[1]) : '';
+  const open = m ? decodeId(m[1]) : '';
   let elsewhere: Set<string> | null = null;
   try { elsewhere = await openInTabs(); } catch (e) { console.warn('VozTune: não deu para ver os projetos abertos em outras abas', e); }
   // sem saber o que está aberto em outras abas, só descarta rascunhos parados há mais de 12 horas

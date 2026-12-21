@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { decodeId } from './util';
 
 export type Route =
   | { page: 'home' }
@@ -10,11 +11,12 @@ export type Route =
 
 function parse(): Route {
   const h = location.hash.replace(/^#\/?/, '');
-  const [a, b] = h.split('/');
+  const [a, rawId] = h.split('/');
+  const b = rawId ? decodeId(rawId) : '';   // endereço quebrado: cai na lista ou no início
   if (a === 'projetos') return { page: 'projects' };
   if (a === 'biblioteca') return { page: 'library' };
-  if (a === 'musica') return b ? { page: 'musicEditor', id: decodeURIComponent(b) } : { page: 'music' };
-  if (a === 'editor' && b) return { page: 'editor', id: decodeURIComponent(b) };
+  if (a === 'musica') return b ? { page: 'musicEditor', id: b } : { page: 'music' };
+  if (a === 'editor' && b) return { page: 'editor', id: b };
   return { page: 'home' };
 }
 

@@ -24,6 +24,7 @@ export interface Project {
   fxOn: boolean;
   beatId?: string | null;  // instrumental para cantar por cima (fica na Biblioteca)
   beatVol?: number;        // dB do beat no fone e na exportação
+  draftAudio?: string;     // áudio que nasceu neste rascunho (some junto se ele for descartado)
   saved?: boolean;         // false = rascunho (só fica se você clicar em Salvar); ausente = salvo
   synth?: SynthPatch;      // synth estilo Moog (som + volumes "na voz" e "teclado")
   synthNotes?: SynthNote[]; // faixa gravada no teclado

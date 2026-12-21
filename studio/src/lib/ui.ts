@@ -32,7 +32,7 @@ export async function startFromFiles(files: FileList | File[]) {
     try {
       const item = await importFile(f);
       if (!first) {
-        const p = actions.createProject(nextName(item.name), item.id);
+        const p = actions.createProject(nextName(item.name), item.id, true);
         first = p.id;
       }
     } catch (e) {

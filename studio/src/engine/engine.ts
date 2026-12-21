@@ -550,11 +550,16 @@ class Engine {
 
   async stopMic() {
     this.micGen++;   // cancela um pedido de microfone que ainda esteja esperando o navegador
-    if (this.recording) await this.stopRecording();
+    // desligar no meio de uma gravação não pode perdê-la: ela é entregue como se tivesse sido parada
+    const deliver = this.onInterruptedTake;
+    const cut = this.recording && !this.finishing;
+    const take = cut ? await this.stopRecording() : null;
+    if (!cut && this.finishing) await this.finishing;
     if (this.beatPlaying) { this.stopBeat(); this.beatPlaying = false; }
     this.releaseStream();
     this.micOn = false;
     this.emit();
+    if (cut) deliver?.(take);
   }
 
   /**
@@ -589,9 +594,20 @@ class Engine {
     this.emit();
   }
 
+  /** Quem recebe a gravação quando o microfone é desligado no meio dela (null = curta demais). */
+  onInterruptedTake: ((buf: AudioBuffer | null) => void) | null = null;
+  /** Gravação terminando agora (quem pediu para parar primeiro é quem recebe a tomada). */
+  finishing: Promise<AudioBuffer | null> | null = null;
+
   /** Para a gravação e devolve a voz crua gravada (mono). */
   async stopRecording(): Promise<AudioBuffer | null> {
-    if (!this.recording || !this.recorder || !this.ctx) return null;
+    if (this.finishing || !this.recording) return null;
+    this.finishing = this.finishRecording();
+    try { return await this.finishing; } finally { this.finishing = null; }
+  }
+
+  private async finishRecording(): Promise<AudioBuffer | null> {
+    if (!this.recorder || !this.ctx) return null;
     await new Promise<void>((resolve) => {
       this.recDone = resolve;
       setTimeout(resolve, 1500);

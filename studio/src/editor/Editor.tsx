@@ -244,13 +244,24 @@ export function Editor({ id }: { id: string }) {
   }, [id]);
 
   // ---------------------------------------------------------------- áudio do projeto
+  const alive = useRef(true);
+  const takeRef = useRef<(buf: AudioBuffer | null) => void>(() => undefined);
+  // fechar ou recarregar a página no meio de uma gravação: o navegador pergunta antes
   useEffect(() => {
+    const ask = (e: BeforeUnloadEvent) => { if (engine.recording) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    engine.onInterruptedTake = (buf) => takeRef.current(buf);
     engine.setVolume(prefs.volume);
     engine.setInputGain(prefs.inputGain);
     engine.setMonitorMic(prefs.monitor);
     engine.setMonitorVolume(prefs.monitorVol);
     engine.init().catch((e) => toast((e as Error).message, 'error', 8000));
     return () => {
+      alive.current = false;
       if (engine.synthRecording) engine.stopSynthRec();
       engine.synthAllOff();
       engine.setSynthNotes([]);
@@ -328,27 +339,36 @@ export function Editor({ id }: { id: string }) {
 
   // ---------------------------------------------------------------- modo
   const setMode = async (m: 'file' | 'mic') => {
+    if (m === 'file' && !buffer && engine.recording) { await engine.stopMic(); return; } // a gravação vira o áudio (onTake)
     if (m === 'file' && !buffer) { toast('Este projeto ainda não tem áudio. Grave pelo microfone ou importe um arquivo.', 'info'); return; }
     await engine.setMode(m);
     setModeState(m);
   };
 
+  /** Troca o áudio do projeto. O desfazer recomeça: as notas editadas eram do áudio antigo. */
+  const swapAudio = (pid: string, aid: string) => {
+    undo.current = { past: [], future: [], last: 0, group: '' };
+    actions.updateProject(pid, { audioId: aid, draftAudio: aid, noteEdits: [] });
+  };
+
   const onTake = async (buf: AudioBuffer) => {
-    if (!project) return;
     const keys = engine.takeKeys(); // teclas tocadas durante a tomada
-    const n = project.audioId ? 2 : 1;
     let item;
     try {
-      item = await saveTake(buf, `${project.name}: tomada ${fmtClock(buf.duration)}`);
+      item = await saveTake(buf, `${project ? project.name : 'Gravação'}: tomada ${fmtClock(buf.duration)}`);
     } catch (e) {
       toast((e as Error).message, 'error', 10000);
       return;
     }
-    if (project.audioId) {
+    // saiu do editor (ou o projeto foi excluído) no meio da gravação: ela fica na Biblioteca
+    if (!project || !alive.current) { toast('A gravação que estava em andamento foi salva na Biblioteca.', 'info', 7000); return; }
+    const had = getState().data.projects.find((x) => x.id === id)?.audioId;
+    const n = had ? 2 : 1;
+    if (had) {
       const ok = await confirmDialog('Usar a gravação nova?', 'Ela substitui o áudio deste projeto. O áudio anterior continua na Biblioteca.', 'Usar gravação nova');
-      if (!ok) { toast('Gravação salva na Biblioteca.'); return; }
+      if (!ok || !alive.current) { toast('Gravação salva na Biblioteca.'); return; }
     }
-    actions.updateProject(project.id, { audioId: item.id, noteEdits: [] });
+    swapAudio(project.id, item.id);
     if (keys) setNotes(keys.target, () => keys.notes, () => keys.bends);
     await engine.stopMic();
     await engine.setMode('file');
@@ -357,11 +377,16 @@ export function Editor({ id }: { id: string }) {
       + (keys ? ` As ${keys.notes.length} notas tocadas viraram a ${trackName(keys.target)}.` : ''));
   };
 
+  takeRef.current = (buf) => {
+    if (buf) void onTake(buf);
+    else if (alive.current) toast('Gravação curta demais.', 'error');
+  };
+
   const replaceAudio = async (f: File) => {
     if (!project) return;
     try {
       const item = await importFile(f);
-      actions.updateProject(project.id, { audioId: item.id, noteEdits: [] });
+      swapAudio(project.id, item.id);
       await engine.setMode('file');
       setModeState('file');
       toast(`Áudio trocado para "${item.name}".`);
@@ -451,6 +476,12 @@ export function Editor({ id }: { id: string }) {
     return () => ro.disconnect();
   }, [project?.id]);
 
+  // O teclado embaixo do gráfico toca o synth (aba Synth) ou escolhe as notas do coro
+  // (aba Voz com o harmonizador no modo Teclado).
+  const keysTarget: KeyTarget = tab === 'synth' ? 'synth' : 'coro';
+  useEffect(() => { engine.setKeyTarget(keysTarget); }, [keysTarget]);
+
+  // daqui para baixo não pode haver hooks: o projeto pode sumir com o editor aberto
   if (!project) {
     return (
       <div className="page">
@@ -463,11 +494,7 @@ export function Editor({ id }: { id: string }) {
     );
   }
 
-  // O teclado embaixo do gráfico toca o synth (aba Synth) ou escolhe as notas do coro
-  // (aba Voz com o harmonizador no modo Teclado).
-  const keysTarget: KeyTarget = tab === 'synth' ? 'synth' : 'coro';
   const showKeys = tab === 'synth' || (tab === 'tune' && s.harmMode === 3);
-  useEffect(() => { engine.setKeyTarget(keysTarget); }, [keysTarget]);
   const trackName = (t: KeyTarget) => (t === 'synth' ? 'faixa do synth' : 'faixa de acordes do coro');
 
   // grava por cima do trecho tocado (o resto da faixa fica)

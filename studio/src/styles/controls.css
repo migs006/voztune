@@ -222,6 +222,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px 
 .save-notice p { margin: 0; flex: 1; }
 .save-notice strong { color: var(--warn); font-weight: 600; }
 .save-notice.failed strong { color: var(--danger); }
+@media (max-width: 720px) { .save-notice.broken { flex-wrap: wrap; } .save-notice.broken p { flex-basis: 100%; } }
 .toasts { position: fixed; z-index: 90; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(400px, calc(100vw - 24px)); pointer-events: none; }
 @media (max-width: 720px) { .toasts { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); } }
 .toast {

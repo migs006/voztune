@@ -123,6 +123,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
   };
 
   const toggleRec = async () => {
+    if (engine.finishing) return; // já está parando
     if (engine.recording) {
       const buf = await engine.stopRecording();
       if (buf) onTake(buf); else toast('Gravação curta demais.', 'error');
