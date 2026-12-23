@@ -142,22 +142,33 @@ function Overview({ d, setInfo }: { d: DeckId; setInfo: Info }) {
 
 // ------------------------------------------------------------------ disco
 function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
-  const mark = useRef<HTMLDivElement>(null), last = useRef<number | null>(null), k = dj.decks[d];
+  const mark = useRef<HTMLDivElement>(null), last = useRef<number | null>(null), moves = useRef<{ t: number; by: number }[]>([]), k = dj.decks[d];
   useFrame(() => { if (mark.current) mark.current.style.transform = `rotate(${dj.decks[d].id ? jogAngle(d) : 0}deg)`; });
   const ang = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
-  const drop = () => { if (last.current !== null) { last.current = null; dj.release(d); } };
+  /** Velocidade da mão ao largar: o quanto girou nos últimos 0,12 s. Mão parada antes de soltar = 0. */
+  const flick = (now: number) => {
+    // em computador lento os avisos do mouse chegam espaçados: usa pelo menos os 3 últimos
+    const all = moves.current, m = all.filter((x, i) => now - x.t < 120 || i >= all.length - 3), sum = m.slice(1).reduce((s, x) => s + x.by, 0);
+    if (m.length < 2) return 0;
+    const gap = (m[m.length - 1].t - m[0].t) / (m.length - 1);
+    if (now - m[m.length - 1].t > Math.max(70, Math.min(200, 1.6 * gap)) || Math.abs(sum) < 0.1) return 0;
+    return ((sum / (2 * Math.PI)) * SPIN) / Math.max(0.02, (m[m.length - 1].t - m[0].t) / 1000);
+  };
+  const drop = (v = 0) => { if (last.current !== null) { last.current = null; dj.release(d, v); } };
   return (
     <div className={cx('jog', k.playing && 'on')} role="img" aria-label={`Disco do deck ${d + 1}`}
-      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Soltou, ela volta a tocar.')}
-      onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); void dj.grab(d).catch(fail); }}
+      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Solte no meio do giro e ele continua no embalo, perdendo força aos poucos. Encoste para parar.')}
+      onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); moves.current = []; void dj.grab(d).catch(fail); }}
       onPointerMove={(e) => {
         if (last.current === null) return;
         const a = ang(e);
         let by = a - last.current;
         if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
         last.current = a;
+        moves.current.push({ t: e.timeStamp, by });
+        if (moves.current.length > 60) moves.current.shift();
         dj.hand(d, (by / (2 * Math.PI)) * SPIN);
-      }} onPointerUp={drop} onPointerCancel={drop}>
+      }} onPointerUp={(e) => drop(flick(e.timeStamp))} onPointerCancel={() => drop()}>
       <div className="jog-disc" ref={mark}><span /></div>
       <div className="jog-hub"><small>Deck</small>{d + 1}</div>
     </div>

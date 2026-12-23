@@ -17,6 +17,7 @@ function djWorkletSource() {
   const HOP = 0.04;      // s entre os pedaços do WSOLA (cada um dura 2 * HOP)
   const SEEK = 0.01;     // procura o melhor encaixe até 10 ms para cada lado
   const FADE = 0.005;    // emenda em qualquer pulo
+  const FLICK = 0.5;     // solto mais devagar que isto (1 = velocidade normal), o disco não embala
   const REPORT = 8;      // blocos entre os avisos de posição
 
   class Deck {
@@ -41,6 +42,8 @@ function djWorkletSource() {
       this.loop = null;                   // { a, b }
       this.inLoop = false;
       this.scratch = false; this.target = 0;
+      this.wantAlign = 0;
+      this.coast = null;                  // disco solto girando no embalo: { v, k, sync, mult }
       this.fx = null;                     // 'roll' | 'rev' | 'brake' (enquanto o pad está apertado)
       this.slip = 0; this.roll = null; this.brake = 1; this.brakeStep = 0;
       this.ola = false; this.gA = 0; this.gB = 0; this.p = 0;
@@ -82,7 +85,8 @@ function djWorkletSource() {
     }
 
     moveTo(p) {
-      if (this.playing || this.scratch) this.cut();
+      if (this.playing || this.scratch || this.coast) this.cut();
+      this.coast = null;
       this.pos = p;
       this.ended = false;
       if (this.loop) this.inLoop = p < this.loop.b;
@@ -104,6 +108,7 @@ function djWorkletSource() {
       if (!this.L || this.playing) return;
       if (this.pos >= this.len) this.pos = 0;
       this.cut();
+      this.coast = null;
       this.playing = true;
       this.ended = false;
     }
@@ -112,6 +117,7 @@ function djWorkletSource() {
       if (!this.playing) return;
       this.endFx();
       this.cut();
+      this.coast = null;
       this.playing = false;
     }
 
@@ -123,6 +129,7 @@ function djWorkletSource() {
     startFx(kind, beats) {
       if (!this.playing || !this.L) return;
       this.endFx();
+      if (this.coast) { this.cut(); this.coast = null; }
       const beat = this.beat || this.fsr * 0.5;
       this.fx = kind;
       this.slip = this.pos;
@@ -132,6 +139,19 @@ function djWorkletSource() {
         this.roll = { a, b: a + len };
       } else if (kind === 'rev') this.cut();
       else if (kind === 'brake') { this.brake = 1; this.brakeStep = this.ratio / (beat * 2); this.ola = false; }
+    }
+
+    /** Solta o disco a `v` (1 = velocidade normal): ele gira no embalo e o atrito traz de volta ao normal, ou para. */
+    throwDisc(v, sync, mult) {
+      this.coast = { v: Math.min(6, Math.max(-6, v)), k: 1 / ((this.playing ? 0.8 : 1.1) * this.sr), sync, mult };
+    }
+
+    /** O embalo acabou: volta a tocar (ou fica parado) de onde está. */
+    endCoast() {
+      const c = this.coast;
+      this.cut();
+      this.coast = null;
+      if (c.sync && this.playing) this.wantAlign = c.mult || 1;   // no próximo bloco, com os dois decks no mesmo instante
     }
 
     /** Solta o efeito: a música volta para onde estaria se nada tivesse acontecido. */
@@ -181,6 +201,23 @@ function djWorkletSource() {
           g = Math.min(1, Math.abs(v) / (0.06 * r));   // disco parado não faz som
           l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
           this.last = this.pos; this.lastV = v; this.lastG = g;
+        } else if (this.coast) {
+          const c = this.coast, rest = this.playing ? this.rate * (1 + this.bend) : 0;
+          c.v += (rest - c.v) * c.k;
+          const v = c.v * r;
+          g = Math.min(1, Math.abs(c.v) / 0.06);
+          l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
+          this.last = this.pos; this.lastV = v; this.lastG = g;
+          this.pos += v;
+          if (this.playing && this.inLoop && this.pos >= this.loop.b) {
+            this.cut();
+            this.pos = this.loop.a + (this.pos - this.loop.a) % (this.loop.b - this.loop.a);
+          }
+          if (this.pos <= 0 && v < 0) { this.pos = 0; this.endCoast(); }
+          else if (this.pos >= this.len - 1) {
+            this.cut(); this.coast = null;
+            if (this.playing) { this.playing = false; this.ended = true; this.pos = this.len; } else this.pos = this.len - 1;
+          } else if (Math.abs(c.v - rest) < 0.02) this.endCoast();
         } else if (this.playing) {
           const rate = this.rate * (1 + this.bend), v = rate * r;
           if (this.fx === 'rev') {
@@ -280,12 +317,13 @@ function djWorkletSource() {
         case 'align': this.align(m.d, m.mult); break;
         case 'fx': if (m.on) d.startFx(m.kind, m.beats); else if (!m.kind || m.kind === d.fx) d.endFx(); break;
         case 'scratch':
-          if (m.on && d.L) { d.endFx(); d.cut(); d.scratch = true; d.target = d.pos; } else if (!m.on && d.scratch) {
+          if (m.on && d.L) { d.endFx(); d.cut(); d.coast = null; d.scratch = true; d.target = d.pos; } else if (!m.on && d.scratch) {
             d.scratch = false; d.cut();
             d.pos = Math.min(Math.max(d.pos, 0), Math.max(0, d.len - 1));
             if (d.loop) d.inLoop = d.pos < d.loop.b;
-            if (m.sync) this.align(m.d, m.mult);
-          }
+            if (Math.abs(m.v || 0) > FLICK) d.throwDisc(m.v, m.sync, m.mult);
+            else if (m.sync) this.align(m.d, m.mult);
+          } else if (!m.on && d.coast) { d.cut(); d.coast = null; }
           break;
         case 'hand': if (d.scratch) d.target = Math.min(Math.max(d.target + m.by * d.fsr, 0), d.len - 1); break;
       }
@@ -298,7 +336,7 @@ function djWorkletSource() {
      */
     align(i, mult) {
       const d = this.d[i], o = this.d[1 - i];
-      if (!d.playing || !o.playing || !d.beat || !o.beat || o.scratch) return;
+      if (!d.playing || !o.playing || !d.beat || !o.beat || o.scratch || o.coast || d.coast) return;
       const m = mult || 1, q = m < 1 ? m : 1;
       let x = (o.phase() * m - d.phase()) / q;
       x = (x - Math.round(x)) * q;
@@ -309,13 +347,14 @@ function djWorkletSource() {
     report() {
       this.port.postMessage({
         type: 'pos', f: this.frame,
-        d: this.d.map((d) => ({ p: d.pos / d.fsr, on: d.playing, end: d.ended, hand: d.scratch, v: d.scratch || !d.playing ? 0 : d.fx === 'rev' ? -d.rate : d.rate * (1 + d.bend) * d.brake })),
+        d: this.d.map((d) => ({ p: d.pos / d.fsr, on: d.playing, end: d.ended, hand: d.scratch, v: d.scratch || d.coast ? d.lastV / d.ratio : !d.playing ? 0 : d.fx === 'rev' ? -d.rate : d.rate * (1 + d.bend) * d.brake })),
       });
       for (const d of this.d) d.ended = false;
     }
 
     process(_in, outputs) {
       const n = outputs[0][0].length;
+      for (let i = 0; i < 2; i++) { const m = this.d[i].wantAlign; if (m) { this.d[i].wantAlign = 0; this.align(i, m); } }
       for (let i = 0; i < 2; i++) this.d[i].render(outputs[i][0], outputs[i][1] || outputs[i][0], n);
       this.frame = typeof currentFrame === 'number' ? currentFrame + n : this.frame + n;
       if (++this.n >= REPORT || this.d[0].ended || this.d[1].ended) { this.n = 0; this.report(); }

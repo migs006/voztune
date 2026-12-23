@@ -131,6 +131,31 @@ console.log('\n== disco (scratch)');
   m.send(0, 'hand', { by: -0.6 }); m.run(0.4);
   check('para trás também', Math.abs(m.deck[0].pos / SR - 4.7) < 0.001);
   m.send(0, 'scratch', { on: false }); check('soltar com o deck parado: fica parado', peak(m.run(0.2)[0], 400) === 0);
+
+  // embalo: solto no meio do giro, o disco continua e vai perdendo força
+  const spin = (v, playing, x = {}) => {
+    const q = mesa(); load(q, 0, sine(300, 30)); q.send(0, 'jump', { at: 12 });
+    if (playing) q.send(0, 'play'); q.run(0.1);
+    q.send(0, 'scratch', { on: true }); q.run(0.05); q.send(0, 'scratch', { on: false, v, ...x });
+    return q;
+  };
+  const steps = (q, n, dt) => Array.from({ length: n }, () => { const a = q.deck[0].pos; q.run(dt); return (q.deck[0].pos - a) / SR / dt; });
+  let q = spin(4, false), s = steps(q, 8, 0.25);
+  check('parado: gira no embalo, sempre mais devagar', s[0] > 3 && s.every((v, i) => !i || v < s[i - 1]) && s[7] > 0.3, s.map((v) => v.toFixed(2)).join(' '));
+  q.run(5); check('e para sozinho, em silêncio', !q.deck[0].coast && !q.deck[0].playing && peak(q.run(0.2)[0], 400) === 0);
+  q = spin(-4, false); s = steps(q, 4, 0.25); check('para trás também gira no embalo', s[0] < -3 && s[3] > s[0] && s[3] < 0);
+  q = spin(4, true); s = steps(q, 18, 0.25); check('tocando: volta à velocidade normal', s[0] > 3 && Math.abs(s[17] - 1) < 0.03 && !q.deck[0].coast && q.deck[0].playing, s.map((v) => v.toFixed(2)).join(' '));
+  q = spin(-3, true); const back = q.run(5)[0]; check('jogado para trás tocando: vai, volta e segue, sem estalo', q.deck[0].playing && !q.deck[0].coast && jumpy(back) < 0.09, jumpy(back).toFixed(3));
+  q = spin(0.3, false); const p0 = q.deck[0].pos; q.run(0.3); check('soltar devagar não embala', q.deck[0].pos === p0);
+  q = spin(4, false); q.run(0.2); q.send(0, 'scratch', { on: true }); q.run(0.1); const p1 = q.deck[0].pos; q.run(0.3); check('encostar no disco segura na hora', Math.abs(q.deck[0].pos - p1) < 2);
+  q = spin(4, false); q.run(0.2); q.send(0, 'play'); q.run(0.05); check('Tocar no meio do embalo toca normal', !q.deck[0].coast && Math.abs(steps(q, 1, 0.2)[0] - 1) < 0.01);
+  q = spin(4, false); q.run(0.2); q.send(0, 'jump', { at: 3 }); q.run(0.2); check('pular no meio do embalo para no lugar certo', Math.abs(q.deck[0].pos / SR - 3) < 1e-6);
+  q = spin(6, true); q.send(0, 'jump', { at: 29 }); q.send(0, 'scratch', { on: true }); q.send(0, 'scratch', { on: false, v: 6 }); q.run(1); check('embalo até o fim da música: termina', !q.deck[0].playing && !q.deck[0].coast);
+  q = spin(-6, false); q.send(0, 'jump', { at: 0.5 }); q.send(0, 'scratch', { on: true }); q.send(0, 'scratch', { on: false, v: -6 }); q.run(1); check('embalo até o começo: para no zero', q.deck[0].pos === 0 && !q.deck[0].coast);
+  q = spin(1, true); q.send(0, 'loop', { on: true, a: 12, b: 13 }); q.send(0, 'scratch', { on: true }); q.send(0, 'scratch', { on: false, v: 5 }); q.run(4); check('embalo dentro do loop não escapa dele', q.deck[0].pos >= 12 * SR && q.deck[0].pos <= 13 * SR);
+  q = mesa(); for (const d of [0, 1]) { load(q, d, clicks(120, 30)); q.send(d, 'play'); } q.run(1);
+  q.send(0, 'scratch', { on: true }); q.run(0.1); q.send(0, 'scratch', { on: false, v: 3.3, sync: true, mult: 1 }); q.run(5);
+  const ph = q.deck.map((d) => d.phase()), dp = ph[0] - ph[1]; check('com Sync, acaba o embalo já na batida do outro', !q.deck[0].coast && Math.abs(dp - Math.round(dp)) < 1e-3, String(dp));
 }
 
 console.log('\n== sincronia');

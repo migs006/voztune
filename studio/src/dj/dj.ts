@@ -219,7 +219,7 @@ class Dj {
     if (!this.ctx || !k.v) return k.p;
     let p = k.p + clamp(this.ctx.currentTime - k.f / this.ctx.sampleRate, 0, 0.25) * k.v;
     if (k.loop && k.p < k.loop.b && p >= k.loop.b) p -= k.loop.b - k.loop.a;
-    return Math.min(p, k.duration);
+    return clamp(p, 0, k.duration);
   }
   /** BPM que está saindo, já com a velocidade. */
   bpm(d: DeckId) { const k = this.decks[d]; return k.track.bpm * (1 + k.tempo / 100); }
@@ -492,7 +492,8 @@ class Dj {
   async grab(d: DeckId) { if (!this.decks[d].id) return; await this.wake(); this.post(d, 'scratch', { on: true }); }
   /** Move a mão: `by` segundos de música. */
   hand(d: DeckId, by: number) { this.post(d, 'hand', { by }); }
-  release(d: DeckId) { this.post(d, 'scratch', { on: false, ...this.syncMsg(d) }); }
+  /** Solta o disco. `v`: velocidade em que a mão largou (1 = normal); com força, ele segue girando e vai perdendo o embalo. */
+  release(d: DeckId, v = 0) { this.post(d, 'scratch', { on: false, v, ...this.syncMsg(d) }); }
   /** Empurra (ou segura) de leve a música para acertar a batida, sem parar. */
   bend(d: DeckId, v: number) { this.post(d, 'bend', { v }); }
 

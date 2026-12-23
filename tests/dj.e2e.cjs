@@ -237,6 +237,10 @@ function beatWav(bpm, sec, off) {
   for (let a = 0; a <= 90; a += 5) await page.mouse.move(cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180));
   await wait(200); await page.mouse.up(); await wait(100);
   check('girar o disco 1/4 de volta anda 0,45 s', Math.abs(await dj('dj.pos(0)') - 10.45) < 0.05, String(await dj('dj.pos(0)')));
+  const flick = async () => { await page.mouse.move(cx, cy - r); await page.mouse.down(); for (let a = 0; a <= 240; a += 30) await page.mouse.move(cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)); await page.mouse.up(); };
+  await flick(); const run = []; for (let i = 0; i < 5; i++) { const a = await dj('[dj.pos(0), dj.ctx.currentTime]'); await wait(300); const b = await dj('[dj.pos(0), dj.ctx.currentTime]'); run.push((b[0] - a[0]) / (b[1] - a[1])); }
+  check('solto no meio do giro, o disco segue e vai perdendo força', run[0] > 0.6 && run.every((v, i) => !i || v < run[i - 1]), run.map((v) => v.toFixed(2)).join(' '));
+  await wait(3500); const p9 = await dj('dj.pos(0)'); await wait(300); check('e para sozinho', await dj('dj.pos(0)') === p9);
   await page.evaluate(() => window.__youtune.dj.setX(-100)); await wait(400);
   check('crossfader no deck 1 (parado): silêncio, com o 2 tocando', await dj('k[1].playing') && await page.evaluate(async () => { let m = 0; for (let i = 0; i < 30; i++) { m = Math.max(m, window.__youtune.dj.masterLevel()); await new Promise((r) => setTimeout(r, 25)); } return m < 0.002; }));
   await page.locator('.dj-x .fader').dblclick(); check('duplo clique centraliza', await dj('dj.x') === 0);
