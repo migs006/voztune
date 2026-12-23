@@ -198,27 +198,34 @@ function beatWav(bpm, sec, off) {
   fs.writeFileSync(f2, beatWav(120, 3, 0)); fs.writeFileSync(f3, beatWav(120, 61, 0));
   await deck(1).getByRole('button', { name: 'Sons', exact: true }).click();
   const pads = await deck(1).locator('.pad').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label')));
-  check('4 sons prontos e 4 lugares vazios', pads.join('|') === 'Tocar Corneta|Tocar Sirene|Tocar Subida|Tocar Impacto|Colocar um som no pad 5|Colocar um som no pad 6|Colocar um som no pad 7|Colocar um som no pad 8', pads.join('|'));
-  await btn('Colocar um som no pad 5').first().click();
-  await page.setInputFiles('input[aria-label="Arquivo do pad 5"]', f2);
+  check('8 sons prontos e 4 lugares vazios', pads.join('|') === 'Tocar Corneta|Tocar Sirene|Tocar Subida|Tocar Impacto|Tocar Trovão|Tocar Águia|Tocar Espada|Tocar Risada|Colocar um som no pad 9|Colocar um som no pad 10|Colocar um som no pad 11|Colocar um som no pad 12', pads.join('|'));
+  await page.evaluate(() => document.activeElement.blur());
+  for (const [i, key] of [[4, 'z'], [5, 'x'], [6, 'c'], [7, 'v']]) {
+    const name = await dj(`dj.getSound(${i}).then(({ buf }) => { const x = buf.getChannelData(0); let pk = 0, on = 0; for (const v of x) pk = Math.max(pk, Math.abs(v)); while (Math.abs(x[on]) < pk * 0.25) on++; return [buf.duration, pk, on / buf.sampleRate]; })`);
+    await page.keyboard.down(key); const v = await level(-1, 500); await page.keyboard.up(key);
+    check(`tecla ${key.toUpperCase()} toca ${['Trovão', 'Águia', 'Espada', 'Risada'][i - 4]}, forte e sem demora`, v > 0.1 && name[1] > 0.7 && name[1] < 1.05 && name[2] < 0.2, `${v.toFixed(2)} ${name.map((q) => q.toFixed(2))}`);
+    await set(`dj.stopSound(${i})`); await wait(120);
+  }
+  await btn('Colocar um som no pad 9').first().click();
+  await page.setInputFiles('input[aria-label="Arquivo do pad 9"]', f2);
   await deck(1).getByRole('button', { name: 'Tocar Meu grito' }).waitFor();
   await deck(1).getByRole('button', { name: 'Tocar Meu grito' }).click();
-  check('o som escolhido toca', await level(-1) > 0.1 && await dj('dj.soundOn(4)'));
+  check('o som escolhido toca', await level(-1) > 0.1 && await dj('dj.soundOn(8)'));
   await deck(1).getByRole('button', { name: 'Tocar Meu grito' }).click(); await wait(250);
-  check('apertar de novo para o som comprido', !(await dj('dj.soundOn(4)')) && await level(-1, 400) < 0.002);
+  check('apertar de novo para o som comprido', !(await dj('dj.soundOn(8)')) && await level(-1, 400) < 0.002);
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press('Shift+1'); await wait(200);
-  check('Shift+1 toca o pad 5', await dj('dj.soundOn(4)'));
-  await btn('Colocar um som no pad 6').first().click();
-  await page.setInputFiles('input[aria-label="Arquivo do pad 6"]', f3);
+  check('Shift+1 toca o pad 9', await dj('dj.soundOn(8)'));
+  await btn('Colocar um som no pad 10').first().click();
+  await page.setInputFiles('input[aria-label="Arquivo do pad 10"]', f3);
   await page.locator('.toast', { hasText: 'mais de 60 segundos' }).waitFor();
-  check('som longo demais é recusado com aviso', await dj('dj.slot(5)') === null && !(await page.evaluate(() => window.__youtune.getState().data.audio.some((a) => a.name === 'Longo'))));
+  check('som longo demais é recusado com aviso', await dj('dj.slot(9)') === null && !(await page.evaluate(() => window.__youtune.getState().data.audio.some((a) => a.name === 'Longo'))));
   await shot('dj-sons');
   await deck(2).getByRole('button', { name: 'Sons', exact: true }).click();
-  await deck(2).getByRole('button', { name: 'Trocar o som do pad 5' }).click();
+  await deck(2).getByRole('button', { name: 'Trocar o som do pad 9' }).click();
   await btn('Tirar deste pad').click();
-  check('tirar do pad não apaga da Biblioteca', await dj('dj.slot(4)') === null && await page.evaluate(() => window.__youtune.getState().data.audio.some((a) => a.name === 'Meu grito' && a.kind === 'sound')));
-  await deck(2).getByRole('button', { name: 'Colocar um som no pad 5' }).click();
+  check('tirar do pad não apaga da Biblioteca', await dj('dj.slot(8)') === null && await page.evaluate(() => window.__youtune.getState().data.audio.some((a) => a.name === 'Meu grito' && a.kind === 'sound')));
+  await deck(2).getByRole('button', { name: 'Colocar um som no pad 9' }).click();
   await page.locator('.beat-pick', { hasText: 'Meu grito' }).click();
   await set('dj.setPads(0, "hot"); dj.setPads(1, "hot"); dj.clearHot(0, 0); k[0].track.hot[0] = ' + hot + '; dj.setGrid(0, {}); await dj.play(1);');
   await wait(300);
@@ -270,7 +277,7 @@ function beatWav(bpm, sec, off) {
   await deck(1).getByRole('button', { name: 'Escolher música' }).click();
   await page.locator('.beat-pick', { hasText: 'Batida de cento' }).click();
   await page.waitForFunction(() => window.__youtune.dj.decks[0].duration > 0);
-  check('som do pad continua depois de recarregar', await dj('dj.slot(4) && dj.slot(4).name') === 'Meu grito');
+  check('som do pad continua depois de recarregar', await dj('dj.slot(8) && dj.slot(8).name') === 'Meu grito');
   check('hot cue e batida guardados com a música', Math.abs(await dj('k[0].track.hot[0]') - hot) < 1e-9 && await dj('k[0].track.bpm') === 120);
 
   console.log('\n== a mesa inteira na tela, sem rolar');

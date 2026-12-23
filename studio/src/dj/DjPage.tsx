@@ -7,7 +7,7 @@ import type { ControlDef } from '../lib/controls';
 import { ACCEPT, MAX_SOUND, importFile } from '../lib/media';
 import { clamp, cx, fmtClock } from '../lib/util';
 import { useStore } from '../store/store';
-import { EQ_MIN, FX_BEATS, PADS, PAD_FX, PAD_JUMPS, SPIN, TEMPO_RANGES, dj, type DeckId, type FxType, type PadMode } from './dj';
+import { EQ_MIN, FX_BEATS, PADS, SOUNDS, PAD_FX, PAD_JUMPS, SPIN, TEMPO_RANGES, dj, type DeckId, type FxType, type PadMode } from './dj';
 import { DECK_COLOR, HOT, HOT_VARS, drawOverview, drawWave, jogAngle, useFrame } from './draw';
 import { DEMOS, SAMPLES } from './sounds';
 
@@ -169,10 +169,10 @@ const MODES: { value: PadMode; label: string; help: string }[] = [
   { value: 'hot', label: 'Hot cue', help: 'Hot cue: aperte um pad vazio para marcar o ponto onde a música está. Aperte de novo para voltar a ele na hora. O × apaga a marca. As marcas ficam guardadas com a música.' },
   { value: 'fx', label: 'Efeitos', help: 'Efeitos: valem enquanto você segura o pad. Ao soltar, a música volta para onde estaria, sem sair do ritmo.' },
   { value: 'jump', label: 'Pular', help: 'Pular: anda para trás ou para a frente um número certo de batidas, sem sair do ritmo.' },
-  { value: 'sampler', label: 'Sons', help: 'Sons: tocam por cima da música. Os 4 de baixo são seus: clique em um vazio para colocar um arquivo (MP3, WAV…). Os de mais de 2 segundos param se você apertar de novo.' },
+  { value: 'sampler', label: 'Sons', help: 'Sons: tocam por cima da música. Os 4 da última fileira são seus: clique em um vazio para colocar um arquivo (MP3, WAV…). Os de mais de 2 segundos param se você apertar de novo.' },
 ];
 function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: number) => void }) {
-  const k = dj.decks[d], keys = d === 0 ? '1234' : '7890';
+  const k = dj.decks[d], sounds = k.pads === 'sampler', keys = d === 0 ? '1234ZXCV' : '7890NM,.';
   const face = (i: number): { main: ReactNode; sub: string; on: boolean; label: string } => {
     if (k.pads === 'hot') {
       const t = k.track.hot[i];
@@ -190,15 +190,15 @@ function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: nu
   return (
     <div className="dj-pads-box" {...tip(setInfo, MODES.find((m) => m.value === k.pads)!.help)}>
       <Seg<PadMode> label={`Função dos pads do deck ${d + 1}`} value={k.pads} onChange={(v) => { dj.setPads(d, v); setInfo(MODES.find((m) => m.value === v)!.help); }} options={MODES} />
-      <div className="dj-pads" role="group" aria-label={`Pads do deck ${d + 1}`}>
-        {HOT.split('').map((_, i) => {
+      <div className={cx('dj-pads', sounds && 'sounds')} role="group" aria-label={`Pads do deck ${d + 1}`}>
+        {Array.from({ length: sounds ? SOUNDS : PADS }, (_, i) => {
           const f = face(i), mine = k.pads === 'sampler' && i >= SAMPLES.length, empty = mine && !dj.slot(i);
           return (
             <div key={i} className="pad-wrap" onDrop={mine ? (e) => { const x = e.dataTransfer.files[0]; if (x) { e.preventDefault(); e.stopPropagation(); void loadSound(i, x); } } : undefined}>
               <button type="button" className={cx('pad', f.on && 'on', k.pads === 'hot' && 'hot', (k.pads === 'fx' || k.pads === 'sampler') && 'word', empty && 'empty')} title={mine && !empty ? dj.slot(i)!.name : undefined} disabled={off} aria-label={f.label}
                 style={k.pads === 'hot' ? { ['--pad' as string]: `var(${HOT_VARS[i]})` } : undefined} {...(empty ? { onClick: () => onSlot(i) } : hold(() => dj.padDown(d, i), () => dj.padUp(d, i)))}>
                 <b>{f.main}</b>{f.sub && <span>{f.sub}</span>}
-                {i < 4 && <kbd className="dj-kbd">{keys[i]}</kbd>}
+                {i < (sounds ? 8 : 4) && <kbd className="dj-kbd">{keys[i]}</kbd>}
               </button>
               {k.pads === 'hot' && f.on && <button type="button" className="pad-x" aria-label={`Apagar hot cue ${HOT[i]}`} title="Apagar" onClick={() => dj.clearHot(d, i)}><Icon name="close" size={11} stroke={2.2} /></button>}
               {mine && !empty && <button type="button" className="pad-x" aria-label={`Trocar o som do pad ${i + 1}`} title="Trocar ou tirar" onClick={() => onSlot(i)}><Icon name="edit" size={11} stroke={1.8} /></button>}
@@ -487,6 +487,7 @@ function Help({ onClose }: { onClose: () => void }) {
             <tr><td>Loop de 4 batidas / sair</td><td><kbd className="kbd">E</kbd></td><td><kbd className="kbd">I</kbd></td></tr>
             <tr><td>Loop ½ e 2×</td><td><kbd className="kbd">R</kbd> <kbd className="kbd">T</kbd></td><td><kbd className="kbd">U</kbd> <kbd className="kbd">Y</kbd></td></tr>
             <tr><td>Cortar o volume</td><td><kbd className="kbd">S</kbd></td><td><kbd className="kbd">L</kbd></td></tr>
+            <tr><td>Sons da fileira do meio</td><td><kbd className="kbd">Z</kbd> a <kbd className="kbd">V</kbd></td><td><kbd className="kbd">N</kbd> a <kbd className="kbd">.</kbd></td></tr>
             <tr><td>Pads de cima (com Shift, os de baixo)</td><td><kbd className="kbd">1</kbd> a <kbd className="kbd">4</kbd></td><td><kbd className="kbd">7</kbd> a <kbd className="kbd">0</kbd></td></tr>
           </tbody></table></div>
       </div>
@@ -516,6 +517,7 @@ type Act = 'cue' | 'play' | 'loop' | 'half' | 'double' | 'cut' | number;
 const KEYS: Record<string, [DeckId, Act]> = {
   KeyE: [0, 'loop'], KeyR: [0, 'half'], KeyT: [0, 'double'], KeyS: [0, 'cut'], KeyI: [1, 'loop'], KeyU: [1, 'half'], KeyY: [1, 'double'], KeyL: [1, 'cut'],
   KeyQ: [0, 'cue'], KeyW: [0, 'play'], KeyO: [1, 'cue'], KeyP: [1, 'play'],
+  KeyZ: [0, 4], KeyX: [0, 5], KeyC: [0, 6], KeyV: [0, 7], KeyN: [1, 4], KeyM: [1, 5], Comma: [1, 6], Period: [1, 7],   // só na aba Sons
   Digit1: [0, 0], Digit2: [0, 1], Digit3: [0, 2], Digit4: [0, 3], Digit7: [1, 0], Digit8: [1, 1], Digit9: [1, 2], Digit0: [1, 3],
 };
 type Tab = '0' | 'mix' | '1';
@@ -533,9 +535,9 @@ export function DjPage() {
     const held = new Map<string, Act>();
     const down = (e: KeyboardEvent) => {
       const k = KEYS[e.code], t = e.target as HTMLElement | null;
-      if (!k || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim') || t?.closest('input, select, textarea')) return;
+      if (!k || (typeof k[1] === 'number' && k[1] > 3 && dj.decks[k[0]].pads !== 'sampler') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim') || t?.closest('input, select, textarea')) return;
       e.preventDefault();
-      const [d] = k, x = dj.decks[d], act = typeof k[1] === 'number' && e.shiftKey ? k[1] + PADS / 2 : k[1];
+      const [d] = k, x = dj.decks[d], act = typeof k[1] === 'number' && k[1] < 4 && e.shiftKey ? k[1] + (x.pads === 'sampler' ? SAMPLES.length : PADS / 2) : k[1];
       held.set(e.code, act);
       if (act === 'cue') void dj.cueDown(d).catch(fail);
       else if (act === 'play') void dj.play(d).catch(fail);

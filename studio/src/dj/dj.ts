@@ -8,6 +8,7 @@
  * Quem lê a música (cue, loop, velocidade, scratch, sincronia) é o js/dj-worklet.js.
  * A mesa usa um AudioContext próprio, separado do editor de voz e da seção Música.
  */
+import { engine } from '../engine/engine';
 import { loadWorklet, supported } from '../engine/dsp';
 import { loadBuffer, mixdown } from '../lib/media';
 import type { AudioItem, DjTrack } from '../lib/types';
@@ -28,6 +29,8 @@ export const PAD_FX: { name: string; kind: PadFx; beats?: number }[] = [
 ];
 export const PAD_JUMPS = [-1, -4, -8, -16, 1, 4, 8, 16];
 export const PADS = 8;
+/** Na aba Sons são três fileiras: 8 sons prontos e 4 da pessoa. */
+export const SOUNDS = SAMPLES.length + 4;
 const MAX_MIN = 20;                         // minutos: a música inteira fica na memória
 export const SPIN = 1.8;                    // s de música por volta do disco (33 1/3 rpm)
 const PEAK_RATE = 150;                      // picos por segundo do gráfico
@@ -640,7 +643,7 @@ class Dj {
   }
   setSlot(i: number, id: string | null) {
     this.stopSound(i);
-    const l = Array.from({ length: PADS - SAMPLES.length }, (_, k) => getState().prefs.djSounds?.[k] ?? null);
+    const l = Array.from({ length: SOUNDS - SAMPLES.length }, (_, k) => getState().prefs.djSounds?.[k] ?? null);
     l[i - SAMPLES.length] = id;
     actions.setPrefs({ djSounds: l });
     this.warmSounds();
@@ -655,7 +658,13 @@ class Dj {
     if (!p) {
       p = (async () => {
         if (!a) {
-          const sr = 44100, x = SAMPLES[i].make(sr), buf = new AudioBuffer({ length: x.length, sampleRate: sr, numberOfChannels: 1 });
+          const { make, url } = SAMPLES[i];
+          if (url) {
+            const r = await fetch(url).catch(() => null);
+            if (!r?.ok) throw new Error(`O som "${SAMPLES[i].name}" não carregou. Confira a internet e tente de novo.`);
+            return { buf: await engine.decode(await r.arrayBuffer()), g: 0.7 };
+          }
+          const sr = 44100, x = make!(sr), buf = new AudioBuffer({ length: x.length, sampleRate: sr, numberOfChannels: 1 });
           buf.getChannelData(0).set(x);
           return { buf, g: 0.7 };
         }
@@ -669,10 +678,11 @@ class Dj {
     }
     return p;
   }
-  /** Deixa os sons da pessoa prontos (sem atraso no primeiro toque) e solta os que saíram dos pads. */
+  /** Deixa os sons gravados e os da pessoa prontos (sem atraso no primeiro toque) e solta os que saíram dos pads. */
   warmSounds() {
+    SAMPLES.forEach((s, i) => { if (s.url) this.getSound(i)?.catch(() => { /* tenta de novo ao tocar */ }); });
     const ids = new Set<string>();
-    for (let i = SAMPLES.length; i < PADS; i++) { const a = this.slot(i); if (a) { ids.add(a.id); this.getSound(i)?.catch((e) => console.warn('YouTune: som do pad não abriu', e)); } }
+    for (let i = SAMPLES.length; i < SOUNDS; i++) { const a = this.slot(i); if (a) { ids.add(a.id); this.getSound(i)?.catch((e) => console.warn('YouTune: som do pad não abriu', e)); } }
     for (const k of [...this.sounds.keys()]) if (k.length > 2 && !ids.has(k)) this.sounds.delete(k);
   }
   private stopSound(i: number) {

@@ -121,6 +121,12 @@
 .pad.word b { font-size: 12px; font-weight: 500; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .pad.empty { border-style: dashed; background: none; box-shadow: none; }
 .pad.empty b { display: block; height: 15px; }
+.dj-pads.sounds { gap: 4px 6px; }
+.dj-pads.sounds .pad { height: calc((2 * var(--pad-h) - 2px) / 3); padding: 0 2px; }
+.dj-pads.sounds .pad.word b { -webkit-line-clamp: 1; }
+.dj-pads.sounds .pad.empty { display: flex; align-items: center; justify-content: center; }
+.dj-pads.sounds .pad.empty b { height: 13px; }
+.dj-pads.sounds .pad .dj-kbd { bottom: 1px; right: 3px; }
 .pad:active:not(:disabled) { scale: 0.96; }
 .pad:active:not(:disabled), .pad.on { border-color: var(--pad); background: color-mix(in srgb, var(--pad) 18%, var(--bg-2)); color: var(--text-2); }
 .pad.hot.on b { color: var(--pad); }
@@ -232,6 +238,7 @@
 /* tela estreita: as ondas ficam em cima e a mesa vira três abas */
 @media (max-width: 940px) {
   .page.dj { --jog: 190px; --pad-h: 52px; --round: 58px; --wave-h: 60px; padding: 14px 12px 0; gap: 10px; }
+  .dj-pads.sounds { gap: 6px; } .dj-pads.sounds .pad { height: 44px; }
   .dj-tabs { display: block; }
   .dj-tabs .seg { display: flex; } .dj-tabs .seg button { flex: 1; justify-content: center; height: 34px; }
   .dj-console { grid-template-columns: minmax(0, 1fr); }
