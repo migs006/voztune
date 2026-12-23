@@ -206,6 +206,19 @@ function beatWav(bpm, sec, off) {
     check(`tecla ${key.toUpperCase()} toca ${['Trovão', 'Águia', 'Espada', 'Risada'][i - 4]}, forte e sem demora`, v > 0.1 && name[1] > 0.7 && name[1] < 1.05 && name[2] < 0.2, `${v.toFixed(2)} ${name.map((q) => q.toFixed(2))}`);
     await set(`dj.stopSound(${i})`); await wait(120);
   }
+  // trocar um som que já vem na mesa
+  await deck(1).getByRole('button', { name: 'Tocar Risada' }).hover();
+  await deck(1).getByRole('button', { name: 'Trocar o som do pad 8' }).click();
+  const f4 = path.join(dir, 'Minha risada.wav'); fs.copyFileSync(f2, f4);
+  await page.setInputFiles('input[aria-label="Arquivo do pad 8"]', f4);
+  await deck(1).getByRole('button', { name: 'Tocar Minha risada' }).waitFor();
+  await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('v'); await wait(150);
+  check('som da mesa trocado pelo da pessoa, com os 4 lugares ainda livres', await dj('dj.soundOn(7) && dj.voices.get(7).src.buffer.duration > 2.9') && await deck(1).locator('.pad.empty').count() === 4 && await deck(1).locator('.pad').count() === 12);
+  await shot('dj-troca');
+  await deck(1).getByRole('button', { name: 'Trocar o som do pad 8' }).click(); await btn('Voltar para "Risada"').click();
+  await page.keyboard.press('v'); await wait(150);
+  check('volta ao som original', await deck(1).getByRole('button', { name: 'Tocar Risada' }).count() === 1 && await dj('dj.voices.get(7).src.buffer.duration < 2.5'));
+  await set('dj.stopSound(7); dj.setSlot(6, window.__youtune.getState().data.audio.find((a) => a.name === "Minha risada").id)'); await wait(150);
   await btn('Colocar um som no pad 9').first().click();
   await page.setInputFiles('input[aria-label="Arquivo do pad 9"]', f2);
   await deck(1).getByRole('button', { name: 'Tocar Meu grito' }).waitFor();
@@ -281,6 +294,7 @@ function beatWav(bpm, sec, off) {
   await deck(1).getByRole('button', { name: 'Escolher música' }).click();
   await page.locator('.beat-pick', { hasText: 'Batida de cento' }).click();
   await page.waitForFunction(() => window.__youtune.dj.decks[0].duration > 0);
+  check('som trocado continua trocado depois de recarregar', await dj('dj.slot(6) && dj.slot(6).name') === 'Minha risada');
   check('som do pad continua depois de recarregar', await dj('dj.slot(8) && dj.slot(8).name') === 'Meu grito');
   check('hot cue e batida guardados com a música', Math.abs(await dj('k[0].track.hot[0]') - hot) < 1e-9 && await dj('k[0].track.bpm') === 120);
 

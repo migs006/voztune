@@ -40,6 +40,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'dark',
   synthPage: null,
   djSounds: [null, null, null, null],
+  djStock: [],
   callDeviceId: '',
 };
 

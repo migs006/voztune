@@ -639,21 +639,22 @@ class Dj {
   onError: ((e: unknown) => void) | null = null;
   /** Som da pessoa no pad `i` (4 a 7), se houver e ainda estiver na Biblioteca. */
   slot(i: number): AudioItem | null {
-    const id = getState().prefs.djSounds?.[i - SAMPLES.length];
+    const { djSounds, djStock } = getState().prefs, id = i < SAMPLES.length ? djStock?.[i] : djSounds?.[i - SAMPLES.length];
     return (id && getState().data.audio.find((a) => a.id === id)) || null;
   }
   setSlot(i: number, id: string | null) {
     this.stopSound(i);
-    const l = Array.from({ length: SOUNDS - SAMPLES.length }, (_, k) => getState().prefs.djSounds?.[k] ?? null);
-    l[i - SAMPLES.length] = id;
-    actions.setPrefs({ djSounds: l });
+    const { djSounds, djStock } = getState().prefs, stock = i < SAMPLES.length, from = stock ? djStock : djSounds;
+    const l = Array.from({ length: stock ? SAMPLES.length : SOUNDS - SAMPLES.length }, (_, k) => from?.[k] ?? null);
+    l[stock ? i : i - SAMPLES.length] = id;
+    actions.setPrefs(stock ? { djStock: l } : { djSounds: l });
     this.warmSounds();
     this.emit();
   }
   soundOn(i: number) { return this.voices.has(i); }
 
   private getSound(i: number) {
-    const a = i < SAMPLES.length ? null : this.slot(i), key = a ? a.id : String(i);
+    const a = this.slot(i), key = a ? a.id : String(i);
     if (i >= SAMPLES.length && !a) return null;
     let p = this.sounds.get(key);
     if (!p) {
@@ -681,9 +682,9 @@ class Dj {
   }
   /** Deixa os sons gravados e os da pessoa prontos (sem atraso no primeiro toque) e solta os que saíram dos pads. */
   warmSounds() {
-    SAMPLES.forEach((s, i) => { if (s.url) this.getSound(i)?.catch(() => { /* tenta de novo ao tocar */ }); });
+    SAMPLES.forEach((s, i) => { if (s.url && !this.slot(i)) this.getSound(i)?.catch(() => { /* tenta de novo ao tocar */ }); });
     const ids = new Set<string>();
-    for (let i = SAMPLES.length; i < SOUNDS; i++) { const a = this.slot(i); if (a) { ids.add(a.id); this.getSound(i)?.catch((e) => console.warn('YouTune: som do pad não abriu', e)); } }
+    for (let i = 0; i < SOUNDS; i++) { const a = this.slot(i); if (a) { ids.add(a.id); this.getSound(i)?.catch((e) => console.warn('YouTune: som do pad não abriu', e)); } }
     for (const k of [...this.sounds.keys()]) if (k.length > 2 && !ids.has(k)) this.sounds.delete(k);
   }
   private stopSound(i: number) {

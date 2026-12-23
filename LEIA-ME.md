@@ -317,6 +317,7 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
 - **Sons:** 8 prontos (corneta, sirene, subida, impacto, trovão, águia, espada e risada; os 4 últimos são
   gravações em domínio público, ver `studio/src/dj/sons/ORIGEM.md`) e 4 lugares para os seus: clique em um pad vazio e
   escolha um MP3, WAV, M4A, OGG ou FLAC de até 60 segundos. Eles valem nos dois decks e ficam na Biblioteca.
+  O lápis (ao passar o mouse no pad) põe um som seu no lugar de um dos prontos.
 - **Mixer:** ganho, agudo, médio, grave, filtro e volume por canal, **Cortar** (tira e devolve o volume na hora), crossfader, volume geral, microfone,
   **Troca o grave sozinho** e **Filtro com eco**.
 - **Efeitos no ritmo:** Eco, Delay, Reverb e Flanger no tempo da batida, e **Sair com eco**.
@@ -401,7 +402,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 72 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 75 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

@@ -180,7 +180,7 @@ const MODES: { value: PadMode; label: string; help: string }[] = [
   { value: 'hot', label: 'Hot cue', help: 'Hot cue: aperte um pad vazio para marcar o ponto onde a música está. Aperte de novo para voltar a ele na hora. O × apaga a marca. As marcas ficam guardadas com a música.' },
   { value: 'fx', label: 'Efeitos', help: 'Efeitos: valem enquanto você segura o pad. Ao soltar, a música volta para onde estaria, sem sair do ritmo.' },
   { value: 'jump', label: 'Pular', help: 'Pular: anda para trás ou para a frente um número certo de batidas, sem sair do ritmo.' },
-  { value: 'sampler', label: 'Sons', help: 'Sons: tocam por cima da música. Os 4 da última fileira são seus: clique em um vazio para colocar um arquivo (MP3, WAV…). Os de mais de 2 segundos param se você apertar de novo.' },
+  { value: 'sampler', label: 'Sons', help: 'Sons: tocam por cima da música. Os 4 da última fileira são seus: clique em um vazio para colocar um arquivo (MP3, WAV…). O lápis troca qualquer som por um seu. Os de mais de 2 segundos param se você apertar de novo.' },
 ];
 function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: number) => void }) {
   const k = dj.decks[d], sounds = k.pads === 'sampler', keys = d === 0 ? '1234ZXCV' : '7890NM,.';
@@ -191,7 +191,7 @@ function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: nu
     }
     if (k.pads === 'jump') { const b = PAD_JUMPS[i]; return { main: (b > 0 ? '+' : '−') + Math.abs(b), sub: Math.abs(b) === 1 ? 'batida' : 'batidas', on: false, label: `Pular ${b} batidas` }; }
     if (k.pads === 'sampler') {
-      const name = i < SAMPLES.length ? SAMPLES[i].name : dj.slot(i)?.name;
+      const name = dj.slot(i)?.name ?? SAMPLES[i]?.name;
       return name ? { main: name, sub: '', on: dj.soundOn(i), label: `Tocar ${name}` } : { main: <Icon name="plus" size={15} />, sub: 'pôr som', on: false, label: `Colocar um som no pad ${i + 1}` };
     }
     const f = PAD_FX[i];
@@ -203,16 +203,16 @@ function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: nu
       <Seg<PadMode> label={`Função dos pads do deck ${d + 1}`} value={k.pads} onChange={(v) => { dj.setPads(d, v); setInfo(MODES.find((m) => m.value === v)!.help); }} options={MODES} />
       <div className={cx('dj-pads', sounds && 'sounds')} role="group" aria-label={`Pads do deck ${d + 1}`}>
         {Array.from({ length: sounds ? SOUNDS : PADS }, (_, i) => {
-          const f = face(i), mine = k.pads === 'sampler' && i >= SAMPLES.length, empty = mine && !dj.slot(i);
+          const f = face(i), mine = sounds, own = mine && !!dj.slot(i), empty = mine && !own && i >= SAMPLES.length;
           return (
             <div key={i} className="pad-wrap" onDrop={mine ? (e) => { const x = e.dataTransfer.files[0]; if (x) { e.preventDefault(); e.stopPropagation(); void loadSound(i, x); } } : undefined}>
-              <button type="button" className={cx('pad', f.on && 'on', k.pads === 'hot' && 'hot', (k.pads === 'fx' || k.pads === 'sampler') && 'word', empty && 'empty')} title={mine && !empty ? dj.slot(i)!.name : undefined} disabled={off} aria-label={f.label}
+              <button type="button" className={cx('pad', f.on && 'on', k.pads === 'hot' && 'hot', (k.pads === 'fx' || k.pads === 'sampler') && 'word', empty && 'empty')} title={own ? dj.slot(i)!.name : undefined} disabled={off} aria-label={f.label}
                 style={k.pads === 'hot' ? { ['--pad' as string]: `var(${HOT_VARS[i]})` } : undefined} {...(empty ? { onClick: () => onSlot(i) } : hold(() => dj.padDown(d, i), () => dj.padUp(d, i)))}>
                 <b>{f.main}</b>{f.sub && <span>{f.sub}</span>}
                 {i < (sounds ? 8 : 4) && <kbd className="dj-kbd">{keys[i]}</kbd>}
               </button>
               {k.pads === 'hot' && f.on && <button type="button" className="pad-x" aria-label={`Apagar hot cue ${HOT[i]}`} title="Apagar" onClick={() => dj.clearHot(d, i)}><Icon name="close" size={11} stroke={2.2} /></button>}
-              {mine && !empty && <button type="button" className="pad-x" aria-label={`Trocar o som do pad ${i + 1}`} title="Trocar ou tirar" onClick={() => onSlot(i)}><Icon name="edit" size={11} stroke={1.8} /></button>}
+              {mine && !empty && <button type="button" className={cx('pad-x', i < SAMPLES.length && 'swap')} aria-label={`Trocar o som do pad ${i + 1}`} title="Trocar este som" onClick={() => onSlot(i)}><Icon name="edit" size={11} stroke={1.8} /></button>}
             </div>
           );
         })}
@@ -409,13 +409,13 @@ async function loadSound(i: number, f: File) {
   try { const a = await importFile(f, 'sound'); dj.setSlot(i, a.id); toast(`"${a.name}" está no pad ${i + 1}.`); } catch (e) { fail(e); }
 }
 
-/** Escolhe o som de um dos 4 pads da pessoa. */
+/** Escolhe o som de um pad: um dos 4 da pessoa, ou um no lugar de um que já vem na mesa. */
 function SoundModal({ i, onClose }: { i: number; onClose: () => void }) {
-  const audio = useStore((s) => s.data.audio), input = useRef<HTMLInputElement>(null), now = dj.slot(i);
+  const audio = useStore((s) => s.data.audio), input = useRef<HTMLInputElement>(null), now = dj.slot(i), stock = SAMPLES[i]?.name;
   const list = audio.filter((a) => a.kind !== 'demo' && a.duration <= MAX_SOUND && a.id !== now?.id);
   return (
-    <Modal title={`Som do pad ${i + 1}`} onClose={onClose}>
-      <p className="muted">{now ? <>Agora: <strong>{now.name}</strong>. Escolha outro para trocar.</> : `Um som curto, de até ${MAX_SOUND} segundos, em MP3, WAV, M4A, OGG ou FLAC. Ele vale nos dois decks e fica guardado neste navegador.`}</p>
+    <Modal title={stock ? `Trocar "${stock}"` : `Som do pad ${i + 1}`} onClose={onClose}>
+      <p className="muted">{now ? <>Agora: <strong>{now.name}</strong>. Escolha outro para trocar.</> : stock ? `Escolha um som seu para ficar no lugar deste, com até ${MAX_SOUND} segundos. Ele vale nos dois decks e fica guardado neste navegador. Dá para voltar ao original quando quiser.` : `Um som curto, de até ${MAX_SOUND} segundos, em MP3, WAV, M4A, OGG ou FLAC. Ele vale nos dois decks e fica guardado neste navegador.`}</p>
       <button type="button" className="btn btn-primary btn-lg" data-autofocus onClick={() => input.current?.click()}><Icon name="upload" size={16} /> Escolher arquivo do computador</button>
       <input ref={input} type="file" accept={ACCEPT} hidden aria-label={`Arquivo do pad ${i + 1}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) { onClose(); void loadSound(i, f); } }} />
       {list.length > 0 && <div className="dj-list">
@@ -424,7 +424,7 @@ function SoundModal({ i, onClose }: { i: number; onClose: () => void }) {
           {list.map((a) => <button key={a.id} type="button" className="beat-pick" onClick={() => { dj.setSlot(i, a.id); onClose(); }}><Icon name="music" size={16} /><span className="beat-name">{a.name}</span><span className="mono dim">{fmtClock(a.duration)}</span></button>)}
         </div>
       </div>}
-      {now && <button type="button" className="btn" onClick={() => { dj.setSlot(i, null); onClose(); }}><Icon name="close" size={14} /> Tirar deste pad</button>}
+      {now && <button type="button" className="btn" onClick={() => { dj.setSlot(i, null); onClose(); }}><Icon name="close" size={14} /> {stock ? `Voltar para "${stock}"` : 'Tirar deste pad'}</button>}
       {now && <p className="muted">Tirar do pad não apaga o som: ele continua na Biblioteca.</p>}
     </Modal>
   );

@@ -133,6 +133,7 @@ export interface Prefs {
   followPlayhead: boolean;
   theme: 'dark' | 'light' | 'system';
   synthPage: { patch: SynthPatch; bpm: number } | null;   // último som usado na página Synths
-  djSounds: (string | null)[];   // sons da pessoa nos pads 5 a 8 da mesa de DJ (ids da Biblioteca)
+  djSounds: (string | null)[];   // sons da pessoa nos 4 últimos pads da aba Sons da mesa de DJ (ids da Biblioteca)
+  djStock: (string | null)[];    // sons da pessoa no lugar dos que já vêm na mesa (null = o original)
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas
 }

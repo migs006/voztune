@@ -134,6 +134,14 @@
 .pad .dj-kbd { right: 4px; bottom: 4px; border: 0; background: none; padding: 0; color: var(--text-3); }
 .pad-x { position: absolute; top: 0; right: 0; width: 24px; height: 24px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); }
 .pad-x:hover { color: var(--danger); }
+/* trocar um som que já vem na mesa: aparece só com o mouse no pad, no lugar da tecla */
+.dj-pads.sounds .pad-x { height: 100%; width: 20px; }
+.dj-pads.sounds .pad-x:hover { color: var(--deck); }
+@media (hover: hover) {
+  .pad-x.swap { opacity: 0; }
+  .pad-wrap:hover .pad-x.swap, .pad-x.swap:focus-visible { opacity: 1; }
+  .dj-pads.sounds .pad-wrap:hover .dj-kbd { display: none; }
+}
 
 /* mixer */
 .dj-mixer { display: grid; gap: 8px; padding: 10px; align-content: space-between; }
