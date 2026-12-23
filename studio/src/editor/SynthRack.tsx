@@ -18,11 +18,13 @@ export interface SynthRackProps {
   synth: SynthPatch;
   set: (patch: Partial<SynthPatch>, discrete?: boolean) => void;
   setInfo: (t: string | null) => void;
+  /** Página Synths: sem voz, mostra só o volume e o BPM. */
+  solo?: { bpm: number; setBpm: (v: number) => void };
 }
 
 const DEF = defaultSynth();
 
-export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
+export function SynthRack({ synth, set, setInfo, solo }: SynthRackProps) {
   const [sources, setSources] = useState(false);
   const knob = (k: SynthKey, size = 44) => (
     <Knob key={k} id={'sy-' + k} def={SYNTH_CONTROLS[k]!} value={synth[k]} defaultValue={DEF[k]}
@@ -68,6 +70,20 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
       )}
 
       <div className="fx-body synth-body">
+        {solo ? (
+          <section className="fx-sec">
+            <h3>Volume e andamento</h3>
+            <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', alignItems: 'center' }}>
+              {knob('keys', 52)}
+              <label className="solo-bpm" {...hint('BPM: quantas batidas por minuto. O arpejador e o eco do synth seguem essa velocidade.')}>
+                <span className="field-label">BPM</span>
+                <input className="input mono" type="number" min={40} max={240} key={solo.bpm} defaultValue={solo.bpm} aria-label="BPM"
+                  onBlur={(e) => solo.setBpm(Math.min(240, Math.max(40, Math.round(Number(e.target.value)) || solo.bpm)))}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+              </label>
+            </div>
+          </section>
+        ) : (
         <section className="fx-sec">
           <h3>Onde ele toca</h3>
           <div className="fx-knobs" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -78,6 +94,7 @@ export function SynthRack({ synth, set, setInfo }: SynthRackProps) {
             <span className={cx('tab-led', on && 'on')} /> {on ? 'Tocando a nota que você canta, junto com a voz.' : 'Na voz desligado: o synth toca só pelo teclado.'}
           </p>
         </section>
+        )}
 
         <section className="fx-sec">
           <h3>Vozes</h3>

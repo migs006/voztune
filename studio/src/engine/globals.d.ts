@@ -41,6 +41,8 @@ declare global {
   function voiceHist(midi: ArrayLike<number>, hop: number): { hist: number[]; seconds: number };
   function detectBeatKey(x: Float32Array, sr: number): RankedKey[] | null;
   function detectTempo(x: Float32Array, sr: number): { bpm: number; confidence: number } | null;
+  function detectGrid(x: Float32Array, sr: number): { bpm: number; offset: number } | null;
+  function djWorkletSource(): void;
 
   const DEFAULT_SETTINGS: EngineSettings;
   const FACTORY_PRESETS: FactoryPreset[];

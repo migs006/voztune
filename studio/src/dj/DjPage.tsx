@@ -1,0 +1,518 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Modal, Seg, Switch } from '../components/Controls';
+import { Icon } from '../components/Icon';
+import { Knob } from '../components/Knob';
+import { toast } from '../components/Toasts';
+import type { ControlDef } from '../lib/controls';
+import { ACCEPT, importFile } from '../lib/media';
+import { clamp, cx, fmtClock } from '../lib/util';
+import { useStore } from '../store/store';
+import { EQ_MIN, FX_BEATS, PAD_FX, PAD_JUMPS, SPIN, TEMPO_RANGES, dj, type DeckId, type FxType, type PadMode } from './dj';
+import { DECK_COLOR, HOT, HOT_VARS, drawOverview, drawWave, jogAngle, useFrame } from './draw';
+import { DEMOS, SAMPLES } from './sounds';
+
+const useDj = () => useSyncExternalStore(dj.subscribe, dj.snapshot);
+const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error');
+const num = (v: number, d: number) => v.toFixed(d).replace('.', ',').replace('-', '−');
+const sign = (v: number, d: number) => (v > 0 ? '+' : '') + num(v, d);
+
+// a gravação pode terminar de salvar depois de a pessoa sair da página
+dj.onRecSaved = ({ item, error, full }) => {
+  if (item) toast(`${full ? 'A gravação chegou a 30 minutos e parou. ' : ''}"${item.name}" salva na Biblioteca.`);
+  else toast(error || 'Não consegui salvar a gravação.', 'error', 8000);
+};
+
+/** Botão que funciona enquanto está apertado (mouse, dedo ou Espaço/Enter). */
+function hold(down: () => void, up: () => void) {
+  return {
+    onPointerDown: (e: React.PointerEvent) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); down(); },
+    onPointerUp: up, onPointerCancel: up, onLostPointerCapture: up,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) down(); } },
+    onKeyUp: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); up(); } },
+    onBlur: up,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  };
+}
+
+type Info = (t: string | null) => void;
+const tip = (setInfo: Info, t: string) => ({ onMouseEnter: () => setInfo(t), onMouseLeave: () => setInfo(null) });
+
+// ------------------------------------------------------------------ fader
+function Fader({ value, min, max, step, zero, onChange, label, text, horizontal, className }: {
+  value: number; min: number; max: number; step: number; zero: number; onChange: (v: number) => void;
+  label: string; text: string; horizontal?: boolean; className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const grab = useRef<{ at: number; v: number } | null>(null);
+  const set = (v: number) => onChange(clamp(Math.round(v / step) * step, min, max));
+  const pct = (v: number) => ((v - min) / (max - min)) * 100;
+  const size = () => { const r = ref.current!.getBoundingClientRect(); return (horizontal ? r.width : r.height) - 26; };
+  return (
+    <div ref={ref} role="slider" tabIndex={0} className={cx('fader', horizontal && 'h', className)} aria-label={label} aria-orientation={horizontal ? 'horizontal' : 'vertical'}
+      aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(value * 100) / 100} aria-valuetext={text} title={`${label}. Duplo clique volta ao normal.`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        const r = e.currentTarget.getBoundingClientRect(), at = horizontal ? e.clientX : -e.clientY;
+        // clicar no trilho leva o fader até ali; pegar no botão dele não dá salto
+        const p = horizontal ? (e.clientX - r.left - 13) / size() : 1 - (e.clientY - r.top - 13) / size();
+        let v = value;
+        if (Math.abs(p - pct(value) / 100) * size() > 14) { v = min + clamp(p, 0, 1) * (max - min); set(v); }
+        grab.current = { at, v };
+      }}
+      onPointerMove={(e) => { const g = grab.current; if (g) set(g.v + (((horizontal ? e.clientX : -e.clientY) - g.at) / size()) * (max - min) * (e.shiftKey ? 0.2 : 1)); }}
+      onPointerUp={() => { grab.current = null; }} onPointerCancel={() => { grab.current = null; }}
+      onDoubleClick={() => onChange(zero)}
+      onKeyDown={(e) => {
+        const big = (max - min) / 10;
+        const to = { ArrowUp: value + step, ArrowRight: value + step, ArrowDown: value - step, ArrowLeft: value - step, PageUp: value + big, PageDown: value - big, Home: min, End: max }[e.key];
+        if (to !== undefined) { e.preventDefault(); set(to); }
+      }}>
+      <span className="fader-zero" style={{ ['--p' as string]: pct(zero) / 100 }} />
+      <span className="fader-cap" style={{ ['--p' as string]: pct(value) / 100 }} />
+    </div>
+  );
+}
+
+function Meter({ get, label }: { get: () => number; label: string }) {
+  const ref = useRef<HTMLSpanElement>(null), v = useRef(0);
+  useFrame(() => {
+    const p = get(), d = p > 1e-4 ? clamp(1 + Math.log10(p) / 2.2, 0, 1) : 0;
+    v.current = Math.max(d, v.current - 0.025);
+    if (ref.current) { ref.current.style.clipPath = `inset(${(1 - v.current) * 100}% 0 0 0)`; }
+  });
+  return <span className="dj-meter" role="img" aria-label={label}><span ref={ref} /></span>;
+}
+
+// ------------------------------------------------------------------ ondas
+function WaveRow({ d, setInfo, onGrid }: { d: DeckId; setInfo: Info; onGrid: () => void }) {
+  useDj();
+  const k = dj.decks[d], cv = useRef<HTMLCanvasElement>(null), clock = useRef<HTMLSpanElement>(null), beats = useRef<HTMLSpanElement>(null);
+  const drag = useRef<number | null>(null);
+  useFrame(() => {
+    if (cv.current) drawWave(cv.current, d);
+    if (clock.current) clock.current.textContent = k.id ? `${fmtClock(dj.pos(d))} / ${fmtClock(k.duration)}` : '';
+    if (beats.current) {
+      const n = k.track.bpm ? Math.floor(((dj.pos(d) - k.track.off) * k.track.bpm) / 60 + 1e-3) : -1;
+      const on = n >= 0 ? String(n % 4) : '';
+      if (beats.current.dataset.on !== on) beats.current.dataset.on = on;
+    }
+  });
+  const status = k.loading ? 'Lendo…' : !k.id ? 'Vazio' : k.preview ? 'Ouvindo o cue' : k.playing ? 'Tocando' : 'Parado';
+  const move = (e: React.PointerEvent) => {
+    if (drag.current === null) return;
+    dj.hand(d, (-(e.clientX - drag.current) / 120) * (1 + k.tempo / 100));
+    drag.current = e.clientX;
+  };
+  const drop = () => { if (drag.current !== null) { drag.current = null; dj.release(d); } };
+  return (
+    <div className="dj-wave" data-deck={d + 1} style={{ ['--deck' as string]: `var(${DECK_COLOR[d]})` }}>
+      <div className="dj-wave-head">
+        <span className="dj-num">{d + 1}</span>
+        <button type="button" className="icon-btn sm dj-mini-play" disabled={!k.id || !!k.loading} aria-label={`${k.playing ? 'Pausar' : 'Tocar'} (deck ${d + 1})`} onClick={() => void dj.play(d).catch(fail)}><Icon name={k.playing ? 'pause' : 'play'} size={16} /></button>
+        <strong className="dj-name">{k.loading || k.name || 'Nenhuma música'}</strong>
+        <span className={cx('dj-status', k.playing && 'on')}>{status}</span>
+        <span className="dj-beats" ref={beats} aria-hidden="true"><i /><i /><i /><i /></span>
+        <span className="mono dj-clock" ref={clock} />
+        <button type="button" className="mono dj-bpm" disabled={!k.id || !!k.loading} aria-label={`BPM do deck ${d + 1}: ajustar`} onClick={onGrid} {...tip(setInfo, 'BPM: a velocidade em batidas por minuto. Clique para ajustar se as batidas não caem junto com o som.')}>{k.track.bpm ? <><b>{num(dj.bpm(d), 1)}</b> BPM</> : '– BPM'}</button>
+      </div>
+      <canvas ref={cv} aria-label={`Onda do deck ${d + 1}`} role="img"
+        {...tip(setInfo, 'A linha vermelha é o que está tocando agora. Os números são as batidas: o número cheio marca o começo de cada compasso (4 batidas). Arraste a onda para andar na música, como quem mexe no disco.')}
+        onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = e.clientX; void dj.grab(d).catch(fail); }}
+        onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} />
+    </div>
+  );
+}
+
+function Overview({ d, setInfo }: { d: DeckId; setInfo: Info }) {
+  const cv = useRef<HTMLCanvasElement>(null), n = useRef(0);
+  useFrame(() => { if (cv.current && n.current++ % 4 === 0) drawOverview(cv.current, d); });
+  return (
+    <canvas ref={cv} className="dj-over" role="img" aria-label={`Música inteira do deck ${d + 1}. Clique para ir a um ponto.`}
+      {...tip(setInfo, 'A música inteira. Clique em um ponto para pular para ele.')}
+      onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); dj.seek(d, ((e.clientX - r.left) / r.width) * dj.decks[d].duration); }} />
+  );
+}
+
+// ------------------------------------------------------------------ disco
+function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
+  const mark = useRef<HTMLDivElement>(null), last = useRef<number | null>(null), k = dj.decks[d];
+  useFrame(() => { if (mark.current) mark.current.style.transform = `rotate(${dj.decks[d].id ? jogAngle(d) : 0}deg)`; });
+  const ang = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
+  const drop = () => { if (last.current !== null) { last.current = null; dj.release(d); } };
+  return (
+    <div className={cx('jog', k.playing && 'on')} role="img" aria-label={`Disco do deck ${d + 1}`}
+      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Soltou, ela volta a tocar.')}
+      onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); void dj.grab(d).catch(fail); }}
+      onPointerMove={(e) => {
+        if (last.current === null) return;
+        const a = ang(e);
+        let by = a - last.current;
+        if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
+        last.current = a;
+        dj.hand(d, (by / (2 * Math.PI)) * SPIN);
+      }} onPointerUp={drop} onPointerCancel={drop}>
+      <div className="jog-disc" ref={mark}><span /></div>
+      <div className="jog-hub"><small>Deck</small>{d + 1}</div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ pads
+const MODES: { value: PadMode; label: string; help: string }[] = [
+  { value: 'hot', label: 'Hot cue', help: 'Hot cue: aperte um pad vazio para marcar o ponto onde a música está. Aperte de novo para voltar a ele na hora. O × apaga a marca. As marcas ficam guardadas com a música.' },
+  { value: 'fx', label: 'Efeitos', help: 'Efeitos: valem enquanto você segura o pad. Ao soltar, a música volta para onde estaria, sem sair do ritmo.' },
+  { value: 'jump', label: 'Pular', help: 'Pular: anda para trás ou para a frente um número certo de batidas, sem sair do ritmo.' },
+  { value: 'sampler', label: 'Sons', help: 'Sons: corneta, sirene e outros, tocados por cima da música.' },
+];
+function Pads({ d, setInfo }: { d: DeckId; setInfo: Info }) {
+  const k = dj.decks[d], keys = d === 0 ? '1234' : '7890';
+  const face = (i: number): { main: ReactNode; sub: string; on: boolean; label: string } => {
+    if (k.pads === 'hot') {
+      const t = k.track.hot[i];
+      return { main: HOT[i], sub: t === null ? 'marcar' : fmtClock(t), on: t !== null, label: t === null ? `Marcar hot cue ${HOT[i]}` : `Ir para o hot cue ${HOT[i]}` };
+    }
+    if (k.pads === 'jump') { const b = PAD_JUMPS[i]; return { main: (b > 0 ? '+' : '−') + Math.abs(b), sub: Math.abs(b) === 1 ? 'batida' : 'batidas', on: false, label: `Pular ${b} batidas` }; }
+    if (k.pads === 'sampler') return { main: SAMPLES[i].name, sub: '', on: false, label: `Tocar ${SAMPLES[i].name}` };
+    const f = PAD_FX[i];
+    return { main: f.name, sub: 'segure', on: dj.held[d].has(f.kind + (f.kind === 'roll' ? f.beats : '')), label: f.name };
+  };
+  const off = k.pads === 'sampler' ? false : !k.id || (k.pads === 'jump' && !k.track.bpm);
+  return (
+    <div className="dj-pads-box" {...tip(setInfo, MODES.find((m) => m.value === k.pads)!.help)}>
+      <Seg<PadMode> label={`Função dos pads do deck ${d + 1}`} value={k.pads} onChange={(v) => { dj.setPads(d, v); setInfo(MODES.find((m) => m.value === v)!.help); }} options={MODES} />
+      <div className="dj-pads" role="group" aria-label={`Pads do deck ${d + 1}`}>
+        {HOT.split('').map((_, i) => {
+          const f = face(i);
+          return (
+            <div key={i} className="pad-wrap">
+              <button type="button" className={cx('pad', f.on && 'on', k.pads === 'hot' && 'hot', (k.pads === 'fx' || k.pads === 'sampler') && 'word')} disabled={off} aria-label={f.label}
+                style={k.pads === 'hot' ? { ['--pad' as string]: `var(${HOT_VARS[i]})` } : undefined} {...hold(() => dj.padDown(d, i), () => dj.padUp(d, i))}>
+                <b>{f.main}</b>{f.sub && <span>{f.sub}</span>}
+                {i < 4 && <kbd className="dj-kbd">{keys[i]}</kbd>}
+              </button>
+              {k.pads === 'hot' && f.on && <button type="button" className="pad-x" aria-label={`Apagar hot cue ${HOT[i]}`} title="Apagar" onClick={() => dj.clearHot(d, i)}><Icon name="close" size={11} stroke={2.2} /></button>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ deck
+function DeckPanel({ d, setInfo, onLoad, onGrid }: { d: DeckId; setInfo: Info; onLoad: () => void; onGrid: () => void }) {
+  const k = dj.decks[d], has = !!k.id && !k.loading, block = dj.syncBlock(d);
+  const [over, setOver] = useState(false);
+  const bend = (v: number) => hold(() => dj.bend(d, v), () => dj.bend(d, 0));
+  return (
+    <section className={cx('dj-deck', over && 'over')} data-deck={d + 1} aria-label={`Deck ${d + 1}`} style={{ ['--deck' as string]: `var(${DECK_COLOR[d]})` }}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) void loadFile(d, f); }}>
+      <div className="dj-deck-head">
+        <span className="dj-num">{d + 1}</span>
+        <strong className="dj-name">{k.loading ? `Lendo ${k.loading}…` : k.name || 'Deck vazio'}</strong>
+        {k.loading && <span className="spinner" />}
+        {has && <button type="button" className="link-btn" onClick={onGrid} {...tip(setInfo, 'Se os números das batidas não caem junto com o som, acerte aqui.')}>Ajustar batida</button>}
+        <button type="button" className={cx('btn btn-sm', !has && 'btn-primary')} disabled={!!k.loading} onClick={onLoad}><Icon name="music" size={14} /> {has ? 'Trocar' : 'Escolher música'}</button>
+      </div>
+      <Overview d={d} setInfo={setInfo} />
+
+      <div className="dj-main">
+        <div className="dj-loops" {...tip(setInfo, 'Loop: repete um trecho sem parar. "4 batidas" liga na hora; ½ e 2× mudam o tamanho; "Sair" segue a música. Entrada e Saída marcam o trecho à mão.')}>
+          <button type="button" className={cx('btn btn-sm dj-loop4', k.loop && 'btn-on')} disabled={!has} onClick={() => dj.autoLoop(d, 4)}><Icon name="loop" size={14} /> {k.loop ? 'Sair' : '4 batidas'}</button>
+          <span className="dj-duo">
+            <button type="button" className="btn btn-sm" disabled={!k.loop} aria-label="Loop pela metade" onClick={() => dj.resizeLoop(d, 0.5)}>½</button>
+            <button type="button" className="btn btn-sm" disabled={!k.loop} aria-label="Loop em dobro" onClick={() => dj.resizeLoop(d, 2)}>2×</button>
+          </span>
+          <button type="button" className={cx('btn btn-sm', k.loopIn !== null && !k.loop && 'btn-on')} disabled={!has} onClick={() => dj.loopInAt(d)}>Entrada</button>
+          <button type="button" className="btn btn-sm" disabled={!has || k.loopIn === null || !!k.loop} onClick={() => dj.loopOutAt(d)}>Saída</button>
+        </div>
+
+        <div className="dj-jog-col">
+          <Jog d={d} setInfo={setInfo} />
+          <span className="dj-duo" {...tip(setInfo, 'Empurrar: segure para adiantar ou atrasar a música um pouquinho e encaixar a batida de ouvido.')}>
+            <button type="button" className="btn btn-sm" disabled={!has} aria-label="Atrasar um pouco (segure)" {...bend(-0.04)}><Icon name="chevronLeft" size={14} /></button>
+            <span className="dj-duo-label">Empurrar</span>
+            <button type="button" className="btn btn-sm" disabled={!has} aria-label="Adiantar um pouco (segure)" {...bend(0.04)}><Icon name="chevronRight" size={14} /></button>
+          </span>
+        </div>
+
+        <div className="dj-tempo">
+          <button type="button" className={cx('btn btn-sm dj-sync', k.sync && 'btn-on')} disabled={!!block && !k.sync} aria-pressed={k.sync} title={block || undefined} onClick={() => dj.toggleSync(d)}
+            {...tip(setInfo, block || `Sync: deixa esta música na mesma velocidade da do deck ${2 - d} e encaixa as batidas das duas.`)}>Sync</button>
+          <span className="mono dj-tempo-v">{sign(k.tempo, 1)}%</span>
+          <div {...tip(setInfo, 'Velocidade: para cima a música acelera, para baixo fica mais lenta. Duplo clique volta ao normal.')}>
+            <Fader label={`Velocidade do deck ${d + 1}`} value={k.tempo} min={-k.range} max={k.range} step={0.05} zero={0} text={sign(k.tempo, 1) + '%'} onChange={(v) => dj.setTempo(d, v)} />
+          </div>
+          <button type="button" className="link-btn mono" aria-label={`Alcance da velocidade: ${k.range}%`} onClick={() => dj.setRange(d, TEMPO_RANGES[(TEMPO_RANGES.indexOf(k.range) + 1) % TEMPO_RANGES.length])}
+            {...tip(setInfo, 'Alcance: até quanto o controle de velocidade vai. Clique para trocar entre 6, 10, 16 e 50%.')}>±{k.range}%</button>
+        </div>
+      </div>
+
+      <div className="dj-transport">
+        <button type="button" className="dj-cue" disabled={!has} aria-label={`Cue do deck ${d + 1}`} {...hold(() => void dj.cueDown(d).catch(fail), () => dj.cueUp(d))}
+          onMouseEnter={() => setInfo('Cue: o ponto de partida. Com a música parada, marca o ponto onde ela está. Tocando, volta para ele e para. Parado nele, toca enquanto você segura.')} onMouseLeave={() => setInfo(null)}>Cue<kbd className="dj-kbd">{d ? 'O' : 'Q'}</kbd></button>
+        <button type="button" className={cx('dj-play', k.playing && !k.preview && 'on')} disabled={!has} aria-label={k.playing && !k.preview ? `Pausar deck ${d + 1}` : `Tocar deck ${d + 1}`} onClick={() => void dj.play(d).catch(fail)}
+          {...tip(setInfo, 'Tocar ou pausar.')}><Icon name={k.playing && !k.preview ? 'pause' : 'play'} size={22} /><kbd className="dj-kbd">{d ? 'P' : 'W'}</kbd></button>
+        <div {...tip(setInfo, 'Manter o tom: a velocidade muda sem deixar a voz fina ou grossa. Desligado, soa como disco de vinil acelerado.')}>
+          <Switch checked={k.keylock} onChange={(v) => dj.setKeylock(d, v)} label="Manter o tom" />
+        </div>
+      </div>
+      <Pads d={d} setInfo={setInfo} />
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ mixer
+const dbFmt = (v: number) => sign(v, 0) + ' dB';
+const eq = (label: string, short: string, help: string): ControlDef => ({ label, short, min: EQ_MIN, max: 6, step: 1, bipolar: true, fmt: (v) => (v <= EQ_MIN ? 'cortado' : dbFmt(v)), help });
+const DEFS = {
+  trim: { label: 'Ganho de entrada', short: 'Ganho', min: -12, max: 12, step: 1, bipolar: true, fmt: dbFmt, help: 'iguala o volume das duas músicas antes de misturar. Use se uma for bem mais baixa que a outra.' },
+  hi: eq('Agudo', 'Agudo', 'pratos, brilho da voz. Todo para a esquerda, some.'),
+  mid: eq('Médio', 'Médio', 'voz, guitarra, teclado. Todo para a esquerda, some.'),
+  low: eq('Grave', 'Grave', 'bumbo e baixo. Truque de DJ: deixe só uma das músicas com grave por vez.'),
+  cfx: { label: 'Filtro', short: 'Filtro', min: -100, max: 100, step: 1, bipolar: true, fmt: (v) => (v === 0 ? 'desligado' : v < 0 ? 'abafado ' + -v : 'fino ' + v), help: 'para a esquerda o som fica abafado, como atrás da porta; para a direita sobra só o fininho. No meio, não faz nada.' },
+  master: { label: 'Volume geral', short: 'Geral', min: -40, max: 6, step: 1, fmt: (v) => (v <= -40 ? 'mudo' : dbFmt(v)), help: 'o volume de tudo que sai da mesa, inclusive na gravação.' },
+  mic: { label: 'Volume do microfone', short: 'Volume', min: -20, max: 20, step: 1, bipolar: true, fmt: dbFmt, help: 'quanto da sua voz entra na mixagem.' },
+  depth: { label: 'Força do efeito', short: 'Força', min: 0, max: 100, step: 1, fmt: (v) => v + '%', help: 'quanto do efeito aparece.' },
+} satisfies Record<string, ControlDef>;
+
+function Channel({ d, setInfo }: { d: DeckId; setInfo: Info }) {
+  const k = dj.decks[d];
+  const kn = (p: 'trim' | 'hi' | 'mid' | 'low' | 'cfx') => <Knob key={p} id={`dj-${p}-${d}`} def={{ ...DEFS[p], label: `${DEFS[p].label} do deck ${d + 1}` }} size={42} value={k[p]} defaultValue={0} onChange={(v) => dj.setCh(d, { [p]: v })} onInfo={setInfo} />;
+  return (
+    <div className="dj-ch" data-deck={d + 1} style={{ ['--deck' as string]: `var(${DECK_COLOR[d]})` }} role="group" aria-label={`Canal ${d + 1}`}>
+      <div className="dj-ch-knobs">{(['trim', 'hi', 'mid', 'low', 'cfx'] as const).map(kn)}</div>
+      <div className="dj-ch-fader" {...tip(setInfo, `Volume do deck ${d + 1}.`)}>
+        <Meter get={() => dj.deckLevel(d)} label={`Nível do deck ${d + 1}`} />
+        <Fader label={`Volume do deck ${d + 1}`} value={k.fader} min={0} max={100} step={1} zero={100} text={k.fader + '%'} onChange={(v) => dj.setCh(d, { fader: v })} />
+      </div>
+    </div>
+  );
+}
+
+function Mixer({ setInfo }: { setInfo: Info }) {
+  return (
+    <section className="dj-mixer" aria-label="Mixer">
+      <div className="dj-chs">
+        <Channel d={0} setInfo={setInfo} />
+        <div className="dj-mid">
+          <Knob id="dj-master" def={DEFS.master} size={50} value={dj.masterVol} defaultValue={0} onChange={(v) => dj.setMaster(v)} onInfo={setInfo} />
+          <Meter get={() => dj.masterLevel()} label="Nível geral" />
+          <button type="button" className={cx('btn btn-sm', dj.mic.on && 'btn-on')} aria-pressed={dj.mic.on} onClick={() => (dj.mic.on ? dj.micOff() : void dj.micOn().catch(fail))}
+            {...tip(setInfo, 'Microfone: sua voz entra na mixagem. Use fone de ouvido, senão o microfone pega a caixa de som e apita.')}><Icon name="mic" size={14} /> Mic</button>
+          {dj.mic.on && <Knob id="dj-mic" def={DEFS.mic} size={38} value={dj.mic.vol} defaultValue={0} onChange={(v) => dj.setMicVol(v)} onInfo={setInfo} />}
+        </div>
+        <Channel d={1} setInfo={setInfo} />
+      </div>
+      <div className="dj-x" {...tip(setInfo, 'Crossfader: todo para a esquerda só se ouve o deck 1, para a direita só o deck 2, no meio os dois. É com ele que se passa de uma música para a outra.')}>
+        <span className="dj-num" style={{ ['--deck' as string]: 'var(--accent)' }}>1</span>
+        <Fader horizontal label="Crossfader" value={dj.x} min={-100} max={100} step={1} zero={0} text={dj.x === 0 ? 'no meio' : `${Math.abs(dj.x)}% para o deck ${dj.x < 0 ? 1 : 2}`} onChange={(v) => dj.setX(v)} />
+        <span className="dj-num" style={{ ['--deck' as string]: 'var(--warn)' }}>2</span>
+      </div>
+      <div className="dj-smart">
+        <div {...tip(setInfo, 'Passagem automática do grave: quando você move o crossfader, o grave troca de uma música para a outra no meio do caminho. Dois graves juntos embolam o som.')}><Switch checked={dj.smart} onChange={(v) => dj.setSmart(v)} label="Troca o grave sozinho" /></div>
+        <div {...tip(setInfo, 'Filtro com eco: girar o filtro traz também um eco.')}><Switch checked={dj.smartCfx} onChange={(v) => dj.setSmartCfx(v)} label="Filtro com eco" /></div>
+      </div>
+    </section>
+  );
+}
+
+const FX: { value: FxType; label: string; help: string }[] = [
+  { value: 'echo', label: 'Eco', help: 'Eco: a música se repete várias vezes, sumindo aos poucos, no ritmo.' },
+  { value: 'delay', label: 'Delay', help: 'Delay: uma repetição só, no ritmo.' },
+  { value: 'reverb', label: 'Reverb', help: 'Reverb: som de lugar enorme, como um ginásio.' },
+  { value: 'flanger', label: 'Flanger', help: 'Flanger: um "avião passando" por dentro da música.' },
+];
+const FX_LABEL: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: '1', 2: '2', 4: '4' };
+function BeatFx({ setInfo }: { setInfo: Info }) {
+  const f = dj.fx, i = FX_BEATS.indexOf(f.beats), help = FX.find((x) => x.value === f.type)!.help;
+  return (
+    <section className="dj-fx" aria-label="Efeitos no ritmo">
+      <h2>Efeitos no ritmo</h2>
+      <div {...tip(setInfo, help)}><Seg<FxType> label="Efeito" value={f.type} onChange={(v) => { dj.setFx({ type: v }); setInfo(FX.find((x) => x.value === v)!.help); }} options={FX} /></div>
+      <span className="dj-duo" {...tip(setInfo, 'De quantas em quantas batidas o efeito se repete. O Reverb não usa.')}>
+        <button type="button" className="btn btn-sm" aria-label="Efeito mais curto" disabled={i <= 0 || f.type === 'reverb'} onClick={() => dj.setFx({ beats: FX_BEATS[i - 1] })}><Icon name="chevronLeft" size={14} /></button>
+        <span className="dj-duo-label">{FX_LABEL[f.beats]} {f.beats > 1 ? 'batidas' : 'batida'}</span>
+        <button type="button" className="btn btn-sm" aria-label="Efeito mais longo" disabled={i >= FX_BEATS.length - 1 || f.type === 'reverb'} onClick={() => dj.setFx({ beats: FX_BEATS[i + 1] })}><Icon name="chevronRight" size={14} /></button>
+      </span>
+      <div {...tip(setInfo, 'Em qual deck o efeito entra.')}><Seg label="Deck do efeito" value={f.target} onChange={(v) => dj.setFx({ target: v })} options={[{ value: '0', label: 'Deck 1' }, { value: '1', label: 'Deck 2' }, { value: 'both', label: 'Os dois' }]} /></div>
+      <Knob id="dj-depth" def={DEFS.depth} size={38} value={f.depth} defaultValue={50} onChange={(v) => dj.setFx({ depth: v })} onInfo={setInfo} />
+      <button type="button" className={cx('btn dj-fx-on', f.on && 'btn-primary')} aria-pressed={f.on} onClick={() => dj.setFx({ on: !f.on })} {...tip(setInfo, 'Liga e desliga o efeito. Ao desligar, o que já estava ecoando termina sozinho.')}><Icon name="power" size={15} /> {f.on ? 'Ligado' : 'Ligar'}</button>
+      <button type="button" className="btn" disabled={!dj.decks.some((k, d) => k.playing && (f.target === 'both' || f.target === String(d)))} onClick={() => dj.echoOut()}
+        {...tip(setInfo, 'Sair com eco: a música do deck escolhido para, e só o eco dela fica no ar, sumindo. Bom para passar para a outra.')}>Sair com eco</button>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ janelas
+async function loadFile(d: DeckId, f: File) {
+  try {
+    if (dj.decks[d].playing) throw new Error(`Pause o deck ${d + 1} antes de trocar a música.`);
+    toast(`Lendo "${f.name}"…`);
+    const a = await importFile(f, 'music');
+    await dj.load(d, a.id);
+  } catch (e) { fail(e); }
+}
+
+function LoadModal({ d, onClose }: { d: DeckId; onClose: () => void }) {
+  const audio = useStore((s) => s.data.audio), input = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState('');
+  const list = audio.filter((a) => a.kind !== 'demo' && a.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const pick = (id: string) => { onClose(); void dj.load(d, id).catch(fail); };
+  return (
+    <Modal title={`Música do deck ${d + 1}`} onClose={onClose}>
+      <button type="button" className="btn btn-primary btn-lg" data-autofocus onClick={() => input.current?.click()}><Icon name="upload" size={16} /> Escolher arquivo do computador</button>
+      <input ref={input} type="file" accept={ACCEPT} hidden aria-label={`Arquivo do deck ${d + 1}`} onChange={(e) => { const f = e.target.files?.[0]; if (f) { onClose(); void loadFile(d, f); } }} />
+      <div className="dj-list">
+        <h3>Para experimentar</h3>
+        {DEMOS.map((x) => <button key={x.id} type="button" className="beat-pick" onClick={() => pick(x.id)}><Icon name="disc" size={16} /><span className="beat-name">{x.name}</span><span className="mono dim">{x.bpm} BPM</span></button>)}
+      </div>
+      <div className="dj-list">
+        <h3>Da sua Biblioteca</h3>
+        {audio.length > 8 && <input className="input" placeholder="Procurar" aria-label="Procurar na Biblioteca" value={q} onChange={(e) => setQ(e.target.value)} />}
+        <div className="dj-list-scroll">
+          {list.map((a) => <button key={a.id} type="button" className="beat-pick" onClick={() => pick(a.id)}><Icon name="music" size={16} /><span className="beat-name">{a.name}</span><span className="mono dim">{a.dj?.bpm ? `${num(a.dj.bpm, a.dj.bpm % 1 ? 1 : 0)} BPM` : fmtClock(a.duration)}</span></button>)}
+          {!list.length && <p className="muted">{q ? 'Nada com esse nome.' : 'Nenhum áudio ainda. As músicas que você abrir aqui ficam guardadas nela.'}</p>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Acerta as batidas à mão quando a detecção erra. */
+function GridModal({ d, onClose }: { d: DeckId; onClose: () => void }) {
+  useDj();
+  const k = dj.decks[d], { bpm, off } = k.track, taps = useRef<number[]>([]);
+  const [n, setN] = useState(0);
+  const tap = () => {
+    const t = dj.pos(d), l = taps.current;
+    if (l.length && (t - l[l.length - 1] > 2.5 || t <= l[l.length - 1])) l.length = 0;
+    l.push(t);
+    setN(l.length);
+    if (l.length < 8) return;
+    // reta que melhor passa pelos toques: a inclinação é a duração da batida
+    const m = l.length, mx = (m - 1) / 2, my = l.reduce((a, b) => a + b, 0) / m;
+    const s = l.reduce((a, y, x) => a + (x - mx) * (y - my), 0) / l.reduce((a, _, x) => a + (x - mx) ** 2, 0);
+    dj.setGrid(d, { bpm: 60 / s, off: my - mx * s });
+  };
+  return (
+    <Modal title={`Batida do deck ${d + 1}`} onClose={onClose}>
+      <p className="muted">{bpm ? 'O YouTune achou a batida sozinho. Se os números da onda não caem junto com o som, acerte aqui.' : 'Não achei a batida desta música. Digite o BPM ou bata junto com ela.'}</p>
+      <div className="dj-grid-row">
+        <label htmlFor="dj-bpm">BPM (batidas por minuto)</label>
+        <input id="dj-bpm" key={bpm} className="input mono" type="number" step="0.01" min={30} max={300} defaultValue={bpm || ''} placeholder="?"
+          onBlur={(e) => { const v = Number(e.target.value); if (v && v !== bpm) dj.setGrid(d, { bpm: v }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <button type="button" className="btn" disabled={!bpm} title="Metade" onClick={() => dj.setGrid(d, { bpm: bpm / 2 })}>½</button>
+        <button type="button" className="btn" disabled={!bpm} title="Dobro" onClick={() => dj.setGrid(d, { bpm: bpm * 2 })}>2×</button>
+      </div>
+      <div className="dj-grid-row">
+        <span>Achar batendo junto</span>
+        <button type="button" className="btn" onClick={() => void dj.play(d).catch(fail)}><Icon name={k.playing ? 'pause' : 'play'} size={14} /> {k.playing ? 'Pausar' : 'Tocar'}</button>
+        <button type="button" className="btn btn-primary" disabled={!k.playing} onPointerDown={tap} onKeyDown={(e) => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); tap(); } }}>Bater {n ? `(${n})` : ''}</button>
+        <small className="dim">Toque a música e clique em cada batida, pelo menos 8 vezes.</small>
+      </div>
+      <div className="dj-grid-row">
+        <span>Mover os números</span>
+        <button type="button" className="btn" disabled={!bpm} aria-label="Mover batidas para trás" onClick={() => dj.setGrid(d, { off: off - 0.01 })}><Icon name="chevronLeft" size={14} /></button>
+        <button type="button" className="btn" disabled={!bpm} aria-label="Mover batidas para a frente" onClick={() => dj.setGrid(d, { off: off + 0.01 })}><Icon name="chevronRight" size={14} /></button>
+        <button type="button" className="btn" disabled={!bpm} onClick={() => dj.setGrid(d, { off: dj.pos(d) })}>O compasso começa aqui</button>
+      </div>
+    </Modal>
+  );
+}
+
+function Help({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Como usar a mesa de DJ" onClose={onClose} wide>
+      <p className="muted">A ideia: tocar duas músicas, uma em cada deck, e passar de uma para a outra sem parar o som.</p>
+      <ol className="dj-steps">
+        <li>Clique em <strong>Escolher música</strong> nos dois decks. Para testar sem arquivo nenhum, use os dois exemplos.</li>
+        <li>Leve o <strong>crossfader</strong> (o controle deitado no meio) todo para a esquerda e aperte <strong>Tocar</strong> no deck 1.</li>
+        <li>No deck 2, aperte <strong>Sync</strong> e depois <strong>Tocar</strong>. As duas ficam na mesma velocidade, com as batidas juntas.</li>
+        <li>Arraste o crossfader devagar até a direita. Pronto: você passou de uma música para a outra.</li>
+      </ol>
+      <div className="dj-help-cols">
+        <div><h3>Palavras de DJ</h3>
+          <dl>
+            <dt>Cue</dt><dd>O ponto de partida. O botão volta para ele.</dd>
+            <dt>Hot cue</dt><dd>Até 8 pontos marcados, para pular direto ao refrão, por exemplo.</dd>
+            <dt>Loop</dt><dd>Um trecho repetindo sem parar.</dd>
+            <dt>BPM</dt><dd>Batidas por minuto, a velocidade da música.</dd>
+          </dl></div>
+        <div><h3>Pelo teclado</h3>
+          <table className="dj-keys"><tbody>
+            <tr><th /><th>Deck 1</th><th>Deck 2</th></tr>
+            <tr><td>Cue</td><td><kbd className="kbd">Q</kbd></td><td><kbd className="kbd">O</kbd></td></tr>
+            <tr><td>Tocar / pausar</td><td><kbd className="kbd">W</kbd></td><td><kbd className="kbd">P</kbd></td></tr>
+            <tr><td>Primeiros 4 pads</td><td><kbd className="kbd">1</kbd> a <kbd className="kbd">4</kbd></td><td><kbd className="kbd">7</kbd> a <kbd className="kbd">0</kbd></td></tr>
+          </tbody></table></div>
+      </div>
+      <p className="muted">Passe o mouse em qualquer botão: a explicação aparece embaixo da mesa.</p>
+    </Modal>
+  );
+}
+
+function RecButton({ setInfo }: { setInfo: Info }) {
+  const t = useRef<HTMLSpanElement>(null), r = dj.rec;
+  useFrame(() => { if (t.current && dj.rec) t.current.textContent = fmtClock(dj.recSeconds()); });
+  return (
+    <button type="button" className={cx('btn dj-rec', r && 'on')} disabled={r?.saving} onClick={() => (r ? dj.stopRec() : void dj.startRec().catch(fail))}
+      {...tip(setInfo, 'Grava tudo que sai da mesa e guarda na Biblioteca (até 30 minutos).')}>
+      <Icon name={r ? 'stop' : 'record'} size={14} /> {r ? r.saving ? 'Salvando…' : <>Parar <span className="mono" ref={t} /></> : 'Gravar mixagem'}
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ página
+const KEYS: Record<string, [DeckId, 'cue' | 'play' | number]> = {
+  KeyQ: [0, 'cue'], KeyW: [0, 'play'], KeyO: [1, 'cue'], KeyP: [1, 'play'],
+  Digit1: [0, 0], Digit2: [0, 1], Digit3: [0, 2], Digit4: [0, 3], Digit7: [1, 0], Digit8: [1, 1], Digit9: [1, 2], Digit0: [1, 3],
+};
+type Tab = '0' | 'mix' | '1';
+
+export function DjPage() {
+  useDj();
+  const [info, setInfoState] = useState<string | null>(null);
+  const [modal, setModal] = useState<{ kind: 'load' | 'grid'; d: DeckId } | 'help' | null>(null);
+  const [tab, setTab] = useState<Tab>('0');
+  const setInfo = useCallback<Info>((t) => setInfoState(t), []);
+  const close = () => setModal(null);
+
+  useEffect(() => { dj.away = false; return () => { dj.away = true; dj.leave(); }; }, []);
+  useEffect(() => {
+    const held = new Set<string>();
+    const down = (e: KeyboardEvent) => {
+      const k = KEYS[e.code], t = e.target as HTMLElement | null;
+      if (!k || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim') || t?.closest('input, select, textarea')) return;
+      e.preventDefault();
+      held.add(e.code);
+      if (k[1] === 'cue') void dj.cueDown(k[0]).catch(fail); else if (k[1] === 'play') void dj.play(k[0]).catch(fail); else if (dj.decks[k[0]].id || dj.decks[k[0]].pads === 'sampler') dj.padDown(k[0], k[1]);
+    };
+    const release = (code: string) => { if (!held.delete(code)) return; const k = KEYS[code]; if (k[1] === 'cue') dj.cueUp(k[0]); else if (typeof k[1] === 'number') dj.padUp(k[0], k[1]); };
+    const up = (e: KeyboardEvent) => release(e.code);
+    const blur = () => [...held].forEach(release);
+    const unload = (e: BeforeUnloadEvent) => { if (dj.rec) e.preventDefault(); };   // fechar a aba perderia a gravação
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); window.addEventListener('beforeunload', unload);
+    return () => { blur(); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); window.removeEventListener('beforeunload', unload); };
+  }, []);
+
+  const deck = (d: DeckId) => <DeckPanel d={d} setInfo={setInfo} onLoad={() => setModal({ kind: 'load', d })} onGrid={() => setModal({ kind: 'grid', d })} />;
+  return (
+    <div className="page dj" data-tab={tab}>
+      <header className="dj-head">
+        <h1>Mesa de DJ</h1>
+        <button type="button" className="btn" onClick={() => setModal('help')}><Icon name="info" size={15} /> Como usar</button>
+        <div {...tip(setInfo, 'Encaixar na batida: cues, loops e pulos caem sempre em cima da batida, mesmo se você apertar um pouco fora.')}><Switch checked={dj.quantize} onChange={(v) => dj.setQuantize(v)} label="Encaixar na batida" /></div>
+        <RecButton setInfo={setInfo} />
+      </header>
+      <div className="dj-waves">{([0, 1] as DeckId[]).map((d) => <WaveRow key={d} d={d} setInfo={setInfo} onGrid={() => setModal({ kind: 'grid', d })} />)}</div>
+      <div className="dj-tabs"><Seg<Tab> label="Parte da mesa" value={tab} onChange={setTab} options={[{ value: '0', label: 'Deck 1' }, { value: 'mix', label: 'Mixer' }, { value: '1', label: 'Deck 2' }]} /></div>
+      <div className="dj-console">{deck(0)}<Mixer setInfo={setInfo} />{deck(1)}</div>
+      <BeatFx setInfo={setInfo} />
+      <p className="dj-info" aria-live="polite"><Icon name="info" size={15} /> <span>{info || 'Passe o mouse (ou toque) em um controle para ver o que ele faz.'}</span></p>
+      {modal === 'help' ? <Help onClose={close} /> : modal?.kind === 'load' ? <LoadModal d={modal.d} onClose={close} /> : modal?.kind === 'grid' ? <GridModal d={modal.d} onClose={close} /> : null}
+    </div>
+  );
+}

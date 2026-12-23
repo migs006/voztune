@@ -253,6 +253,101 @@ function detectTempo(x, sr) {
   return { bpm: Math.round(6000 / lag), confidence: Math.min(1, b) };
 }
 
+/**
+ * Grade de batidas para a mesa de DJ: BPM com casas decimais e o instante (s) de um "1" (a primeira
+ * batida do compasso). Supõe andamento constante e compasso de 4.
+ *
+ * Mede os ataques em 4 faixas (um bumbo não esconde o chimbal) e procura o andamento em que a
+ * música se repete depois de 1, 2, 4, 8 e 16 batidas. Olhar o compasso inteiro evita o erro
+ * comum no trap de contar 3 tempos no lugar de 2. Depois afina o BPM pela música toda: um erro
+ * de 0,1 BPM já tira as batidas do lugar em 1 minuto.
+ * Devolve { bpm, offset } ou null se não houver ritmo claro.
+ */
+function detectGrid(x, sr) {
+  const hop = Math.max(1, Math.round(sr * 0.0025)), dt = hop / sr, n = Math.floor(x.length / hop);
+  if (n * dt < 5) return null;
+  const cuts = [150, 800, 4000], B = cuts.length + 1, D = 4;
+  const k = cuts.map((f) => 1 - Math.exp(-2 * Math.PI * f / sr)), z = cuts.map(() => 0), z2 = cuts.map(() => 0);
+  const logE = Array.from({ length: B }, () => new Float32Array(n)), ea = new Float64Array(B), aE = Math.exp(-dt / 0.008);
+  for (let f = 0; f < n; f++) {
+    const e = [0, 0, 0, 0];
+    for (let i = f * hop, end = i + hop; i < end; i++) {
+      let prev = 0;
+      for (let b = 0; b < B - 1; b++) { z[b] += k[b] * (x[i] - z[b]); z2[b] += k[b] * (z[b] - z2[b]); const v = z2[b] - prev; prev = z2[b]; e[b] += v * v; }
+      const v = x[i] - prev; e[B - 1] += v * v;
+    }
+    for (let b = 0; b < B; b++) { ea[b] = aE * ea[b] + (1 - aE) * e[b] / hop; logE[b][f] = Math.log10(1e-6 + ea[b]); }
+  }
+  // ataque = subida rápida do volume da faixa; cada faixa pesa igual
+  const on = new Float64Array(n), onLow = new Float64Array(n);
+  for (let b = 0; b < B; b++) {
+    const fl = new Float64Array(n);
+    let m = 0;
+    for (let f = D; f < n; f++) { fl[f] = Math.max(0, logE[b][f] - logE[b][f - D]); m += fl[f] / n; }
+    let v = 0;
+    for (let f = 0; f < n; f++) v += (fl[f] - m) * (fl[f] - m) / n;
+    const g = v > 1e-5 ? 1 / Math.sqrt(v) : 0;
+    for (let f = 0; f < n; f++) { on[f] += fl[f] * g; if (!b) onLow[f] = fl[f] * g; }
+  }
+  let mean = 0, pow = 0;
+  for (let f = 0; f < n; f++) mean += on[f] / n;
+  for (let f = 0; f < n; f++) pow += (on[f] - mean) * (on[f] - mean) / n;
+  if (pow < 1e-6) return null;
+  // semelhança da música com ela mesma `lag` quadros depois (envelope alisado, a 10 ms)
+  const Q = 4, N = Math.floor(n / Q), env = new Float64Array(N);
+  for (let f = 0; f < N; f++) { let s = 0; for (let j = 0; j < Q; j++) s += on[f * Q + j] - mean; env[f] = s / Q; }
+  const sm = env.map((v, f) => 0.5 * v + 0.25 * ((env[f - 1] || 0) + (env[f + 1] || 0)));
+  const maxLag = Math.min(N - 100, Math.ceil(14 / (dt * Q))), ac = new Float64Array(maxLag + 2);
+  for (let l = 0; l <= maxLag; l++) { let s = 0; for (let f = 0; f + l < N; f++) s += sm[f] * sm[f + l]; ac[l] = s / (N - l); }
+  const at = (t) => { const p = t / (dt * Q), i = Math.floor(p); return i + 1 > maxLag ? null : (ac[i] + (ac[i + 1] - ac[i]) * (p - i)) / ac[0]; };
+  const W = [[0.5, 1], [1, 1], [2, 1], [4, 1.5], [8, 1.5], [16, 1]];
+  const score = (bpm) => {
+    const T = 60 / bpm; let s = 0, w = 0;
+    for (const [m, g] of W) { const v = at(m * T); if (v !== null) { s += g * v; w += g; } }
+    // entre a metade e o dobro (os dois se repetem igual), prefere os andamentos mais comuns
+    return w ? s / w * Math.exp(-0.5 * (Math.log2(bpm / 125) / 0.8) ** 2) : 0;
+  };
+  let bpm = 0, best = -1;
+  for (let b = 68; b <= 190; b *= 1.0015) { const v = score(b); if (v > best) { best = v; bpm = b; } }
+  if (best < 0.04) return null;
+  // afinação: quanto os ataques se alinham a essa batida (e às divisões dela) do começo ao fim
+  const strength = (b) => {
+    let s = 0;
+    for (const h of [1, 2, 4]) {
+      const w = 2 * Math.PI * h * b / 60 * dt, cw = Math.cos(w), sw = Math.sin(w);
+      let c = 1, d = 0, re = 0, im = 0;
+      for (let f = 0; f < n; f++) { const v = on[f] - mean; re += v * c; im += v * d; const q = c * cw - d * sw; d = c * sw + d * cw; c = q; }
+      s += Math.hypot(re, im);
+    }
+    return s;
+  };
+  best = -1;
+  const scan = (from, to, step) => { for (let b = from; b <= to + 1e-9; b += step) { const v = strength(b); if (v > best) { best = v; bpm = b; } } };
+  const c = bpm, coarse = Math.min(0.1, 5 / (n * dt));
+  scan(c * 0.994, c * 1.006, coarse);
+  const c1 = bpm;
+  scan(c1 - coarse, c1 + coarse, 0.01);
+  // quase toda música feita no computador tem BPM inteiro: fica com ele se encaixar igual
+  const whole = Math.round(bpm);
+  if (Math.abs(whole - bpm) < Math.max(0.08, 6 / (n * dt)) && strength(whole) > 0.95 * best) bpm = whole;
+  bpm = Math.round(bpm * 100) / 100;
+  // onde a batida cai: dobra a música no tamanho de uma batida e procura o pico dos ataques
+  const beat = 60 / bpm, F = 200, fold = new Float64Array(F);
+  for (let f = 0; f < n; f++) fold[Math.floor(((f * dt) / beat % 1) * F) % F] += on[f] + onLow[f];
+  let bi = 0, bv = -1;
+  for (let i = 0; i < F; i++) { let v = 0; for (let j = -3; j <= 3; j++) v += fold[(i + j + F) % F] * (4 - Math.abs(j)); if (v > bv) { bv = v; bi = i; } }
+  let offset = ((bi + 0.5) / F) * beat - 0.005;    // a energia leva ~5 ms para subir
+  if (offset < 0) offset += beat;
+  // o "1" do compasso: entre as 4 possibilidades, a que junta mais ataque grave
+  let one = 0, ov = -1;
+  for (let q = 0; q < 4; q++) {
+    let v = 0;
+    for (let b = q; offset + b * beat < n * dt; b += 4) { const f = Math.round((offset + b * beat) / dt); for (let j = -2; j <= 6; j++) v += onLow[f + j] || 0; }
+    if (v > ov * 1.02) { ov = v; one = q; }
+  }
+  return { bpm, offset: offset + one * beat };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { NOTE_NAMES, NOTE_NAMES_PT, SCALES, scaleNotes, midiToNoteName, detectKey, sameNotes, rankKeys, addPitch, voiceHist, detectBeatKey, detectTempo };
+  module.exports = { NOTE_NAMES, NOTE_NAMES_PT, SCALES, scaleNotes, midiToNoteName, detectKey, sameNotes, rankKeys, addPitch, voiceHist, detectBeatKey, detectTempo, detectGrid };
 }

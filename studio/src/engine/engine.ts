@@ -100,6 +100,9 @@ class Engine {
   private moog: AudioWorkletNode | null = null;
   private moogOut: GainNode | null = null;
   private synth: SynthPatch | null = null;
+  private synthBpm: number | undefined;
+  /** Gravação solta do teclado (página Synths, sem projeto). */
+  private freeRec: (KeyRec & { origin: number }) | null = null;
   private synthNotes: SynthNote[] = [];
   private synthRec: (KeyRec & { from: number; target: KeyTarget; done: (r: SynthTake) => void }) | null = null;
   private heldKeys = new Set<number>();
@@ -190,7 +193,7 @@ class Engine {
       this.moogOut = ctx.createGain();
       this.moog.connect(this.moogOut);
       this.moogOut.connect(ctx.destination);
-      if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, this.settings?.bpm) });
+      if (this.synth) this.moog.port.postMessage({ type: 'patch', patch: synthToDsp(this.synth, this.synthBpm) });
       this.pushAll();
   }
 
@@ -647,9 +650,10 @@ class Engine {
 
   // ---------------------------------------------------------------- synth
   /** Som do synth (vale para o teclado e para o synth que segue a voz). */
-  setSynth(p: SynthPatch) {
+  setSynth(p: SynthPatch, bpm = this.settings?.bpm) {
     this.synth = p;
-    this.moog?.port.postMessage({ type: 'patch', patch: synthToDsp(p, this.settings?.bpm) });
+    this.synthBpm = bpm;
+    this.moog?.port.postMessage({ type: 'patch', patch: synthToDsp(p, bpm) });
     if (this.settings && this.tuner) this.tuner.port.postMessage(tunerMessage(this.settings, this.compare || !this.autotuneOn, p));
   }
 
@@ -725,6 +729,7 @@ class Engine {
     if (r && r.target === 'synth' && this.playing) markBend(r, v, Math.max(0, this.position() - this.latency));
     const k = this.takeRec;
     if (k && k.target === 'synth' && this.recording && this.ctx) markBend(k, v, Math.max(0, this.ctx.currentTime - k.origin));
+    if (this.freeRec && this.ctx) markBend(this.freeRec, v, this.ctx.currentTime - this.freeRec.origin);
   }
 
   /** Tecla do synth apertada (on = true) ou solta. Ao gravar, vira nota na faixa. */
@@ -747,6 +752,7 @@ class Engine {
     if (r && r.target === target && this.playing) markKey(r, n, on, Math.max(0, this.position() - this.latency));
     const k = this.takeRec;
     if (k && k.target === target && this.recording && this.ctx) markKey(k, n, on, Math.max(0, this.ctx.currentTime - k.origin));
+    if (this.freeRec && this.ctx && target === 'synth') markKey(this.freeRec, n, on, this.ctx.currentTime - this.freeRec.origin);
     this.emit();
   }
 
@@ -760,6 +766,31 @@ class Engine {
   }
 
   get synthRecording() { return !!this.synthRec; }
+
+  get freeRecording() { return !!this.freeRec; }
+  /** Grava só o que for tocado no teclado, sem áudio de projeto. */
+  async startFreeRec() {
+    await this.init();
+    await this.ctx!.resume();
+    this.freeRec = { notes: [], open: new Map(), bends: [], origin: this.ctx!.currentTime };
+    markBend(this.freeRec, this.bendNow, 0);
+    this.emit();
+  }
+  /** Notas tocadas, começando na primeira (o silêncio antes dela sai). */
+  stopFreeRec(): { notes: SynthNote[]; bends: SynthBend[] } | null {
+    const r = this.freeRec;
+    if (!r || !this.ctx) return null;
+    this.freeRec = null;
+    closeKeys(r, this.ctx.currentTime - r.origin);
+    this.emit();
+    if (!r.notes.length) return null;
+    const t0 = Math.max(0, r.notes[0].t - 0.03);
+    const before = r.bends.filter((b) => b.t <= t0).pop();
+    return {
+      notes: r.notes.map((n) => ({ ...n, t: n.t - t0 })),
+      bends: [...(before ? [{ t: 0, v: before.v }] : []), ...r.bends.filter((b) => b.t > t0).map((b) => ({ ...b, t: b.t - t0 }))],
+    };
+  }
 
   /**
    * Grava a faixa do synth tocando junto com o áudio do projeto, a partir da posição

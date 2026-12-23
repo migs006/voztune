@@ -134,7 +134,7 @@ export function Library() {
                               : <button type="button" className="btn btn-sm hide-sm" onClick={() => startFromAudio(a.id)}>Abrir no editor</button>}
                             <MenuButton className="icon-btn" label={`Ações de ${a.name}`} items={[
                               { label: 'Novo projeto com este áudio', icon: 'plus', onSelect: () => startFromAudio(a.id) },
-                              { label: 'Mexer na seção Música', icon: 'music', onSelect: () => startMusicFromAudio(a.id) },
+                              { label: 'Modificar música', icon: 'music', onSelect: () => startMusicFromAudio(a.id) },
                               { label: 'Renomear', icon: 'edit', onSelect: async () => { const n = await promptDialog('Renomear áudio', 'Nome', a.name); if (n) actions.renameAudio(a.id, n); } },
                               { label: 'Baixar original', icon: 'download', onSelect: () => download(a) },
                               { sep: true },

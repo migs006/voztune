@@ -77,7 +77,7 @@ export function Music() {
     <div className="page">
       <header className="page-head">
         <div className="grow">
-          <h1>Música</h1>
+          <h1>Modificar música</h1>
           <p>Coloque uma música pronta e mexa no grave, no agudo, no volume, na velocidade e no espaço. O arquivo original não muda: você exporta uma cópia.</p>
         </div>
       </header>

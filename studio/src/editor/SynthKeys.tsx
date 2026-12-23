@@ -31,11 +31,12 @@ interface Props {
   notes: number;
   onClear: () => void;
   onInfo: (t: string | null) => void;
+  solo?: boolean;          // página Synths: sem projeto por trás
 }
 
 const noteLabel = (m: number) => NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 
-export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo }: Props) {
+export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, onStop, notes, onClear, onInfo, solo }: Props) {
   const [base, setBase] = useState(48); // Dó 3
   const [down, setDown] = useState<Set<number>>(new Set());
   const [span, setSpan] = useState(() => (touchOnly() ? TOUCH_SPAN : KEY_SPAN));
@@ -165,6 +166,7 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
   return (
     <div className={cx('synth-keys', target === 'coro' && 'sk-coro')} onMouseEnter={() => onInfo(target === 'coro'
       ? 'Teclado do coro: segure as notas do acorde (até 4) e cante. Cada nota vira uma cópia da sua voz, como o harmonizador da Imogen Heap em Hide and Seek. Sem tecla segurada, só sai a sua voz. Use o teclado do computador (A = Dó, W = Dó#… até Ç; Z e X mudam a oitava). No Microfone, os acordes tocados durante a gravação entram junto; no Arquivo, use "Gravar acordes".'
+      : solo ? 'Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Setas ↑ e ↓ (ou a faixa ao lado do piano) entortam a nota. "Gravar" guarda o que você tocar.'
       : 'Teclado do synth: clique nas teclas ou use o teclado do computador (A = Dó, W = Dó#, S = Ré… até Ç). Z e X descem e sobem uma oitava. Setas ↑ e ↓ (ou a faixa ao lado do piano) fazem pitch bend. Em "Gravar faixa" o áudio do projeto toca e o que você tocar vira a faixa do synth.')} onMouseLeave={() => onInfo(null)}>
       <div className="sk-side">
         <span className="sk-title">{target === 'coro' ? 'Teclado do coro' : 'Teclado do synth'}</span>
@@ -178,16 +180,16 @@ export function SynthKeys({ target, canRecord, recordHint, recording, onRecord, 
         {recording ? (
           <button type="button" className="btn btn-sm sk-rec on" onClick={onStop}><Icon name="stop" size={13} /> Parar</button>
         ) : (
-          <button type="button" className="btn btn-sm sk-rec" disabled={!canRecord} title={recordHint} onClick={onRecord}><Icon name="record" size={13} /> {target === 'coro' ? 'Gravar acordes' : 'Gravar faixa'}</button>
+          <button type="button" className="btn btn-sm sk-rec" disabled={!canRecord} title={recordHint} onClick={onRecord}><Icon name="record" size={13} /> {target === 'coro' ? 'Gravar acordes' : solo ? 'Gravar' : 'Gravar faixa'}</button>
         )}
-        <div className="sk-track">
+        {!solo && <div className="sk-track">
           <span className="sk-count">{notes ? `${notes} ${notes === 1 ? 'nota' : 'notas'} na faixa` : 'Faixa vazia'}</span>
           {notes > 0 && !recording && (
             <button type="button" className="link-btn" onClick={async () => {
               if (await confirmDialog(target === 'coro' ? 'Apagar os acordes do coro?' : 'Apagar a faixa do synth?', `As ${notes} notas gravadas serão apagadas. Ctrl+Z desfaz.`, 'Apagar', true)) onClear();
             }}>Apagar</button>
           )}
-        </div>
+        </div>}
       </div>
       {target === 'synth' && (
         <div className={cx('sk-bend', bend !== 0 && 'on')} role="slider" tabIndex={-1} aria-label="Pitch bend" aria-orientation="vertical"

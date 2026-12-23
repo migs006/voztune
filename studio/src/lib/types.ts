@@ -55,6 +55,15 @@ export interface AudioItem {
   updatedAt?: number;      // renomeado (para juntar com outra aba aberta)
   peaks: number[];         // ~120 valores 0..1 para miniaturas
   bpm?: number;            // andamento detectado (só beats)
+  dj?: DjTrack;            // batidas e cues marcados na mesa de DJ
+}
+
+/** O que a mesa de DJ guarda de cada música. */
+export interface DjTrack {
+  bpm: number;             // 0 = sem batida detectada
+  off: number;             // s da primeira batida de um compasso
+  cue: number;             // s do ponto de CUE
+  hot: (number | null)[];  // 8 hot cues (s)
 }
 
 /** Ajustes de uma música na seção Música (lib/music.ts tem os padrões e os presets). */
@@ -123,5 +132,6 @@ export interface Prefs {
   showInfo: boolean;       // painel de ajuda no editor
   followPlayhead: boolean;
   theme: 'dark' | 'light' | 'system';
+  synthPage: { patch: SynthPatch; bpm: number } | null;   // último som usado na página Synths
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas
 }

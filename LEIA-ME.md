@@ -17,7 +17,13 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
 
 ## Como usar
 
-1. Na **Início**, clique em **Novo projeto**, arraste um arquivo de áudio para a área de importação
+O menu da esquerda tem uma entrada por função: **Auto-Tune** (afinar voz), **Synths** (tocar e gravar
+sons de sintetizador), **Modificar música** (grave, velocidade, efeitos) e **Mesa de DJ** (misturar duas
+músicas). Abaixo ficam os seus projetos, a Biblioteca e as configurações.
+
+Para afinar uma voz:
+
+1. Em **Auto-Tune**, clique em **Novo projeto**, arraste um arquivo de áudio para a área de importação
    ou abra a **voz de demonstração**.
 2. No editor, escolha um **preset**. O **tom é achado sozinho** (veja abaixo); dá para trocar o **Tom** e a **Escala** à mão.
 3. Ajuste **Retune Speed**, **Humanize**, **Flex-Tune**, **Pitch** e **Formant**. A curva cinza é a
@@ -32,7 +38,7 @@ usa módulos JavaScript, que o navegador só carrega por um servidor.
      controla o quanto você se ouve. Esse volume não muda a gravação nem o que vai para chamadas.
 
 Dentro do editor a barra lateral some para sobrar espaço; a logo no canto superior esquerdo volta
-para a Início.
+para a página Auto-Tune.
 
 Atalhos no editor: Espaço (tocar/pausar), B (comparar A/B), Home (voltar ao início),
 Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer), Ctrl+S (salvar o projeto). Duplo clique num controle volta ao valor padrão.
@@ -114,6 +120,9 @@ outro tom**, que passa pelos quatro mais prováveis. Escolher o tom ou a escala 
 O detector pode errar, em geral por uma nota ou duas, quando a voz usa poucas notas.
 
 ## Synth (estilo Minimoog)
+
+A página **Synths** (menu da esquerda) toca os mesmos sons sem precisar de um projeto de voz: escolha o
+som, toque, aperte **Gravar** e depois ouça, salve na Biblioteca ou baixe em WAV.
 
 A aba **Synth** do editor tem um sintetizador inspirado no Minimoog, com alguns recursos de synths
 posteriores (Oberheim, Juno) para chegar nos sons das músicas:
@@ -264,9 +273,9 @@ pela voz. Para o delay ficar no tempo da batida, coloque o **BPM** da música.
 
 Os seus próprios presets ficam salvos no navegador (menu de presets → **Salvar ajustes atuais como preset…**).
 
-## Música (grave, agudo e efeitos numa música pronta)
+## Modificar música (grave, agudo e efeitos numa música pronta)
 
-A página **Música** (na barra lateral) serve para mexer numa música inteira, não só na voz.
+A página **Modificar música** (na barra lateral) serve para mexer numa música inteira, não só na voz.
 Arraste um MP3/WAV/M4A/OGG/FLAC para a página (ou use um áudio da Biblioteca); a música abre
 num editor próprio, com o player, o espectro (graves à esquerda) e os controles. O arquivo
 original não muda: o botão **Exportar** gera uma cópia em WAV ou MP3.
@@ -294,6 +303,27 @@ Controles:
 **Original / Com efeitos** (ou a tecla **B**) compara com a música sem nada. Espaço toca e pausa.
 O que você ouve é o mesmo que sai no arquivo exportado (o mesmo processamento roda ao vivo e na
 exportação). As músicas ficam na Biblioteca com o tipo **Música**.
+
+## Mesa de DJ
+
+Dois decks e um mixer, para passar de uma música para a outra sem parar o som. O botão **Como usar**
+da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o que ele faz.
+
+- **Músicas:** arquivo do computador, Biblioteca ou dois exemplos feitos pelo próprio app. Até 20 minutos
+  cada, porque a música inteira fica na memória.
+- **Decks:** Cue, Tocar, Sync (mesma velocidade e batidas juntas), velocidade com ou sem manter o tom,
+  disco para scratch, Empurrar, loop (4 batidas, ½, 2×, Entrada, Saída) e 8 pads com 4 funções:
+  Hot cue, Efeitos (repetir, ao contrário, eco, reverb, freio), Pular e Sons.
+- **Mixer:** ganho, agudo, médio, grave, filtro e volume por canal, crossfader, volume geral, microfone,
+  **Troca o grave sozinho** e **Filtro com eco**.
+- **Efeitos no ritmo:** Eco, Delay, Reverb e Flanger no tempo da batida, e **Sair com eco**.
+- **Gravar mixagem** guarda na Biblioteca tudo que sai da mesa (até 30 minutos).
+- **Teclado:** Q e O = Cue, W e P = Tocar, 1 a 4 e 7 a 0 = os primeiros pads de cada deck.
+
+O BPM e as batidas são achados sozinhos ao carregar a música, supondo velocidade constante. Se os números
+da onda não caírem junto com o som, use **Ajustar batida** (ou clique no BPM). Os ajustes e os hot cues
+ficam guardados com a música. Falta em relação a uma mesa de verdade: ouvir um deck só no fone antes de
+soltar no som, que precisa de uma segunda saída de áudio.
 
 ## Exportação e gravações
 
@@ -333,14 +363,16 @@ importa ali: o beat e as faixas são atrasados junto.
 studio/                código-fonte da interface (React + TypeScript)
   src/engine/          ligação com o motor de áudio (tempo real e processamento offline)
   src/editor/          editor: forma de onda, curva de pitch, transporte, controles, synth
-  src/pages/           Início, Projetos, Música, Biblioteca
+  src/pages/           Auto-Tune (Home), Synths, Projetos, Música, Biblioteca
+  src/dj/              mesa de DJ: página, estado e mixer (dj.ts), ondas (draw.ts), sons e exemplos (sounds.ts)
   src/music/           editor da seção Música (player, espectro, controles, exportação)
   src/components/      botões, knobs, sliders, modais, barra lateral
   src/styles/          CSS
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
 js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA), o synth (Moog) e os efeitos da seção Música, roda no AudioWorklet
+js/dj-worklet.js       motor da mesa de DJ (dois decks: cue, loop, velocidade, scratch, sincronia) no AudioWorklet
 js/effects.js          cadeia de efeitos (Web Audio); gate, de-esser e reverb rodam no AudioWorklet (dsp-worklet.js)
-js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl)
+js/music.js            escalas, nomes de nota, detecção de tom (Krumhansl), andamento e grade de batidas
 js/presets.js          presets
 js/wav.js, js/mp3.js   exportação WAV e MP3
 js/vendor/lame.min.js  codificador MP3 lamejs (LGPL-3.0), baixado só ao exportar em MP3
@@ -357,13 +389,15 @@ npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 340 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 29 testes de robustez: limite de 4 GB do WAV, WAV mono, MP3 longo, caminhos do servidor de desenvolvimento
 npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
-npm run test:e2e     # 152 verificações no Chromium com microfone simulado (precisa do Playwright)
+npm test             # + 44 da mesa de DJ: velocidade, cue, loop, efeitos dos pads, scratch, sincronia, grade de batidas
+npm run test:e2e     # 160 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
                      # + 43 da seção Música: importar, presets, tocar, comparar, exportar WAV/MP3, cancelar
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
+                     # + 42 do menu, da página Synths e da mesa de DJ
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

@@ -3,6 +3,8 @@ import { decodeId } from './util';
 
 export type Route =
   | { page: 'home' }
+  | { page: 'synths' }
+  | { page: 'dj' }
   | { page: 'projects' }
   | { page: 'library' }
   | { page: 'music' }
@@ -13,6 +15,8 @@ function parse(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, rawId] = h.split('/');
   const b = rawId ? decodeId(rawId) : '';   // endereço quebrado: cai na lista ou no início
+  if (a === 'synths') return { page: 'synths' };
+  if (a === 'dj') return { page: 'dj' };
   if (a === 'projetos') return { page: 'projects' };
   if (a === 'biblioteca') return { page: 'library' };
   if (a === 'musica') return b ? { page: 'musicEditor', id: b } : { page: 'music' };
@@ -30,6 +34,8 @@ export function useRoute(): Route {
 
 export function href(r: Route): string {
   switch (r.page) {
+    case 'synths': return '#/synths';
+    case 'dj': return '#/dj';
     case 'projects': return '#/projetos';
     case 'library': return '#/biblioteca';
     case 'music': return '#/musica';

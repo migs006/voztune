@@ -509,7 +509,7 @@ function parseWav(buf) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
     check('menu fechado não deixa nada na tela', await page.locator('.menu, .menu-ghost').count() === 0);
-    await page.locator('.nav-item', { hasText: 'Início' }).click();
+    await page.locator('.nav-item', { hasText: 'Auto-Tune' }).click();
   }
 
   console.log('\n== microfone e gravação');

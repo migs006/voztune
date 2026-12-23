@@ -6,10 +6,18 @@ import { revealTheme, useTheme } from '../lib/theme';
 import { actions, isSaved, useStore } from '../store/store';
 import { Icon, Logo, SwapIcon, type IconName } from './Icon';
 
-const NAV: { page: 'home' | 'projects' | 'music' | 'library'; label: string; icon: IconName }[] = [
-  { page: 'home', label: 'Início', icon: 'home' },
+type NavPage = 'home' | 'synths' | 'music' | 'dj' | 'projects' | 'library';
+interface NavItem { page: NavPage; label: string; icon: IconName }
+/** O que o app faz: uma entrada por função. */
+const TOOLS: NavItem[] = [
+  { page: 'home', label: 'Auto-Tune', icon: 'mic' },
+  { page: 'synths', label: 'Synths', icon: 'keys' },
+  { page: 'music', label: 'Modificar música', icon: 'music' },
+  { page: 'dj', label: 'Mesa de DJ', icon: 'disc' },
+];
+/** Onde ficam guardadas as coisas do usuário. */
+const FILES: NavItem[] = [
   { page: 'projects', label: 'Meus projetos', icon: 'folder' },
-  { page: 'music', label: 'Música', icon: 'music' },
   { page: 'library', label: 'Biblioteca', icon: 'library' },
 ];
 
@@ -30,6 +38,15 @@ export function Sidebar() {
   const count = useStore((s) => s.data.projects.filter(isSaved).length);
   const musicCount = useStore((s) => s.data.music.length);
   const active = route.page === 'editor' ? 'projects' : route.page === 'musicEditor' ? 'music' : route.page;
+  const link = (n: NavItem, tool: boolean) => (
+    <a key={n.page} href={href({ page: n.page })} className={cx('nav-item', tool && 'nav-tool', active === n.page && 'active')}
+      aria-current={active === n.page ? 'page' : undefined} title={n.label}>
+      <Icon name={n.icon} size={18} />
+      <span className="nav-text">{n.label}</span>
+      {n.page === 'projects' && count > 0 && <span className="nav-count mono">{count}</span>}
+      {n.page === 'music' && musicCount > 0 && <span className="nav-count mono">{musicCount}</span>}
+    </a>
+  );
   return (
     <aside className="sidebar">
       <Brand />
@@ -40,15 +57,9 @@ export function Sidebar() {
       </button>
 
       <nav className="nav" aria-label="Principal">
-        {NAV.map((n) => (
-          <a key={n.page} href={href({ page: n.page })} className={cx('nav-item', active === n.page && 'active')}
-            aria-current={active === n.page ? 'page' : undefined} title={n.label}>
-            <Icon name={n.icon} size={18} />
-            <span className="nav-text">{n.label}</span>
-            {n.page === 'projects' && count > 0 && <span className="nav-count mono">{count}</span>}
-            {n.page === 'music' && musicCount > 0 && <span className="nav-count mono">{musicCount}</span>}
-          </a>
-        ))}
+        {TOOLS.map((n) => link(n, true))}
+        <hr className="nav-sep" />
+        {FILES.map((n) => link(n, false))}
         <button type="button" className="nav-item" onClick={() => setUI({ settings: true })} title="Configurações">
           <Icon name="settings" size={18} />
           <span className="nav-text">Configurações</span>

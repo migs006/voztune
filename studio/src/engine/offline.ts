@@ -197,3 +197,18 @@ export async function renderMix(buffer: AudioBuffer, s: TuneSettings, o: RenderO
   }
   return { L, R, sampleRate: sr };
 }
+
+/** Só o synth: transforma as notas tocadas em áudio estéreo (página Synths). */
+export async function renderSynth(patch: SynthPatch, bpm: number, notes: SynthNote[], bends: SynthBend[], sr = 44100) {
+  const end = Math.max(...notes.map((n) => n.t + n.d)) + synthTail(patch, bpm) + 0.1;
+  const ctx = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
+  await loadWorklet(ctx);
+  makeMoog(ctx, { patch, bpm, seq: { notes, bends, start: 0, pos0: 0 } }).connect(ctx.destination);
+  const out = await ctx.startRendering();
+  const L = out.getChannelData(0), R = out.getChannelData(1);
+  let pk = 0;
+  for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+  const lim = Math.pow(10, -0.3 / 20);
+  if (pk > lim) for (let i = 0; i < L.length; i++) { L[i] *= lim / pk; R[i] *= lim / pk; }
+  return { L, R, sampleRate: sr };
+}

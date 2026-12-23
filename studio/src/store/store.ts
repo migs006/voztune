@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { MUSIC_DEFAULTS, normalizeMusic } from '../lib/music';
-import type { AudioItem, HistoryItem, MusicProject, MusicSettings, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
+import type { AudioItem, DjTrack, HistoryItem, MusicProject, MusicSettings, Prefs, Project, TuneSettings, UserPreset } from '../lib/types';
 import { decodeId, uid } from '../lib/util';
 import { blobs } from './idb';
 import { addTombstones, mergeList, mergePrefs, mergeTombstones, pruneTombstones, same, type Tombstones } from './merge';
@@ -38,6 +38,7 @@ export const DEFAULT_PREFS: Prefs = {
   showInfo: true,
   followPlayhead: true,
   theme: 'dark',
+  synthPage: null,
   callDeviceId: '',
 };
 
@@ -340,6 +341,10 @@ export const actions = {
   },
   renameAudio(id: string, name: string) {
     setData((d) => ({ audio: d.audio.map((a) => (a.id === id ? { ...a, name, updatedAt: Date.now() } : a)) }));
+  },
+  /** Batidas e cues da mesa de DJ. */
+  setAudioDj(id: string, dj: DjTrack) {
+    setData((d) => ({ audio: d.audio.map((a) => (a.id === id ? { ...a, dj, updatedAt: Date.now() } : a)) }));
   },
   async deleteAudio(id: string) {
     // primeiro some da lista; se o arquivo não for apagado agora, a limpeza da próxima visita apaga

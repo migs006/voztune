@@ -9,7 +9,9 @@ import { useUI } from './lib/ui';
 import { Editor } from './editor/Editor';
 import { Home } from './pages/Home';
 import { Library } from './pages/Library';
+import { DjPage } from './dj/DjPage';
 import { Music } from './pages/Music';
+import { Synths } from './pages/Synths';
 import { MusicEditor } from './music/MusicEditor';
 import { Projects } from './pages/Projects';
 
@@ -25,6 +27,8 @@ export function App() {
         {route.page === 'home' && <Home />}
         {route.page === 'projects' && <Projects />}
         {route.page === 'library' && <Library />}
+        {route.page === 'synths' && <Synths />}
+        {route.page === 'dj' && <DjPage />}
         {route.page === 'music' && <Music />}
         {route.page === 'musicEditor' && <MusicEditor key={route.id} id={route.id} />}
         {route.page === 'editor' && <Editor key={route.id} id={route.id} />}
