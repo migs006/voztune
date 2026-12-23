@@ -1,5 +1,5 @@
 /*
- * Sons da mesa de DJ feitos por conta própria (sem gravação de ninguém): os 8 do sampler e
+ * Sons da mesa de DJ feitos por conta própria (sem gravação de ninguém): os 4 dos pads (os outros 4 são da pessoa) e
  * duas músicas de exemplo, para experimentar a mesa sem importar nada.
  */
 const TAU = 2 * Math.PI;
@@ -30,23 +30,14 @@ function hat(sr: number, len: number, amp = 0.2) {
   const n = noise(5); let p = 0;
   return gen(sr, len * 4, (t) => { const v = n(), y = v - p; p = v; return amp * 0.7 * Math.exp(-t / len) * y; });
 }
-function snare(sr: number) {
-  const n = noise(23);
-  return gen(sr, 0.25, (t) => 0.5 * Math.exp(-t / 0.07) * n() + 0.55 * Math.exp(-t / 0.05) * Math.sin(TAU * (185 * t + 1.2 * (1 - Math.exp(-t / 0.02)))));
-}
-
 export const SAMPLES: { name: string; make: (sr: number) => Float32Array }[] = [
   { name: 'Corneta', make: (sr) => { let lp = 0; const ph = [0, 0, 0]; return gen(sr, 0.95, (t) => {
     const gate = t < 0.12 || (t > 0.17 && t < 0.29) || t > 0.34 ? 1 : 0, f = 466 * (1 - 0.35 * Math.max(0, t - 0.75) / 0.2);
     let v = 0; [1, 1.26, 1.5].forEach((r, k) => { ph[k] += (f * r) / sr; v += saw(ph[k]); });
     lp += (v * gate - lp) * 0.35; return 0.26 * Math.tanh(1.5 * lp); }); } },
   { name: 'Sirene', make: (sr) => { let p = 0; return gen(sr, 1.6, (t) => { p += (650 + 450 * Math.sin(TAU * 1.9 * t)) / sr; return 0.4 * Math.tanh(2.2 * Math.sin(TAU * p)) * Math.min(1, t / 0.02) * Math.min(1, (1.6 - t) / 0.25); }); } },
-  { name: 'Laser', make: (sr) => { let p = 0; return gen(sr, 0.4, (t) => { p += (140 + 3200 * Math.exp(-t / 0.07)) / sr; return 0.42 * Math.exp(-t / 0.15) * Math.tanh(3 * Math.sin(TAU * p)); }); } },
   { name: 'Subida', make: (sr) => { const n = noise(9); let a = 0, b = 0, p = 0; return gen(sr, 3.6, (t) => { const u = t / 3.6, k = 0.02 + 0.55 * u * u, v = n(); a += (v - a) * k; b += (a - b) * k * 0.5; p += (180 + 900 * u * u) / sr; return (0.75 * (a - b) + 0.12 * saw(p)) * u; }); } },
   { name: 'Impacto', make: (sr) => { const n = noise(31); let lp = 0; return gen(sr, 2.2, (t) => { lp += (n() - lp) * (0.02 + 0.4 * Math.exp(-t / 0.12)); return 0.8 * Math.exp(-t / 0.5) * Math.sin(TAU * (34 * t + 4 * (1 - Math.exp(-t / 0.07)))) + 0.7 * lp * Math.exp(-t / 0.45); }); } },
-  { name: 'Palma', make: (sr) => clap(sr, 0.8) },
-  { name: 'Bumbo', make: (sr) => kick(sr, 0.95) },
-  { name: 'Caixa', make: snare },
 ];
 
 export interface DemoTrack { id: string; name: string; bpm: number; style: 'house' | 'disco' }

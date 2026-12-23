@@ -27,6 +27,7 @@ export const PAD_FX: { name: string; kind: PadFx; beats?: number }[] = [
   { name: 'Eco', kind: 'echo' }, { name: 'Reverb', kind: 'reverb' }, { name: 'Freio', kind: 'brake' }, { name: 'Repetir 1', kind: 'roll', beats: 1 },
 ];
 export const PAD_JUMPS = [-1, -4, -8, -16, 1, 4, 8, 16];
+export const PADS = 8;
 const MAX_MIN = 20;                         // minutos: a música inteira fica na memória
 export const SPIN = 1.8;                    // s de música por volta do disco (33 1/3 rpm)
 const PEAK_RATE = 150;                      // picos por segundo do gráfico
@@ -52,6 +53,8 @@ export interface Deck {
   loopIn: number | null;
   pads: PadMode;
   trim: number; hi: number; mid: number; low: number; cfx: number; fader: number;
+  cut: boolean;                             // volume cortado pelo botão Cortar (o fader volta para onde estava)
+  from: number | null;                      // último hot cue apertado (para mostrar na onda)
 }
 
 const newTrack = (): DjTrack => ({ bpm: 0, off: 0, cue: 0, hot: Array(8).fill(null) });
@@ -59,7 +62,7 @@ const newDeck = (): Deck => ({
   id: null, name: '', loading: null, duration: 0, peaks: null, track: newTrack(),
   playing: false, preview: false, hand: false, p: 0, f: 0, v: 0,
   tempo: 0, range: 10, keylock: true, sync: false, loop: null, loopIn: null, pads: 'hot',
-  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100,
+  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100, cut: false, from: null,
 });
 
 const db = (v: number) => Math.pow(10, v / 20);
@@ -102,7 +105,8 @@ class Dj {
   private meterOut: AnalyserNode | null = null;
   private fxNodes: { in: GainNode; delay: DelayNode; fb: GainNode; tone: BiquadFilterNode; dOut: GainNode; rev: AudioWorkletNode; rOut: GainNode; fl: DelayNode; flFb: GainNode; flOut: GainNode; lfo: OscillatorNode } | null = null;
   private recNode: AudioWorkletNode | null = null;
-  private samples: (AudioBuffer | null)[] = SAMPLES.map(() => null);
+  private sounds = new Map<string, Promise<{ buf: AudioBuffer; g: number }>>();   // sons prontos para tocar
+  private voices = new Map<number, { src: AudioBufferSourceNode; g: GainNode }>();
   private meterBuf = new Float32Array(1024);
 
   decks: [Deck, Deck] = [newDeck(), newDeck()];
@@ -264,7 +268,7 @@ class Dj {
       const hot = newTrack().hot.map((_, i) => (typeof track!.hot?.[i] === 'number' ? track!.hot[i] : null));
       Object.assign(k, {
         id, name: k.loading, duration: L.length / sr, peaks: makePeaks(mono, sr), track: { ...newTrack(), ...track, hot },
-        playing: false, preview: false, tempo: 0, sync: false, loop: null, loopIn: null, p: track.cue || 0, v: 0,
+        playing: false, preview: false, tempo: 0, sync: false, loop: null, loopIn: null, from: null, p: track.cue || 0, v: 0,
       });
       this.decksNode!.port.postMessage({ d, type: 'load', L, R, sr, bpm: track.bpm, off: track.off }, [L.buffer, R.buffer]);
       this.post(d, 'rate', { v: 1 });
@@ -276,7 +280,7 @@ class Dj {
   eject(d: DeckId) {
     const k = this.decks[d];
     this.post(d, 'unload');
-    const keep = { trim: k.trim, hi: k.hi, mid: k.mid, low: k.low, cfx: k.cfx, fader: k.fader, range: k.range, keylock: k.keylock, pads: k.pads };
+    const keep = { trim: k.trim, hi: k.hi, mid: k.mid, low: k.low, cfx: k.cfx, fader: k.fader, cut: k.cut, range: k.range, keylock: k.keylock, pads: k.pads };
     this.decks[d] = { ...newDeck(), ...keep };
     this.decks[1 - d].sync = false;
     this.emit();
@@ -304,7 +308,7 @@ class Dj {
     const k = this.decks[d];
     if (!k.id || k.loading) return;
     if (k.preview) { k.preview = false; this.emit(); return; }   // PLAY com o CUE apertado: continua tocando
-    if (k.playing) { this.post(d, 'pause'); k.playing = false; this.emit(); return; }
+    if (k.playing) { this.post(d, 'pause'); k.playing = false; k.from = null; this.emit(); return; }
     k.playing = true;
     this.emit();
     await this.wake();
@@ -325,7 +329,7 @@ class Dj {
     const k = this.decks[d];
     if (!k.id || k.loading) return;
     if (k.playing) {
-      k.playing = false; k.preview = false;
+      k.playing = false; k.preview = false; k.from = null;
       this.post(d, 'pause', { at: k.track.cue }); k.p = k.track.cue; k.v = 0;
       this.emit();
       return;
@@ -371,6 +375,7 @@ class Dj {
       return;
     }
     if (k.loop && (t < k.loop.a || t >= k.loop.b)) this.exitLoop(d);
+    k.from = i;
     this.post(d, 'jump', { at: t, q: this.quantize });
     if (!k.playing) { k.p = t; await this.play(d); } else this.emit();
   }
@@ -406,14 +411,14 @@ class Dj {
     const b = this.snap(d, this.pos(d));
     if (b - k.loopIn > 0.05) this.setLoop(d, k.loopIn, b);
   }
-  /** Loop de n batidas a partir da batida atual; com loop ligado, sai dele. */
+  /** Loop de n batidas a partir da batida mais próxima (apertar um pouco antes ou depois dá no mesmo); com loop ligado, sai dele. */
   autoLoop(d: DeckId, beats: number) {
     const k = this.decks[d];
     if (!k.id) return;
     if (k.loop) { this.exitLoop(d); return; }
     const beat = 60 / (k.track.bpm || 120), p = this.pos(d);
-    // a batida que está tocando, não a próxima: o loop começa sem pulo
-    let a = this.quantize && k.track.bpm ? k.track.off + Math.floor((p - k.track.off) / beat + 0.05) * beat : p;
+    // se a batida mais próxima ainda não chegou, a música segue até ela e o loop começa ali
+    let a = this.quantize && k.track.bpm ? k.track.off + Math.round((p - k.track.off) / beat) * beat : p;
     if (a < 0) a += beat;
     this.setLoop(d, a, a + beats * beat);
   }
@@ -489,7 +494,11 @@ class Dj {
   bend(d: DeckId, v: number) { this.post(d, 'bend', { v }); }
 
   // ---------------------------------------------------------------- mixer
-  setCh(d: DeckId, p: Partial<Pick<Deck, 'trim' | 'hi' | 'mid' | 'low' | 'cfx' | 'fader'>>) { Object.assign(this.decks[d], p); this.pushMixer(); this.emit(); }
+  setCh(d: DeckId, p: Partial<Pick<Deck, 'trim' | 'hi' | 'mid' | 'low' | 'cfx' | 'fader'>>) { Object.assign(this.decks[d], p); if (p.fader !== undefined) this.decks[d].cut = false; this.pushMixer(); this.emit(); }
+  /** Corta o volume do deck na hora, ou devolve. A música continua correndo por baixo. */
+  toggleCut(d: DeckId) { const k = this.decks[d]; if (!k.cut && k.fader === 0) k.fader = 100; else k.cut = !k.cut; this.pushMixer(); this.emit(); }
+  /** O volume e o crossfader deixam este deck sair? */
+  audible(d: DeckId) { const k = this.decks[d]; return !k.cut && k.fader > 0 && (d === 0 ? this.x < 100 : this.x > -100); }
   setX(v: number) { this.x = clamp(v, -100, 100); this.pushMixer(); this.emit(); }
   setMaster(v: number) { this.masterVol = v; this.pushMixer(); this.emit(); }
   setSmartCfx(on: boolean) { this.smartCfx = on; this.pushMixer(); this.emit(); }
@@ -515,7 +524,7 @@ class Dj {
       this.ramp(s.lp.frequency, c < 0 ? 20000 * Math.pow(100 / 20000, -c) : 20000, 0.02);
       this.ramp(s.hp.frequency, c > 0 ? 10 * Math.pow(7000 / 10, c) : 10, 0.02);
       this.pushEcho(i);
-      this.ramp(s.fader.gain, Math.pow(k.fader / 100, 1.6));
+      this.ramp(s.fader.gain, k.cut ? 0 : Math.pow(k.fader / 100, 1.6), k.cut ? 0.004 : 0.012);
       // no meio os dois canais ficam inteiros; cada um some na ponta do outro
       this.ramp(s.xf.gain, Math.sin((Math.min(1, side * 2) * Math.PI) / 2));
       // smart fader: o grave passa de uma música para a outra no meio (dois graves juntos embolam)
@@ -575,7 +584,7 @@ class Dj {
     const m = this.decks[d].pads;
     if (m === 'hot') void this.hotCue(d, i);
     else if (m === 'jump') this.beatJump(d, PAD_JUMPS[i]);
-    else if (m === 'sampler') void this.sample(i);
+    else if (m === 'sampler') this.sample(i).catch((e) => this.onError?.(e));
     else this.padFx(d, PAD_FX[i].kind, true, PAD_FX[i].beats);
   }
   padUp(d: DeckId, i: number) { if (this.decks[d].pads === 'fx') this.padFx(d, PAD_FX[i].kind, false, PAD_FX[i].beats); }
@@ -622,18 +631,73 @@ class Dj {
   }
   setMicVol(vol: number) { this.mic = { ...this.mic, vol }; if (this.micGain) this.ramp(this.micGain.gain, db(vol)); this.emit(); }
 
-  async sample(i: number) {
-    await this.wake();
-    const ctx = this.ctx!;
-    if (!this.samples[i]) {
-      const x = SAMPLES[i].make(ctx.sampleRate), b = ctx.createBuffer(1, x.length, ctx.sampleRate);
-      b.getChannelData(0).set(x);
-      this.samples[i] = b;
+  // ---------------------------------------------------------------- sons dos pads
+  onError: ((e: unknown) => void) | null = null;
+  /** Som da pessoa no pad `i` (4 a 7), se houver e ainda estiver na Biblioteca. */
+  slot(i: number): AudioItem | null {
+    const id = getState().prefs.djSounds?.[i - SAMPLES.length];
+    return (id && getState().data.audio.find((a) => a.id === id)) || null;
+  }
+  setSlot(i: number, id: string | null) {
+    this.stopSound(i);
+    const l = Array.from({ length: PADS - SAMPLES.length }, (_, k) => getState().prefs.djSounds?.[k] ?? null);
+    l[i - SAMPLES.length] = id;
+    actions.setPrefs({ djSounds: l });
+    this.warmSounds();
+    this.emit();
+  }
+  soundOn(i: number) { return this.voices.has(i); }
+
+  private getSound(i: number) {
+    const a = i < SAMPLES.length ? null : this.slot(i), key = a ? a.id : String(i);
+    if (i >= SAMPLES.length && !a) return null;
+    let p = this.sounds.get(key);
+    if (!p) {
+      p = (async () => {
+        if (!a) {
+          const sr = 44100, x = SAMPLES[i].make(sr), buf = new AudioBuffer({ length: x.length, sampleRate: sr, numberOfChannels: 1 });
+          buf.getChannelData(0).set(x);
+          return { buf, g: 0.7 };
+        }
+        const buf = await loadBuffer(a.id);
+        let pk = 1e-4;
+        for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) { const q = Math.abs(v); if (q > pk) pk = q; }
+        return { buf, g: Math.min(4, 0.63 / pk) };       // arquivos baixos e altos saem parecidos
+      })();
+      this.sounds.set(key, p);
+      p.catch(() => this.sounds.delete(key));
     }
-    const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = this.samples[i]; g.gain.value = 0.7;
+    return p;
+  }
+  /** Deixa os sons da pessoa prontos (sem atraso no primeiro toque) e solta os que saíram dos pads. */
+  warmSounds() {
+    const ids = new Set<string>();
+    for (let i = SAMPLES.length; i < PADS; i++) { const a = this.slot(i); if (a) { ids.add(a.id); this.getSound(i)?.catch((e) => console.warn('YouTune: som do pad não abriu', e)); } }
+    for (const k of [...this.sounds.keys()]) if (k.length > 2 && !ids.has(k)) this.sounds.delete(k);
+  }
+  private stopSound(i: number) {
+    const v = this.voices.get(i);
+    if (!v) return;
+    this.voices.delete(i);
+    this.ramp(v.g.gain, 0, 0.008);
+    v.src.stop(this.ctx!.currentTime + 0.06);
+  }
+  /** Toca o som do pad. Apertar de novo recomeça; nos de mais de 2 s, para. */
+  async sample(i: number) {
+    const s = this.getSound(i);
+    if (!s) return;
+    const [{ buf, g: vol }] = await Promise.all([s, this.wake()]);
+    if (this.away) return;
+    const on = this.voices.has(i);
+    this.stopSound(i);
+    if (on && buf.duration > 2) { this.emit(); return; }
+    const ctx = this.ctx!, src = ctx.createBufferSource(), g = ctx.createGain(), v = { src, g };
+    src.buffer = buf; g.gain.value = vol;
     src.connect(g).connect(this.sum!);
+    src.onended = () => { g.disconnect(); if (this.voices.get(i) === v) { this.voices.delete(i); this.emit(); } };
+    this.voices.set(i, v);
     src.start();
+    this.emit();
   }
 
   // ---------------------------------------------------------------- gravar a mixagem
@@ -696,6 +760,7 @@ class Dj {
     if (!this.ctx) return;
     this.stopRec();
     this.micOff();
+    for (const i of [...this.voices.keys()]) this.stopSound(i);
     ([0, 1] as DeckId[]).forEach((d) => {
       const k = this.decks[d];
       this.held[d].clear();

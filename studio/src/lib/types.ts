@@ -40,7 +40,7 @@ export interface NoteEdit {
   to: number;
 }
 
-export type AudioKind = 'import' | 'take' | 'demo' | 'beat' | 'music';
+export type AudioKind = 'import' | 'take' | 'demo' | 'beat' | 'music' | 'sound';
 
 export interface AudioItem {
   id: string;
@@ -133,5 +133,6 @@ export interface Prefs {
   followPlayhead: boolean;
   theme: 'dark' | 'light' | 'system';
   synthPage: { patch: SynthPatch; bpm: number } | null;   // último som usado na página Synths
+  djSounds: (string | null)[];   // sons da pessoa nos pads 5 a 8 da mesa de DJ (ids da Biblioteca)
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas
 }

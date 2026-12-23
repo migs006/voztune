@@ -1,5 +1,6 @@
 /* Desenhos da mesa que mudam a cada quadro: ondas, agulha do disco, medidores e relógio. */
 import { useEffect, useRef } from 'react';
+import { clamp } from '../lib/util';
 import { SPIN, dj, type DeckId } from './dj';
 
 const frames = new Set<() => void>();
@@ -42,7 +43,6 @@ export function drawWave(cv: HTMLCanvasElement, d: DeckId) {
     // as duas ondas na mesma escala de tempo do que se ouve: com sync, as batidas ficam alinhadas
     const pps = W / SPAN(W) / (1 + k.tempo / 100), p = dj.pos(d), t0 = p - mid / pps, t1 = p + mid / pps;
     const X = (t: number) => mid + (t - p) * pps, col = v(DECK_COLOR[d]);
-    if (k.loop) { c.fillStyle = col; c.globalAlpha = 0.16; c.fillRect(X(k.loop.a), 0, (k.loop.b - k.loop.a) * pps, H); c.globalAlpha = 1; }
     const { bpm, off } = k.track;
     if (bpm) {
       const beat = 60 / bpm;
@@ -68,7 +68,18 @@ export function drawWave(cv: HTMLCanvasElement, d: DeckId) {
       }
       c.fill();
     }
-    c.globalAlpha = 1;
+    // fora do loop, ou com o volume cortado, a onda fica apagada
+    c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 0.62;
+    if (!dj.audible(d)) c.fillRect(0, 13, W, H);
+    else if (k.loop) { const a = clamp(X(k.loop.a), 0, W), b = clamp(X(k.loop.b), 0, W); c.fillRect(0, 13, a, H); c.fillRect(b, 13, W - b, H); }
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    if (k.loop) {
+      const a = X(k.loop.a), b = X(k.loop.b);
+      c.fillStyle = col; c.globalAlpha = 0.16; c.fillRect(a, 13, b - a, H - 13); c.globalAlpha = 1;
+      c.strokeStyle = col; c.lineWidth = 2; c.strokeRect(a, 14, b - a, H - 15);
+      c.font = `600 9px ${v('--font')}`;
+      if (b - a > 76) [['Entrada', a, 40], ['Saída', b - 31, 31]].forEach(([t, x, w]) => { c.fillStyle = col; c.fillRect(x as number, 13, w as number, 12); c.fillStyle = v('--bg-1'); c.fillText(t as string, (x as number) + 3, 22); });
+    }
     const flag = (t: number, name: string, color: string) => {
       const x = X(t);
       if (x < -20 || x > W + 4) return;

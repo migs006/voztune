@@ -6,6 +6,8 @@ import type { AudioItem } from './types';
 import { computePeaks, downloadBlob, safeFileName } from './util';
 
 export const ACCEPT = 'audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.flac,.webm,.opus';
+/** s: limite de um som da mesa de DJ (pads). */
+export const MAX_SOUND = 60;
 export const MAX_BYTES = 200 * 1024 * 1024;
 
 /*
@@ -46,7 +48,7 @@ export function isAudioFile(f: File): boolean {
   return f.type.startsWith('audio/') || f.type === 'video/webm' || /\.(wav|mp3|m4a|aac|ogg|oga|flac|webm|opus)$/i.test(f.name);
 }
 
-export async function importFile(file: File, kind: 'import' | 'beat' | 'music' = 'import'): Promise<AudioItem> {
+export async function importFile(file: File, kind: 'import' | 'beat' | 'music' | 'sound' = 'import'): Promise<AudioItem> {
   if (!isAudioFile(file)) throw new Error(`"${file.name}" não é um arquivo de áudio.`);
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" passa de 200 MB.`);
   let buf: AudioBuffer;
@@ -56,7 +58,8 @@ export async function importFile(file: File, kind: 'import' | 'beat' | 'music' =
     console.warn('YouTune: falha ao decodificar', file.name, e);
     throw new Error(`Não consegui ler "${file.name}". Tente WAV ou MP3.`);
   }
-  if (buf.duration < 0.3) throw new Error(`"${file.name}" é curto demais.`);
+  if (kind === 'sound' && buf.duration > MAX_SOUND) throw new Error(`"${file.name}" tem mais de ${MAX_SOUND} segundos. Os pads são para sons curtos: para uma música inteira, use um dos decks.`);
+  if (buf.duration < (kind === 'sound' ? 0.02 : 0.3)) throw new Error(`"${file.name}" é curto demais.`);
   const item = await actions.addAudio(file, {
     name: file.name.replace(/\.[a-z0-9]+$/i, ''),
     kind,

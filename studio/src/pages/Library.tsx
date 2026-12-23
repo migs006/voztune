@@ -11,7 +11,7 @@ import { downloadBlob, fmtAgo, fmtBytes, fmtClock, safeFileName } from '../lib/u
 import { actions, useStore } from '../store/store';
 import { HistoryList, PreviewButton } from './shared';
 
-const KIND: Record<AudioKind, string> = { import: 'Importado', take: 'Gravação', demo: 'Exemplo', beat: 'Beat', music: 'Música' };
+const KIND: Record<AudioKind, string> = { import: 'Importado', take: 'Gravação', demo: 'Exemplo', beat: 'Beat', music: 'Música', sound: 'Som' };
 type Filter = 'all' | AudioKind;
 
 export function Library() {
@@ -99,7 +99,7 @@ export function Library() {
         <section className="section">
           <div className="toolbar">
             <Seg<Filter> label="Filtrar por tipo" value={filter} onChange={setFilter} options={[
-              { value: 'all', label: 'Todos' }, { value: 'import', label: 'Importados' }, { value: 'take', label: 'Gravações' }, { value: 'beat', label: 'Beats' }, { value: 'music', label: 'Músicas' }, { value: 'demo', label: 'Exemplo' },
+              { value: 'all', label: 'Todos' }, { value: 'import', label: 'Importados' }, { value: 'take', label: 'Gravações' }, { value: 'beat', label: 'Beats' }, { value: 'music', label: 'Músicas' }, { value: 'sound', label: 'Sons' }, { value: 'demo', label: 'Exemplo' },
             ]} />
             <span className="dim mono" style={{ marginLeft: 'auto', fontSize: 12 }}>{fmtBytes(total)}</span>
           </div>
