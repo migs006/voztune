@@ -315,7 +315,7 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
   disco para scratch (solto no meio do giro, segue no embalo e perde força aos poucos), Empurrar, loop (4 batidas, ½, 2×, Entrada, Saída) e 8 pads com 4 funções:
   Hot cue, Efeitos (repetir, ao contrário, eco, reverb, freio), Pular e Sons.
 - **Sons:** 8 prontos (corneta, sirene, subida, impacto, trovão, águia, espada e risada; os 4 últimos são
-  gravações em domínio público, ver `studio/src/dj/sons/ORIGEM.md`) e 4 lugares para os seus: clique em um pad vazio e
+  gravações, ver `studio/src/dj/sons/ORIGEM.md`) e 4 lugares para os seus: clique em um pad vazio e
   escolha um MP3, WAV, M4A, OGG ou FLAC de até 60 segundos. Eles valem nos dois decks e ficam na Biblioteca.
   O lápis (ao passar o mouse no pad) põe um som seu no lugar de um dos prontos.
 - **Mixer:** ganho, agudo, médio, grave, filtro e volume por canal, **Cortar** (tira e devolve o volume na hora), crossfader, volume geral, microfone,

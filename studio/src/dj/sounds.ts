@@ -1,5 +1,5 @@
 /*
- * Sons da mesa de DJ: 4 feitos por conta própria, 4 gravações em domínio público (origem em sons/ORIGEM.md) e duas
+ * Sons da mesa de DJ: 4 feitos por conta própria, 4 gravados (origem em sons/ORIGEM.md) e duas
  * músicas de exemplo, para experimentar a mesa sem importar nada. Os últimos 4 pads são da pessoa.
  */
 import trovao from './sons/trovao.mp3';

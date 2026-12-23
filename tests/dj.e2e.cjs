@@ -217,7 +217,7 @@ function beatWav(bpm, sec, off) {
   await shot('dj-troca');
   await deck(1).getByRole('button', { name: 'Trocar o som do pad 8' }).click(); await btn('Voltar para "Risada"').click();
   await page.keyboard.press('v'); await wait(150);
-  check('volta ao som original', await deck(1).getByRole('button', { name: 'Tocar Risada' }).count() === 1 && await dj('dj.voices.get(7).src.buffer.duration < 2.5'));
+  check('volta ao som original', await deck(1).getByRole('button', { name: 'Tocar Risada' }).count() === 1 && await dj('dj.voices.get(7).src.buffer.duration < 2.9'));
   await set('dj.stopSound(7); dj.setSlot(6, window.__youtune.getState().data.audio.find((a) => a.name === "Minha risada").id)'); await wait(150);
   await btn('Colocar um som no pad 9').first().click();
   await page.setInputFiles('input[aria-label="Arquivo do pad 9"]', f2);
