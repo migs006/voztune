@@ -493,7 +493,18 @@ function parseWav(buf) {
     await page.getByRole('button', { name: 'Importados', exact: true }).click();
     const seg = await under('.toolbar .seg', '[aria-pressed="true"]');
     check('filtros: pílula na opção escolhida', seg <= 1.5, String(seg));
-    await page.getByRole('button', { name: 'Todos', exact: true }).click();
+    // desliza de verdade, até com as animações desligadas no sistema
+    for (const [rm, para] of [['no-preference', 'Todos'], ['reduce', 'Importados'], ['reduce', 'Todos']]) {
+      await page.emulateMedia({ reducedMotion: rm });
+      const n = await page.evaluate(async (nome) => {
+        const seg = document.querySelector('.toolbar .seg'), p = seg.querySelector('.pill'), xs = new Set(), t0 = performance.now();
+        Array.from(seg.querySelectorAll('button')).find((b) => b.textContent === nome).click();
+        while (performance.now() - t0 < 600) { await new Promise(requestAnimationFrame); xs.add(Math.round(p.getBoundingClientRect().left)); }
+        return xs.size;
+      }, para);
+      check(`filtros: a pílula desliza (${rm}, ${para})`, n >= 5, n + ' posições');
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByRole('button', { name: /^Ações de/ }).first().click();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);

@@ -215,12 +215,13 @@ button:disabled { cursor: not-allowed; }
 .pill {
   position: absolute; z-index: 0; pointer-events: none; border-radius: 999px;
   background: var(--pill-bg); box-shadow: var(--raise);
-  transition: left 0.3s var(--ease), right 0.3s var(--ease), top 0.3s var(--ease), bottom 0.3s var(--ease);
+  --slide: cubic-bezier(0.35, 0.1, 0.15, 1);
+  transition: left 0.4s var(--slide), right 0.4s var(--slide), top 0.4s var(--slide), bottom 0.4s var(--slide);
 }
-.pill[data-dir='right'] { transition-duration: 0.34s, 0.22s, 0.3s, 0.3s; }
-.pill[data-dir='left'] { transition-duration: 0.22s, 0.34s, 0.3s, 0.3s; }
-.pill[data-dir='down'] { transition-duration: 0.3s, 0.3s, 0.34s, 0.22s; }
-.pill[data-dir='up'] { transition-duration: 0.3s, 0.3s, 0.22s, 0.34s; }
+.pill[data-dir='right'] { transition-duration: 0.42s, 0.32s, 0.4s, 0.4s; }
+.pill[data-dir='left'] { transition-duration: 0.32s, 0.42s, 0.4s, 0.4s; }
+.pill[data-dir='down'] { transition-duration: 0.4s, 0.4s, 0.42s, 0.32s; }
+.pill[data-dir='up'] { transition-duration: 0.4s, 0.4s, 0.32s, 0.42s; }
 
 /* dois ícones no mesmo lugar, trocados com escala e desfoque */
 .icon-swap { display: inline-grid; place-items: center; }
@@ -232,7 +233,8 @@ button:disabled { cursor: not-allowed; }
   transition: background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease, fill 0.28s ease, stroke 0.28s ease, box-shadow 0.28s ease !important;
 }
 
+/* com as animações desligadas no sistema, só a pílula continua deslizando: é um movimento pequeno, pedido pelo clique */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  *:not(.pill), *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
   .btn:active, .icon-btn:active, .play-btn:active, .drop.over { scale: none !important; }
 }
