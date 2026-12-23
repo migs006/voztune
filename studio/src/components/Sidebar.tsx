@@ -13,6 +13,16 @@ const NAV: { page: 'home' | 'projects' | 'music' | 'library'; label: string; ico
   { page: 'library', label: 'Biblioteca', icon: 'library' },
 ];
 
+/** Logo com o nome. Na barra lateral e, no celular (onde a barra vira o menu de baixo), no topo das páginas. */
+export function Brand({ top }: { top?: boolean }) {
+  return (
+    <a className={cx('brand', top && 'brand-top')} href="#/" aria-label="YouTune, início">
+      <Logo />
+      <span className="brand-name">YouTune<span className="brand-sub">Studio</span></span>
+    </a>
+  );
+}
+
 export function Sidebar() {
   const route = useRoute();
   const name = useStore((s) => s.prefs.userName);
@@ -22,10 +32,7 @@ export function Sidebar() {
   const active = route.page === 'editor' ? 'projects' : route.page === 'musicEditor' ? 'music' : route.page;
   return (
     <aside className="sidebar">
-      <a className="brand" href="#/" aria-label="YouTune, início">
-        <Logo />
-        <span className="brand-name">YouTune<span className="brand-sub">Studio</span></span>
-      </a>
+      <Brand />
 
       <button type="button" className="btn btn-primary new-btn" onClick={() => setUI({ newProject: true })} title="Novo projeto">
         <Icon name="plus" size={16} stroke={2} />

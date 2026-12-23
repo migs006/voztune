@@ -1,7 +1,7 @@
 import { Dialogs } from './components/Dialogs';
 import { NewProjectModal } from './components/NewProject';
 import { SettingsModal } from './components/Settings';
-import { Sidebar } from './components/Sidebar';
+import { Brand, Sidebar } from './components/Sidebar';
 import { SaveNotice } from './components/SaveNotice';
 import { Toasts } from './components/Toasts';
 import { useRoute } from './lib/router';
@@ -21,6 +21,7 @@ export function App() {
       {/* a barra lateral fica montada e recolhe no editor (com animação) */}
       <div className="side-wrap"><Sidebar /></div>
       <main className="main" id="main">
+        {route.page !== 'editor' && <Brand top />}
         {route.page === 'home' && <Home />}
         {route.page === 'projects' && <Projects />}
         {route.page === 'library' && <Library />}

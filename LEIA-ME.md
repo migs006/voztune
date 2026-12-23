@@ -1,3 +1,5 @@
+<img src="studio/src/assets/favicon.svg" width="72" alt="Logo do YouTune: um diapasão em forma de Y">
+
 # YouTune: autotune ao vivo no navegador
 
 Recebe o áudio do microfone, corrige a afinação em tempo real e aplica a cadeia de

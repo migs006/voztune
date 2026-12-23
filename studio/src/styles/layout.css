@@ -22,6 +22,7 @@
   background: var(--bg); overflow: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; color: var(--text); text-decoration: none !important; }
+.brand-top { display: none; }
 .logo { display: block; flex: none; user-select: none; }
 /* com o mouse em cima, o diapasão vibra */
 @keyframes logo-ring { 25% { opacity: 0.25; } 50% { opacity: 1; } 75% { opacity: 0.4; } }
@@ -110,13 +111,15 @@
   .sidebar { flex-direction: row; justify-content: space-around; align-items: center;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); overflow: visible;
   }
-  .brand { display: none; }
+  .sidebar .brand { display: none; }
+  .brand-top { display: flex; width: fit-content; padding: 14px 16px 0; }
+  .brand-top .brand-name { display: flex; }
   .nav { display: contents; }
   .nav .pill { display: none; }
   .new-btn { margin: 0; order: 2; }
   .nav-item:nth-child(1) { order: 0; } .nav-item:nth-child(2) { order: 1; } .nav-item:nth-child(3) { order: 3; } .nav-item:nth-child(4) { order: 4; }
   .side-foot { display: none; }
   .nav-item.active { background: var(--bg-3); }
-  .page { padding: 24px 16px 40px; gap: 28px; }
+  .page { padding: 20px 16px 40px; gap: 28px; }
   h1 { font-size: 24px; }
 }

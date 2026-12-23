@@ -874,6 +874,7 @@ function parseWav(buf) {
     await page.waitForTimeout(400);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check(`início sem rolagem lateral (${name})`, !over);
+    check(`a logo aparece uma vez no início (${name})`, await page.locator('.logo:visible').count() === 1);
     await shot(`15-${name}-inicio`);
     await page.goto(URL + '#/projetos');
     await page.locator('.projects-table tbody tr').first().click();
