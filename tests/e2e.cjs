@@ -470,11 +470,36 @@ function parseWav(buf) {
   check('nome do usuário salvo', (await st()).prefs.userName === 'MC Teste' && await page.locator('.sidebar .avatar').innerText() === 'MT');
 
   console.log('\n== tema');
+  // a troca acontece um quadro depois do clique (o tema novo abre num círculo)
+  const themeIs = (t) => page.waitForFunction((x) => document.documentElement.dataset.theme === x, t, { timeout: 3000 }).then(() => true, () => false);
   await page.locator('.theme-btn').click();
-  check('modo claro liga pela barra lateral', await page.evaluate(() => document.documentElement.dataset.theme) === 'light' && (await st()).prefs.theme === 'light');
+  check('modo claro liga pela barra lateral', await themeIs('light') && (await st()).prefs.theme === 'light');
   await shot('11a-modo-claro');
   await page.locator('.theme-btn').click();
-  check('modo escuro volta', await page.evaluate(() => document.documentElement.dataset.theme) === 'dark');
+  check('modo escuro volta', await themeIs('dark'));
+
+  console.log('\n== pílula das opções e menu ao fechar');
+  {
+    // a pílula para exatamente embaixo da opção ativa, na barra lateral e nos filtros
+    const under = (box, on) => page.evaluate(async ([b, o]) => {
+      await new Promise((r) => setTimeout(r, 500));
+      const el = document.querySelector(b), p = el.querySelector(':scope > .pill').getBoundingClientRect(), a = el.querySelector(o).getBoundingClientRect();
+      return Math.max(Math.abs(p.left - a.left), Math.abs(p.right - a.right), Math.abs(p.top - a.top), Math.abs(p.bottom - a.bottom));
+    }, [box, on]);
+    await page.locator('.nav-item', { hasText: 'Biblioteca' }).click();
+    const nav = await under('.nav', '.active');
+    check('barra lateral: pílula na página aberta', nav <= 1.5, String(nav));
+    await page.getByRole('tab', { name: /Áudios/ }).click();
+    await page.getByRole('button', { name: 'Importados', exact: true }).click();
+    const seg = await under('.toolbar .seg', '[aria-pressed="true"]');
+    check('filtros: pílula na opção escolhida', seg <= 1.5, String(seg));
+    await page.getByRole('button', { name: 'Todos', exact: true }).click();
+    await page.getByRole('button', { name: /^Ações de/ }).first().click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    check('menu fechado não deixa nada na tela', await page.locator('.menu, .menu-ghost').count() === 0);
+    await page.locator('.nav-item', { hasText: 'Início' }).click();
+  }
 
   console.log('\n== microfone e gravação');
   await page.getByRole('button', { name: 'Novo projeto' }).first().click();

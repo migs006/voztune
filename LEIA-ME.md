@@ -379,3 +379,9 @@ A exportação MP3 usa o [lamejs](https://github.com/zhuker/lamejs), uma versão
 
 O coro e o Formant do modo arquivo usam o [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/)
 de Geraint Luff, sob a licença MIT (texto no começo de `js/vendor/signalsmith-stretch.js`).
+
+O visual aproveita ideias de quatro coleções de componentes, reescritas em CSS e React próprios (nenhuma
+biblioteca foi instalada), com as cores do VozTune:
+[affectUI](https://www.affectui.com/components), de Florian Höller, licença MIT (pílula que desliza nas opções, cartões);
+[transitions.dev](https://transitions.dev/), de Jakub Antalik (tempos e curvas das animações, menus, janelas, avisos, troca de ícones).
+[Arc UI](https://uiarc.dev/components) e [Kobra](https://kobra.systems/) serviram de referência visual, sem uso de código.

@@ -43,6 +43,7 @@ export function Projects() {
         </div>
         {list.length ? <ProjectTable projects={list} /> : (
           <div className="empty">
+            <span className="empty-ico"><Icon name="folder" size={18} /></span>
             {projects.length ? <><strong>Nada encontrado</strong>Nenhum projeto com "{q}".</> : <>
               <strong>Nenhum projeto ainda</strong>
               Crie o primeiro importando um vocal ou gravando pelo microfone.

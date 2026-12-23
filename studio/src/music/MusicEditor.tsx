@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Seg, Switch } from '../components/Controls';
-import { Icon } from '../components/Icon';
+import { Icon, SwapIcon } from '../components/Icon';
 import { Knob } from '../components/Knob';
 import { musicPlayer } from '../engine/music';
 import { CONTROLS } from '../lib/controls';
@@ -281,7 +281,7 @@ export function MusicEditor({ id }: { id: string }) {
               </button>
               <button type="button" className="play-btn" disabled={!ready} onClick={() => musicPlayer.toggle()}
                 aria-label={musicPlayer.playing ? 'Pausar' : 'Tocar'} title={(musicPlayer.playing ? 'Pausar' : 'Tocar') + ' (Espaço)'}>
-                {load.state === 'loading' ? <span className="spinner" /> : <Icon name={musicPlayer.playing ? 'pause' : 'play'} size={18} stroke={2.4} />}
+                {load.state === 'loading' ? <span className="spinner" /> : <SwapIcon on={musicPlayer.playing} a="play" b="pause" size={18} stroke={2.4} />}
               </button>
               <button type="button" className={cx('icon-btn', musicPlayer.loop && 'on')} disabled={!ready} aria-pressed={musicPlayer.loop}
                 onClick={() => musicPlayer.setLoop(!musicPlayer.loop)} title="Repetir" aria-label="Repetir">
@@ -293,7 +293,7 @@ export function MusicEditor({ id }: { id: string }) {
               </div>
               <div className="tp-group tp-vol mu-vol" onMouseEnter={() => setInfo(CONTROLS.volume!.help)} onMouseLeave={() => setInfo(null)}>
                 <button type="button" className="icon-btn sm" onClick={() => setVol(volume > -40 ? -40 : lastVol)} aria-label={volume > -40 ? 'Silenciar' : 'Ativar som'} title={volume > -40 ? 'Silenciar' : 'Ativar som'}>
-                  <Icon name={volume > -40 ? 'volume' : 'mute'} size={17} />
+                  <SwapIcon on={volume <= -40} a="volume" b="mute" size={17} />
                 </button>
                 <div className="vol">
                   <input type="range" min={-40} max={6} step={0.5} value={volume} aria-label="Volume de escuta" aria-valuetext={CONTROLS.volume!.fmt(volume)}

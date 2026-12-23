@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import type { ControlDef } from '../lib/controls';
 import { cx } from '../lib/util';
+import { Pill, useGhost } from '../lib/motion';
 import { Icon } from './Icon';
 
 export function HSlider({ id, def, value, defaultValue, onChange, onInfo, label }: {
@@ -52,6 +53,7 @@ export function Seg<T extends string>({ value, options, onChange, label }: {
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === value} title={o.title} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
+      <Pill active={'[aria-pressed="true"]'} value={value} />
     </div>
   );
 }
@@ -72,16 +74,19 @@ export function Menu({ anchor, items, onClose, align = 'end', width }: {
   anchor: HTMLElement; items: MenuItem[]; onClose: () => void; align?: 'start' | 'end'; width?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; origin: string } | null>(null);
   useLayoutEffect(() => {
     const r = anchor.getBoundingClientRect();
-    const m = ref.current!.getBoundingClientRect();
+    const m = { width: ref.current!.offsetWidth, height: ref.current!.offsetHeight }; // sem a escala da animação de abrir
     let left = align === 'end' ? r.right - m.width : r.left;
     left = Math.max(8, Math.min(left, window.innerWidth - m.width - 8));
     let top = r.bottom + 6;
-    if (top + m.height > window.innerHeight - 8) top = Math.max(8, r.top - m.height - 6);
-    setPos({ left, top });
+    const up = top + m.height > window.innerHeight - 8;
+    if (up) top = Math.max(8, r.top - m.height - 6);
+    // o menu cresce a partir do botão que o abriu
+    setPos({ left, top, origin: `${Math.round(r.left + r.width / 2 - left)}px ${up ? '100%' : '0'}` });
   }, [anchor, align]);
+  useGhost(ref, 'menu');
   useEffect(() => {
     const down = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose();
@@ -103,7 +108,7 @@ export function Menu({ anchor, items, onClose, align = 'end', width }: {
     return () => { clearTimeout(t); window.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key); window.removeEventListener('resize', onClose); };
   }, [anchor, onClose]);
   return createPortal(
-    <div ref={ref} className="menu" role="menu" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width }}>
+    <div ref={ref} className="menu" role="menu" style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width, transformOrigin: pos?.origin }}>
       {items.map((it, i) => {
         if (it.sep) return <div key={i} className="menu-sep" />;
         if (it.head) return <div key={i} className="menu-head">{it.head}</div>;
@@ -167,9 +172,11 @@ export function Modal({ title, onClose, children, footer, wide, labelledBy }: {
     }, 30);
     return () => { window.removeEventListener('keydown', key, true); clearTimeout(t); prev?.focus?.(); };
   }, []);
+  const scrim = useRef<HTMLDivElement>(null);
+  useGhost(scrim, 'scrim');
   const hid = labelledBy || 'modal-title';
   return createPortal(
-    <div className="scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="scrim" ref={scrim} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} className={cx('modal', wide && 'wide')} role="dialog" aria-modal="true" aria-labelledby={hid}>
         <div className="modal-head">
           <h2 id={hid}>{title}</h2>

@@ -1,9 +1,10 @@
 import { href, useRoute } from '../lib/router';
 import { setUI } from '../lib/ui';
 import { cx, initials } from '../lib/util';
-import { useTheme } from '../lib/theme';
+import { Pill } from '../lib/motion';
+import { revealTheme, useTheme } from '../lib/theme';
 import { actions, isSaved, useStore } from '../store/store';
-import { Icon, Logo, type IconName } from './Icon';
+import { Icon, Logo, SwapIcon, type IconName } from './Icon';
 
 const NAV: { page: 'home' | 'projects' | 'music' | 'library'; label: string; icon: IconName }[] = [
   { page: 'home', label: 'Início', icon: 'home' },
@@ -45,6 +46,7 @@ export function Sidebar() {
           <Icon name="settings" size={18} />
           <span className="nav-text">Configurações</span>
         </button>
+        <Pill active=".active" value={active} />
       </nav>
 
       <div className="side-foot">
@@ -55,10 +57,10 @@ export function Sidebar() {
             <span className="user-plan">Neste navegador</span>
           </span>
         </button>
-        <button type="button" className="icon-btn theme-btn" onClick={() => actions.setPrefs({ theme: theme === 'light' ? 'dark' : 'light' })}
+        <button type="button" className="icon-btn theme-btn" onClick={(e) => revealTheme(e.currentTarget, () => actions.setPrefs({ theme: theme === 'light' ? 'dark' : 'light' }))}
           title={theme === 'light' ? 'Mudar para o modo escuro' : 'Mudar para o modo claro'}
           aria-label={theme === 'light' ? 'Mudar para o modo escuro' : 'Mudar para o modo claro'}>
-          <Icon name={theme === 'light' ? 'moon' : 'sun'} size={17} />
+          <SwapIcon on={theme === 'light'} a="sun" b="moon" size={17} />
         </button>
       </div>
     </aside>

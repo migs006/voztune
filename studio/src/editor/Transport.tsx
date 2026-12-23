@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Seg } from '../components/Controls';
-import { Icon } from '../components/Icon';
+import { Icon, SwapIcon } from '../components/Icon';
 import { engine } from '../engine/engine';
 import { CONTROLS, INFO } from '../lib/controls';
 import { fmtClock } from '../lib/util';
@@ -86,7 +86,7 @@ export function Transport({ view, plotW, onInfo }: {
           <Icon name="toStart" size={18} />
         </button>
         <button type="button" className="play-btn" disabled={!has} onClick={() => engine.toggle()} aria-label={engine.playing ? 'Pausar' : 'Tocar'} title={(engine.playing ? 'Pausar' : 'Tocar') + ' (Espaço)'}>
-          <Icon name={engine.playing ? 'pause' : 'play'} size={18} stroke={2.4} />
+          <SwapIcon on={engine.playing} a="play" b="pause" size={18} stroke={2.4} />
         </button>
         <button type="button" className={'icon-btn' + (engine.loop ? ' on' : '')} disabled={!has} aria-pressed={engine.loop}
           onClick={() => engine.setLoop(!engine.loop)} title="Repetir" aria-label="Repetir">
@@ -117,7 +117,7 @@ export function Transport({ view, plotW, onInfo }: {
 
       <div className="tp-group tp-vol" onMouseEnter={() => onInfo(CONTROLS.volume!.help)} onMouseLeave={() => onInfo(null)}>
         <button type="button" className="icon-btn sm" onClick={() => setVol(volume > -40 ? -40 : lastVol)} aria-label={volume > -40 ? 'Silenciar' : 'Ativar som'} title={volume > -40 ? 'Silenciar' : 'Ativar som'}>
-          <Icon name={volume > -40 ? 'volume' : 'mute'} size={17} />
+          <SwapIcon on={volume <= -40} a="volume" b="mute" size={17} />
         </button>
         <div className="vol">
           <input type="range" min={-40} max={6} step={0.5} value={volume} aria-label="Volume" aria-valuetext={CONTROLS.volume!.fmt(volume)}

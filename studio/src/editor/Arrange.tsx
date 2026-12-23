@@ -396,7 +396,9 @@ export function Arrange(p: Props) {
           g.fillStyle = C.text3;
           g.font = '500 13px "Geist", system-ui, sans-serif';
           g.textAlign = 'center';
-          g.fillText('Ligue o microfone para ver sua voz aqui em tempo real', GUTTER + plotW / 2, RULER + graphH / 2);
+          // na tela estreita a frase não cabe em uma linha
+          const msg = plotW < 380 ? ['Ligue o microfone para ver', 'sua voz aqui em tempo real'] : ['Ligue o microfone para ver sua voz aqui em tempo real'];
+          msg.forEach((t, i) => g.fillText(t, GUTTER + plotW / 2, RULER + graphH / 2 + (i - (msg.length - 1) / 2) * 18));
           g.textAlign = 'left';
         }
         return;

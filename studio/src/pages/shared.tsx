@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MenuButton, MiniWave } from '../components/Controls';
 import { confirmDialog, promptDialog } from '../components/Dialogs';
-import { Icon } from '../components/Icon';
+import { Icon, SwapIcon } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { audioBlob } from '../lib/media';
 import { go } from '../lib/router';
@@ -143,7 +143,7 @@ export function PreviewButton({ id, name }: { id: string; name: string }) {
   return (
     <button type="button" className={'play-chip' + (state === 'playing' ? ' on' : '')} onClick={(e) => { e.stopPropagation(); play(); }}
       aria-label={(state === 'playing' ? 'Parar ' : 'Ouvir ') + name}>
-      {state === 'loading' ? <span className="spinner" /> : <Icon name={state === 'playing' ? 'stop' : 'play'} size={13} />}
+      {state === 'loading' ? <span className="spinner" /> : <SwapIcon on={state === 'playing'} a="play" b="stop" size={13} />}
     </button>
   );
 }

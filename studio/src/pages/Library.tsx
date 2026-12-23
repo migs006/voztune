@@ -3,6 +3,7 @@ import { MenuButton, MiniWave, Seg } from '../components/Controls';
 import { confirmDialog, promptDialog } from '../components/Dialogs';
 import { Icon } from '../components/Icon';
 import { toast } from '../components/Toasts';
+import { Pill } from '../lib/motion';
 import { ACCEPT, audioBlob, forget, importFile } from '../lib/media';
 import type { AudioItem, AudioKind } from '../lib/types';
 import { setUI, startFromAudio, startMusicFromAudio } from '../lib/ui';
@@ -91,6 +92,7 @@ export function Library() {
         <button role="tab" type="button" aria-selected={tab === 'exports'} className="tab" onClick={() => setTab('exports')}>
           Exportações <span className="mono dim">{history.length}</span>
         </button>
+        <Pill active='[aria-selected="true"]' value={tab} />
       </div>
 
       {tab === 'audio' ? (
@@ -148,6 +150,7 @@ export function Library() {
             </div>
           ) : (
             <div className="empty">
+              <span className="empty-ico"><Icon name="library" size={18} /></span>
               <strong>{audio.length ? 'Nenhum áudio deste tipo' : 'Biblioteca vazia'}</strong>
               {audio.length ? 'Troque o filtro acima.' : 'Importe vocais aqui ou crie um projeto: o áudio dele aparece nesta lista. As músicas da seção Música também ficam aqui.'}
               {!audio.length && <button type="button" className="btn btn-sm" onClick={() => setUI({ newProject: true })}><Icon name="plus" size={14} /> Novo projeto</button>}
@@ -157,7 +160,7 @@ export function Library() {
       ) : (
         <section className="section">
           {history.length ? <HistoryList items={history} /> : (
-            <div className="empty"><strong>Nenhuma exportação</strong>Exporte um vocal no editor (botão Exportar) e ele aparece aqui.</div>
+            <div className="empty"><span className="empty-ico"><Icon name="download" size={18} /></span><strong>Nenhuma exportação</strong>Exporte um vocal no editor (botão Exportar) e ele aparece aqui.</div>
           )}
         </section>
       )}

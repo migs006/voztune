@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HSlider, Seg, Switch } from '../components/Controls';
-import { Icon } from '../components/Icon';
+import { Icon, SwapIcon } from '../components/Icon';
 import { toast } from '../components/Toasts';
 import { engine } from '../engine/engine';
 import { CONTROLS, INFO } from '../lib/controls';
@@ -141,7 +141,7 @@ export function MicBar({ onTake, onInfo, hasBeat }: { onTake: (buf: AudioBuffer)
         </button>
         <button type="button" className={'rec-btn' + (engine.recording ? ' on' : '')} disabled={!engine.micOn} onClick={toggleRec}
           aria-label={engine.recording ? 'Parar gravação' : 'Gravar'} title={engine.recording ? 'Parar gravação' : 'Gravar a voz'}>
-          <Icon name={engine.recording ? 'stop' : 'record'} size={14} />
+          <SwapIcon on={engine.recording} a="record" b="stop" size={14} />
         </button>
         <span className="rec-time mono">{engine.recording ? fmtClock((performance.now() - recT0) / 1000, 1) : engine.micOn ? (hasBeat ? 'Grava junto com o beat' : 'Pronto para gravar') : ''}</span>
         {hasBeat && !engine.recording && (

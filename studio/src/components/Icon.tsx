@@ -68,6 +68,16 @@ export function Icon({ name, size = 18, className, stroke = 1.6, title }: { name
   );
 }
 
+/** Dois ícones no mesmo lugar: ao trocar, um encolhe e some enquanto o outro aparece. */
+export function SwapIcon({ on, a, b, size, stroke }: { on: boolean; a: IconName; b: IconName; size?: number; stroke?: number }) {
+  return (
+    <span className="icon-swap" data-on={on}>
+      <Icon name={a} size={size} stroke={stroke} />
+      <Icon name={b} size={size} stroke={stroke} />
+    </span>
+  );
+}
+
 /** Marca do app (imagem em assets/; versão escura do "A" no tema claro). */
 export function Logo({ size = 30 }: { size?: number }) {
   const theme = useTheme();

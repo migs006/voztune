@@ -103,7 +103,12 @@ export function Dropzone({ compact }: { compact?: boolean }) {
     <div
       className={cx('drop', over && 'over', importing && 'busy', compact && 'compact')}
       onDragEnter={(e) => { e.preventDefault(); depth.current++; setOver(true); }}
-      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+        // o ícone se inclina na direção do arquivo que está sendo arrastado
+        const r = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty('--mx', (((e.clientX - r.left) / r.width - 0.5) * 16).toFixed(1) + 'px');
+        e.currentTarget.style.setProperty('--my', (((e.clientY - r.top) / r.height - 0.5) * 16).toFixed(1) + 'px');
+      }}
       onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); }}
       onDrop={onDrop}
     >

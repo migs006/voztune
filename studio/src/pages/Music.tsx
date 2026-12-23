@@ -125,7 +125,7 @@ export function Music() {
             </table>
           </div>
         ) : (
-          <div className="empty"><strong>Nenhuma música ainda</strong>Importe uma música acima para começar.</div>
+          <div className="empty"><span className="empty-ico"><Icon name="music" size={18} /></span><strong>Nenhuma música ainda</strong>Importe uma música acima para começar.</div>
         )}
       </section>
     </div>

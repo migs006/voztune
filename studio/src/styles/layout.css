@@ -1,7 +1,11 @@
 /* ------------------------------------------------------------------ casca */
 .app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); height: 100%; transition: grid-template-columns 0.32s var(--ease); }
-.main { overflow: auto; position: relative; background: var(--bg); }
-.in-editor .main { overflow: hidden; }
+/* a página é um painel arredondado, encaixado ao lado da barra lateral */
+.main {
+  overflow: auto; position: relative; margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: var(--r-4);
+  background: var(--bg-1); box-shadow: var(--card-shadow);
+}
+.in-editor .main { overflow: hidden; margin: 0; border: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
 /* no editor a coluna da barra lateral encolhe até 0 e a barra some deslizando para a esquerda */
 .app.in-editor { grid-template-columns: 0px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .side-wrap { display: flex; min-width: 0; overflow: hidden; }
@@ -9,42 +13,44 @@
 .in-editor .side-wrap > .sidebar { opacity: 0; transform: translateX(-16px); visibility: hidden; transition: opacity 0.18s, transform 0.32s var(--ease), visibility 0s 0.32s; }
 
 /* entrada das páginas: aparece e sobe um pouquinho */
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
-.page, .editor { animation: page-in 0.24s var(--ease) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } }
+.page, .editor { animation: page-in 0.3s var(--ease) backwards; }
 
 /* ------------------------------------------------------------------ barra lateral */
 .sidebar {
-  display: flex; flex-direction: column; gap: 4px; padding: 14px 12px 12px;
-  background: var(--bg-1); border-right: 1px solid var(--line); overflow: auto;
+  display: flex; flex-direction: column; gap: 4px; padding: 18px 12px 12px;
+  background: var(--bg); overflow: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; color: var(--text); text-decoration: none !important; }
 .logo { display: block; width: auto; flex: none; user-select: none; }
 .brand-name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 6px; }
 .brand-sub { font-weight: 400; color: var(--text-3); font-size: 13px; }
-.new-btn { width: 100%; margin-bottom: 14px; justify-content: flex-start; padding: 0 12px; }
-.nav { display: grid; gap: 1px; }
+.new-btn { width: 100%; margin-bottom: 14px; justify-content: flex-start; padding: 0 14px; }
+.new-btn .nav-text { text-align: left; }
+.nav { position: relative; display: grid; gap: 2px; }
+.nav .pill { border-radius: var(--r-2); background: var(--bg-3); }
+[data-theme='light'] .nav .pill { background: var(--pill-bg); }
 .nav-item {
-  display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 10px; width: 100%;
+  display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; width: 100%;
   border: 0; border-radius: var(--r-2); background: transparent; color: var(--text-2);
   font-size: 13px; font-weight: 500; text-decoration: none !important; text-align: left;
-  transition: background 0.14s, color 0.14s;
-  position: relative;
+  transition: color 0.2s;
+  position: relative; z-index: 1;
 }
-.nav-item:hover { background: var(--bg-3); color: var(--text); }
-.nav-item.active { color: var(--text); background: var(--bg-3); }
-.nav-item.active::before { content: ''; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 2px; background: var(--accent); border-radius: 0 2px 2px 0; }
-.nav-item svg { flex: none; }
+.nav-item:hover, .nav-item.active { color: var(--text); }
+.nav-item svg { flex: none; transition: color 0.2s, scale 0.25s var(--spring); }
+.nav-item:hover svg { scale: 1.08; }
 .nav-item.active svg { color: var(--accent); }
 .nav-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nav-count { font-size: 11px; color: var(--text-3); }
+.nav-count { font-size: 11px; color: var(--text-2); min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--tint-2); text-align: center; }
 .side-foot { margin-top: auto; display: flex; align-items: center; gap: 2px; }
 .theme-btn { flex: none; }
 .user {
   flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px; width: 100%;
-  border: 1px solid transparent; border-radius: var(--r-2); background: none; text-align: left;
+  border: 1px solid transparent; border-radius: var(--r-3); background: none; text-align: left;
   transition: background 0.14s, border-color 0.14s;
 }
-.user:hover { background: var(--bg-3); }
+.user:hover { background: var(--bg-3); border-color: var(--line); }
 .avatar {
   width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%;
   background: var(--avatar-bg); color: var(--accent); font-size: 12px; font-weight: 600; border: 1px solid var(--accent-line);
@@ -63,42 +69,52 @@
 .section-head h2 { flex: 1; }
 .section-head .count { color: var(--text-3); font-weight: 400; margin-left: 6px; font-family: var(--mono); font-size: 12px; }
 .empty {
-  display: grid; justify-items: start; gap: 10px; padding: 26px 24px;
-  border: 1px dashed var(--line-2); border-radius: var(--r-3); color: var(--text-2); font-size: 13px;
+  display: grid; justify-items: center; align-content: center; gap: 6px; padding: 30px 24px; text-align: center;
+  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--bg-2); box-shadow: var(--card-shadow);
+  color: var(--text-2); font-size: 13px; text-wrap: balance;
+}
+.empty .btn { margin-top: 8px; }
+.empty-ico {
+  width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 8px; border-radius: 12px;
+  border: 1px solid var(--line-2); background: var(--btn-bg); box-shadow: var(--raise); color: var(--accent);
 }
 .empty strong { color: var(--text); font-weight: 600; font-size: 14px; }
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* no celular os filtros não cabem: a caixa rola para o lado */
+.toolbar .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.toolbar .seg button { flex: none; }
 .toolbar .search-wrap { width: 260px; max-width: 100%; }
 
 /* ------------------------------------------------------------------ responsivo */
 @media (max-width: 1180px) {
   :root { --sidebar: 64px; }
-  .sidebar { align-items: center; padding: 14px 10px 12px; }
+  .sidebar { align-items: center; padding: 18px 10px 12px; }
   .brand { padding: 2px 0 14px; }
   .logo { height: auto; width: 44px; }
   .brand-name, .nav-text, .nav-count, .user-text { display: none; }
   .new-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
   .nav-item { width: 40px; height: 40px; justify-content: center; padding: 0; }
-  .nav-item.active::before { left: -10px; }
   .user { width: auto; padding: 4px; flex: none; }
   .side-foot { flex-direction: column-reverse; gap: 6px; }
   .page { padding: 32px 28px 56px; }
 }
 @media (max-width: 720px) {
+  .main { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
   .app, .app.in-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .app.in-editor { grid-template-rows: minmax(0, 1fr); }
   .side-wrap { grid-row: 2; display: block; overflow: visible; }
   .side-wrap > .sidebar { width: auto; }
   .in-editor .side-wrap { display: none; }
   .sidebar { flex-direction: row; justify-content: space-around; align-items: center;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); overflow: visible;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); overflow: visible;
   }
   .brand { display: none; }
   .nav { display: contents; }
+  .nav .pill { display: none; }
   .new-btn { margin: 0; order: 2; }
   .nav-item:nth-child(1) { order: 0; } .nav-item:nth-child(2) { order: 1; } .nav-item:nth-child(3) { order: 3; } .nav-item:nth-child(4) { order: 4; }
   .side-foot { display: none; }
-  .nav-item.active::before { left: 10px; right: 10px; top: auto; bottom: -6px; width: auto; height: 2px; }
+  .nav-item.active { background: var(--bg-3); }
   .page { padding: 24px 16px 40px; gap: 28px; }
   h1 { font-size: 24px; }
 }

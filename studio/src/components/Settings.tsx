@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { engine } from '../engine/engine';
 import { CONTROLS } from '../lib/controls';
+import { Pill } from '../lib/motion';
 import { go } from '../lib/router';
 import { setUI } from '../lib/ui';
 import { cx, fmtBytes, initials } from '../lib/util';
@@ -62,6 +63,7 @@ export function SettingsModal() {
               <Icon name={t.icon} size={16} /> {t.label}
             </button>
           ))}
+          <Pill active=".active" value={tab} />
         </nav>
         <div className="set-body">
           {tab === 'perfil' && (

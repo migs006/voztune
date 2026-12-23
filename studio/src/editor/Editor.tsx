@@ -13,6 +13,7 @@ import { normalizeSynth, type SynthBend, type SynthNote, type SynthPatch } from 
 import { go, href } from '../lib/router';
 import type { NoteEdit, TuneSettings } from '../lib/types';
 import { moveNote, type NoteBlob } from '../lib/notes';
+import { Pill } from '../lib/motion';
 import { cx, fmtClock } from '../lib/util';
 import { actions, defaultTune, flushSave, getState, holdOpen, isSaved, presetName, presetToSettings, useSaveStatus, useStore } from '../store/store';
 import { Arrange } from './Arrange';
@@ -655,6 +656,7 @@ export function Editor({ id }: { id: string }) {
           <button type="button" role="tab" aria-selected={tab === 'synth'} className={cx('rack-tab', tab === 'synth' && 'active')} onClick={() => setTab('synth')}>
             <span className={cx('tab-led', synthOn && 'on')} /> Synth
           </button>
+          <Pill active='.active' value={tab} />
         </div>
         <div className="rack-scroll">
           {tab === 'tune' ? <TuneRack {...rackProps} /> : tab === 'fx' ? <FxRack {...rackProps} /> : <SynthRack synth={synth} set={setSynth} setInfo={setInfo} />}

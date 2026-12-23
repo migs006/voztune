@@ -38,6 +38,7 @@ export function Home() {
           </div>
           {recent.length ? <ProjectTable projects={recent} compact /> : (
             <div className="empty">
+              <span className="empty-ico"><Icon name="wave" size={18} /></span>
               <strong>Nenhum projeto ainda</strong>
               Importe um áudio acima ou use a voz de exemplo para ver o Auto-Tune funcionando em poucos segundos.
             </div>
@@ -51,6 +52,7 @@ export function Home() {
           </div>
           {history.length ? <HistoryList items={history} limit={6} /> : (
             <div className="empty">
+              <span className="empty-ico"><Icon name="download" size={18} /></span>
               <strong>Nada exportado ainda</strong>
               Quando você exportar um vocal afinado em WAV ou MP3, ele aparece aqui para baixar de novo.
             </div>
