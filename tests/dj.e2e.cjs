@@ -243,6 +243,20 @@ function beatWav(bpm, sec, off) {
   await set('dj.setPads(0, "hot"); dj.setPads(1, "hot"); dj.clearHot(0, 0); k[0].track.hot[0] = ' + hot + '; dj.setGrid(0, {}); await dj.play(1);');
   await wait(300);
 
+  console.log('\n== atalhos à vista');
+  await page.evaluate(() => document.activeElement.blur());
+  await set('for (const d of [0, 1]) dj.exitLoop(d); if (k[0].sync) dj.toggleSync(0); if (!k[0].playing) await dj.play(0); if (!k[1].playing) await dj.play(1);'); await wait(200);
+  const s0 = await dj('k[1].sync'); await page.keyboard.press('h'); const s1 = await dj('k[1].sync'); await page.keyboard.press('h');
+  check('H liga e desliga o Sync do deck 2', s1 === !s0 && await dj('k[1].sync') === s0);
+  await page.keyboard.press('a'); await wait(1200); await page.keyboard.press('d'); await wait(100);
+  check('A e D marcam o loop à mão', await dj('!!k[0].loop && k[0].loop.b > k[0].loop.a')); await page.keyboard.press('e');
+  await page.keyboard.press('b'); const fxOn = await dj('dj.fx.on'); await page.keyboard.press('b'); check('B liga e desliga o efeito', fxOn && !(await dj('dj.fx.on')));
+  const caps = await page.evaluate(() => { const l = [...document.querySelectorAll('.dj-kbd')]; return { n: l.length, bad: l.filter((k) => { const r = k.getBoundingClientRect(); const b = k.parentElement.getBoundingClientRect(); return !r.width || parseFloat(getComputedStyle(k).fontSize) < 10 || r.right > b.right + 8 || r.bottom > b.bottom + 10 || r.left < b.left || r.top < b.top; }).length, txt: [...document.querySelectorAll('.dj-deck[data-deck="1"] .dj-kbd')].map((k) => k.textContent).join(' ') }; });
+  check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
+  const fxBar = await page.evaluate(() => { const y = [...document.querySelectorAll('.dj-fx > *')].map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }); return Math.max(...y) - Math.min(...y); });
+  check('as teclas não quebram a barra de efeitos em duas linhas', fxBar < 12, fxBar.toFixed(0) + ' px');
+  await set('if (k[0].playing) await dj.play(0);'); await wait(150);
+
   console.log('\n== mesa de DJ: disco, mixer e efeitos');
   const jog = await deck(1).locator('.jog').boundingBox(), cx = jog.x + jog.width / 2, cy = jog.y + jog.height / 2, r = jog.width * 0.4;
   await page.evaluate(() => window.__youtune.dj.seek(0, 10)); await wait(100);

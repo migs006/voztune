@@ -322,8 +322,9 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
   **Troca o grave sozinho** e **Filtro com eco**.
 - **Efeitos no ritmo:** Eco, Delay, Reverb e Flanger no tempo da batida, e **Sair com eco**.
 - **Gravar mixagem** guarda na Biblioteca tudo que sai da mesa (até 30 minutos).
-- **Teclado** (deck 1 e deck 2): Q e O = Cue, W e P = Tocar, E e I = loop de 4 batidas, R e U = loop ½,
-  T e Y = loop 2×, S e L = Cortar, 1 a 4 e 7 a 0 = pads de cima (com Shift, os de baixo); na aba Sons, Z X C V e N M , . = fileira do meio.
+- **Teclado** (deck 1 e deck 2; a tecla aparece em cada botão): Q e O = Cue, W e P = Tocar, E e I = loop de 4 batidas, R e U = loop ½,
+  T e Y = loop 2×, S e L = Cortar, A e J = Entrada, D e K = Saída, F e H = Sync, B = ligar o efeito, G = sair com eco,
+  1 a 4 e 7 a 0 = pads de cima (com Shift, os de baixo); na aba Sons, Z X C V e N M , . = fileira do meio.
 
 O BPM e as batidas são achados sozinhos ao carregar a música, supondo velocidade constante. Se os números
 da onda não caírem junto com o som, use **Ajustar batida** (ou clique no BPM). Os ajustes e os hot cues
@@ -402,7 +403,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 75 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 80 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

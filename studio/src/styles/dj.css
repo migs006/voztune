@@ -101,11 +101,15 @@
 .dj-cue:active:not(:disabled), .dj-play:active:not(:disabled) { scale: 0.95; }
 .dj-cue:disabled, .dj-play:disabled { opacity: 0.4; }
 .dj-kbd {
-  position: absolute; right: -4px; bottom: -4px; font: 600 10px var(--mono); line-height: 1; padding: 3px 4px; border-radius: 4px;
-  color: var(--text-3); background: var(--bg-2); border: 1px solid var(--line-2);
+  position: absolute; right: -5px; bottom: -4px; min-width: 18px; font: 700 11px var(--mono); line-height: 1; padding: 2px 4px 3px; border-radius: 4px; text-align: center;
+  color: var(--text); background: var(--bg-1); border: 1px solid var(--line-3); border-bottom-width: 2px; pointer-events: none;
 }
 
-.btn > .dj-kbd { right: -1px; bottom: -8px; }
+.btn:has(> .dj-kbd) { position: relative; }
+.btn > .dj-kbd { right: -2px; bottom: -8px; }
+/* onde sobra espaço, a tecla fica ao lado do nome */
+.dj-sync > .dj-kbd { position: static; margin-left: 2px; }
+:disabled > .dj-kbd { color: var(--text-2); }
 .dj-pads-box { display: grid; gap: 7px; }
 .dj-pads-box .seg { display: flex; }
 .dj-pads-box .seg button { flex: 1; justify-content: center; padding: 0 2px; }
@@ -126,12 +130,12 @@
 .dj-pads.sounds .pad.word b { -webkit-line-clamp: 1; }
 .dj-pads.sounds .pad.empty { display: flex; align-items: center; justify-content: center; }
 .dj-pads.sounds .pad.empty b { height: 13px; }
-.dj-pads.sounds .pad .dj-kbd { bottom: 1px; right: 3px; }
+.dj-pads.sounds .pad .dj-kbd { inset: auto -3px -5px auto; }
 .pad:active:not(:disabled) { scale: 0.96; }
 .pad:active:not(:disabled), .pad.on { border-color: var(--pad); background: color-mix(in srgb, var(--pad) 18%, var(--bg-2)); color: var(--text-2); }
 .pad.hot.on b { color: var(--pad); }
 .pad:disabled { opacity: 0.45; }
-.pad .dj-kbd { right: 4px; bottom: 4px; border: 0; background: none; padding: 0; color: var(--text-3); }
+.pad .dj-kbd { inset: 3px auto auto 3px; min-width: 15px; padding: 1px 2px 2px; font-size: 10px; border-bottom-width: 1px; }
 .pad-x { position: absolute; top: 0; right: 0; width: 24px; height: 24px; display: grid; place-items: center; border: 0; background: none; color: var(--text-3); }
 .pad-x:hover { color: var(--danger); }
 /* trocar um som que já vem na mesa: aparece só com o mouse no pad, no lugar da tecla */
