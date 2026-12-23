@@ -15,7 +15,7 @@ const ROOT = __dirname;
 
 function serveEngine(): Plugin {
   return {
-    name: 'voztune-engine',
+    name: 'youtune-engine',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const file = engineFile(ROOT, req.url || '');
@@ -34,7 +34,7 @@ function serveEngine(): Plugin {
  */
 function versionEngine(): Plugin {
   return {
-    name: 'voztune-engine-version',
+    name: 'youtune-engine-version',
     apply: 'build',
     transformIndexHtml(html) {
       return html.replace(/(<script src="\.\/(js\/[^"?]+\.js))"/g, (m, head: string, rel: string) => {

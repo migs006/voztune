@@ -17,7 +17,7 @@ const C = checker();
 const check = C.check;
 
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voztune-perda-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'youtune-perda-'));
   const wav = path.join(dir, 'voz.wav');
   execFileSync('node', [path.join(__dirname, 'make-test-wav.cjs'), wav]);
   const srv = await serve();
@@ -38,9 +38,9 @@ const check = C.check;
     try { await fn(page, ctx); } catch (e) { check(name + ': o cenário terminou', false, e.message.split('\n')[0]); }
     await ctx.close();
   };
-  const data = (p) => p.evaluate(() => window.__voztune.getState().data);
-  const hasFile = (p, id) => p.evaluate(async (i) => !!(await window.__voztune.blobs.get(i)), id);
-  const ready = (p) => p.evaluate(() => window.__voztune.storageReady);
+  const data = (p) => p.evaluate(() => window.__youtune.getState().data);
+  const hasFile = (p, id) => p.evaluate(async (i) => !!(await window.__youtune.blobs.get(i)), id);
+  const ready = (p) => p.evaluate(() => window.__youtune.storageReady);
   const analysed = (p) => p.waitForSelector('.arrange-badge', { state: 'detached' });
   const text = (p) => p.evaluate(() => document.getElementById('root').innerText.trim().length);
   const toast = (p, re) => p.locator('.toast').filter({ hasText: re }).first().waitFor({ timeout: 6000 }).then(() => true, () => false);
@@ -54,16 +54,16 @@ const check = C.check;
     await p.keyboard.press('Control+s');
     await p.locator('#prompt-input').fill('Meu projeto');
     await p.keyboard.press('Enter');
-    await p.waitForFunction(() => window.__voztune.getState().data.projects.some((x) => x.saved));
+    await p.waitForFunction(() => window.__youtune.getState().data.projects.some((x) => x.saved));
     await p.waitForTimeout(400);
   };
   const micOn = async (p) => {
     await p.getByRole('button', { name: 'Ligar microfone' }).click();
-    await p.waitForFunction(() => window.__voztune.engine.micOn);
+    await p.waitForFunction(() => window.__youtune.engine.micOn);
   };
   const record = async (p, ms = 1500) => {
     await p.getByRole('button', { name: 'Gravar', exact: true }).click();
-    await p.waitForFunction(() => window.__voztune.engine.recording);
+    await p.waitForFunction(() => window.__youtune.engine.recording);
     await p.waitForTimeout(ms);
   };
   const recordFromMic = async (p) => {
@@ -80,7 +80,7 @@ const check = C.check;
     await p.goto(URL + '#/biblioteca');
     await ready(p);
     await p.locator('header input[type=file]').setInputFiles(wav);
-    await p.waitForFunction(() => window.__voztune.getState().data.audio.length === 1);
+    await p.waitForFunction(() => window.__youtune.getState().data.audio.length === 1);
     const id = (await data(p)).audio[0].id;
     await p.getByRole('button', { name: 'Abrir no editor' }).first().click();
     await p.waitForURL(/#\/editor\//);
@@ -107,7 +107,7 @@ const check = C.check;
     check('a gravação vira o áudio do projeto', await toast(p, 'Gravação salva'));
     const d = await data(p), t = await takes(p);
     check('uma gravação só, com o tempo gravado', t.length === 1 && t[0].duration > 1 && d.projects[0].audioId === t[0].id, t.map((x) => x.duration.toFixed(2)).join(', '));
-    check('o microfone desligou', !(await p.evaluate(() => window.__voztune.engine.micOn)));
+    check('o microfone desligou', !(await p.evaluate(() => window.__youtune.engine.micOn)));
   });
 
   await scene('gravando e trocar para Arquivo (projeto sem áudio)', async (p) => {
@@ -137,7 +137,7 @@ const check = C.check;
     check('avisa que a gravação foi para a Biblioteca', await toast(p, 'em andamento foi salva na Biblioteca'));
     const d = await data(p), t = await takes(p);
     check('ela está lá, com o arquivo, e o rascunho foi descartado', t.length === 1 && t[0].duration > 1 && await hasFile(p, t[0].id) && d.projects.length === 0);
-    check('o microfone desligou', !(await p.evaluate(() => window.__voztune.engine.micOn)));
+    check('o microfone desligou', !(await p.evaluate(() => window.__youtune.engine.micOn)));
   });
 
   await scene('gravando e fechar a página', async (p) => {
@@ -146,7 +146,7 @@ const check = C.check;
     p.on('dialog', (d) => { seen.push(d.type()); void d.dismiss(); });
     await p.evaluate(() => { setTimeout(() => location.reload(), 0); });
     await p.waitForTimeout(800);
-    check('o navegador pergunta antes, e ficar mantém a gravação', seen.includes('beforeunload') && await p.evaluate(() => window.__voztune.engine.recording));
+    check('o navegador pergunta antes, e ficar mantém a gravação', seen.includes('beforeunload') && await p.evaluate(() => window.__youtune.engine.recording));
     await p.getByRole('button', { name: 'Parar gravação' }).click();
     await toast(p, 'Gravação salva');
     seen.length = 0;
@@ -159,7 +159,7 @@ const check = C.check;
     await recordFromMic(p);
     await p.evaluate(() => {
       document.querySelector('[aria-label="Parar gravação"]').click();
-      void window.__voztune.engine.stopMic();
+      void window.__youtune.engine.stopMic();
     });
     await toast(p, 'Gravação salva');
     await p.waitForTimeout(1800);
@@ -182,10 +182,10 @@ const check = C.check;
     await ready(p);
     check('o site abre e avisa', await p.locator('.save-notice.broken').isVisible());
     const copies = () => p.evaluate(async () => {
-      const v = window.__voztune.blobs;
+      const v = window.__youtune.blobs;
       return Promise.all((await v.keys()).filter((k) => k.startsWith('__voztune_quebrado__')).map(async (k) => (await v.get(k)).text()));
     });
-    await p.evaluate(() => window.__voztune.actions.setPrefs({ volume: -1 }));
+    await p.evaluate(() => window.__youtune.actions.setPrefs({ volume: -1 }));
     await p.waitForTimeout(600);
     check('a lista antiga está guardada inteira depois de salvar por cima', JSON.stringify(await copies()) === JSON.stringify([broken]));
     check('nenhum áudio foi apagado', await hasFile(p, id));
@@ -216,7 +216,7 @@ const check = C.check;
   await scene('projeto apagado por outra aba', async (p) => {
     await demo(p);
     await save(p);
-    await p.evaluate(() => { const v = window.__voztune; v.actions.deleteProject(v.getState().data.projects[0].id); });
+    await p.evaluate(() => { const v = window.__youtune; v.actions.deleteProject(v.getState().data.projects[0].id); });
     check('o editor aberto mostra "Projeto não encontrado"', await p.getByText('Projeto não encontrado').isVisible().catch(() => false)
       || await p.getByText('Projeto não encontrado').waitFor({ timeout: 3000 }).then(() => true, () => false));
   });
@@ -224,7 +224,7 @@ const check = C.check;
   await scene('desfazer depois de trocar o áudio', async (p) => {
     await demo(p);
     await save(p);
-    await p.evaluate(() => { const v = window.__voztune; v.actions.updateProject(v.getState().data.projects[0].id, { noteEdits: [{ t0: 0.2, t1: 0.6, to: 60 }] }); });
+    await p.evaluate(() => { const v = window.__youtune; v.actions.updateProject(v.getState().data.projects[0].id, { noteEdits: [{ t0: 0.2, t1: 0.6, to: 60 }] }); });
     await p.locator('.preset-btn').click();
     await p.locator('.preset-opt').nth(4).click();
     await p.waitForTimeout(200);
@@ -246,15 +246,15 @@ const check = C.check;
     await demo(p);
     const id = (await data(p)).audio[0].id;
     await leave(p);
-    await p.evaluate((i) => window.__voztune.blobs.del(i), id);
+    await p.evaluate((i) => window.__youtune.blobs.del(i), id);
     await p.reload();
     await p.waitForSelector('.drop');
     await ready(p);
     await p.getByRole('button', { name: 'Usar voz de exemplo' }).click();
     await p.waitForURL(/#\/editor\//);
-    await p.waitForFunction(() => !!window.__voztune.engine.buffer, null, { timeout: 8000 }).catch(() => undefined);
+    await p.waitForFunction(() => !!window.__youtune.engine.buffer, null, { timeout: 8000 }).catch(() => undefined);
     check('o exemplo é criado de novo, sem duplicar', await hasFile(p, id) && (await data(p)).audio.length === 1
-      && await p.evaluate(() => !!window.__voztune.engine.buffer));
+      && await p.evaluate(() => !!window.__youtune.engine.buffer));
   });
 
   await scene('endereço quebrado', async (p) => {
@@ -284,7 +284,7 @@ const check = C.check;
     check('a gravação está no projeto', t.length === 1 && t[0].duration > 1 && (await data(p)).projects[0].audioId === t[0].id);
     check('pede ao navegador para proteger os arquivos, uma vez', await p.evaluate(() => window.__persist) === 1);
     const file = await p.evaluate(async (id) => {
-      const v = window.__voztune, b = await v.blobs.get(id), ab = await b.arrayBuffer(), h = new DataView(ab);
+      const v = window.__youtune, b = await v.blobs.get(id), ab = await b.arrayBuffer(), h = new DataView(ab);
       const dec = await v.engine.decode(ab.slice(0)), now = v.engine.buffer;
       const a = dec.getChannelData(0), c = now.getChannelData(0);
       let diff = 0, peak = 0;
@@ -295,7 +295,7 @@ const check = C.check;
     await p.locator('.seg').getByText('Microfone', { exact: true }).click();
     await micOn(p);
     await unplug();
-    check('sem gravar, também avisa', await toast(p, 'Ligue-o de novo') && !(await p.evaluate(() => window.__voztune.engine.micOn)));
+    check('sem gravar, também avisa', await toast(p, 'Ligue-o de novo') && !(await p.evaluate(() => window.__youtune.engine.micOn)));
   });
 
   await scene('a análise da voz dá erro', async (p, ctx) => {
@@ -349,15 +349,15 @@ const check = C.check;
     const buf = fs.readFileSync(big);
     for (let i = 1; i <= 6; i++) {
       await p.locator('header input[type=file]').setInputFiles({ name: `longo ${i}.wav`, mimeType: 'audio/wav', buffer: buf });
-      await p.waitForFunction((n) => window.__voztune.getState().data.audio.length === n, i, { timeout: 30000 });
+      await p.waitForFunction((n) => window.__youtune.getState().data.audio.length === n, i, { timeout: 30000 });
       await p.waitForTimeout(150);
     }
-    const info = await p.evaluate(() => window.__voztune.cacheInfo());
+    const info = await p.evaluate(() => window.__youtune.cacheInfo());
     const first = (await data(p)).audio.find((a) => a.name === 'longo 1').id;
     check('a memória fica dentro do limite e os mais antigos saem', info.bytes <= info.max && info.ids.length >= 3 && !info.ids.includes(first), `${info.ids.length} de 6, ${(info.bytes / 1048576).toFixed(0)} MB`);
     await p.locator('tr', { hasText: 'longo 1' }).getByRole('button', { name: 'Abrir no editor' }).click();
-    await p.waitForFunction(() => window.__voztune.engine.buffer && window.__voztune.engine.buffer.duration > 89, null, { timeout: 20000 });
-    const back = await p.evaluate(() => window.__voztune.cacheInfo());
+    await p.waitForFunction(() => window.__youtune.engine.buffer && window.__youtune.engine.buffer.duration > 89, null, { timeout: 20000 });
+    const back = await p.evaluate(() => window.__youtune.cacheInfo());
     check('o que saiu da memória abre normalmente', back.ids.includes(first) && back.bytes <= back.max);
   });
 

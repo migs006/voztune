@@ -132,7 +132,7 @@ export function trackProgress(ctx: OfflineAudioContext, frames: number, sr: numb
       if (o.signal?.aborted) return;
       o.onProgress?.(i / steps);
       return ctx.resume();
-    }).catch((e) => console.warn('VozTune: aviso de progresso da exportação falhou', e));
+    }).catch((e) => console.warn('YouTune: aviso de progresso da exportação falhou', e));
   }
 }
 

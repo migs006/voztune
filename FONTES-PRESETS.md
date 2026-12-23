@@ -7,7 +7,7 @@ do Auto-Tune (Antares). Abaixo, para cada preset, separo o que **tem fonte** do 
 
 > **Observação sobre o "Retune speed":** no Auto-Tune da Antares ele é medido em
 > milissegundos e "controla quão rápido a correção é aplicada" (0 = efeito robótico; a Antares
-> recomenda algo entre 10 e 50, ou 20 e acima com Humanize, para soar natural). O VozTune usa a
+> recomenda algo entre 10 e 50, ou 20 e acima com Humanize, para soar natural). O YouTune usa a
 > mesma ideia e a mesma escala em ms, mas o algoritmo não é o da Antares. Por isso, o mesmo
 > número soa parecido, não idêntico.
 
@@ -17,7 +17,7 @@ do Auto-Tune (Antares). Abaixo, para cada preset, separo o que **tem fonte** do 
 | T-Pain | Com fonte | Retune **0** = "efeito Auto-Tune" | Manual da Antares; MusicRadar; Cipher Magazine |
 | Lil Uzi Vert | Parte com fonte | Retune começava em **20**; a pedido dele passou para **5 a 12** (usei 8). Auto-Tune é sempre o 1º plugin; voz alta e na frente. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Engenheira Kesha Lee, Sound On Sound ("Inside Track: Lil Uzi Vert") |
 | Future | Parte com fonte | Retune abaixo de **~15** "começa a soar robótico" (usei 10). Grava ouvindo Auto-Tune + **delay de 1/4** + reverb. Reverb: D-Verb padrão do Pro Tools, sala comum, **mix 12–15%**, pre-delay **12 ms**. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Engenheiro Seth Firkins: Complex, Paste Magazine, Red Bull Music Academy, Sound On Sound ("Inside Track: Future 'Draco'") |
-| Kanye West (808s) | Parte com fonte | Medido no acapella oficial de "Heartless": afinação travada (69% do tempo a menos de 10 cents da nota), troca de nota em ~30 ms (= retune **20** no VozTune), **sem voz uma oitava abaixo** (−45 dB em f/2), quase sem reverb e **sem eco** (cai 40 dB em 0,5 s no fim da música), timbre escuro (−24 dB em 3–6 kHz em relação a 200–400 Hz), estéreo um pouco aberto (lado 11 dB abaixo do centro). Tom: Si bemol menor | Análise do áudio (acapella enviado pelo usuário); Wikipedia "Heartless" |
+| Kanye West (808s) | Parte com fonte | Medido no acapella oficial de "Heartless": afinação travada (69% do tempo a menos de 10 cents da nota), troca de nota em ~30 ms (= retune **20** no YouTune), **sem voz uma oitava abaixo** (−45 dB em f/2), quase sem reverb e **sem eco** (cai 40 dB em 0,5 s no fim da música), timbre escuro (−24 dB em 3–6 kHz em relação a 200–400 Hz), estéreo um pouco aberto (lado 11 dB abaixo do centro). Tom: Si bemol menor | Análise do áudio (acapella enviado pelo usuário); Wikipedia "Heartless" |
 | Travis Scott | Parcial | Nenhum engenheiro publicou. Medição do acapella de STARGAZING (abaixo) confirma retune 0. Delay de 1/4 vem dos guias. Reverb grande (3,5 s, 26%) mantido por preferência de quem usa o app. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Medição própria + blogs/guias (VocalPresets, Onloopin): não oficiais |
 | Don Toliver | Estimativa | Nenhum engenheiro publicou. Relato de turnê: reverb do álbum + eco curto + eco longo. Guias: delay baixo de 1/8 pontuada (e reverb de 2–3 s, sem fonte) | Blogs/guias: não oficiais |
 | Young Thug | Estimativa | O engenheiro Alex Tumay fala de usar vários Auto-Tunes e regulagens diferentes por artista, sem números. Guias divergem (0 a 30), então usei 20. Largura do estéreo medida na música original (seção "Medição nas músicas originais") | Palestra de Alex Tumay na Red Bull Music Academy |
@@ -33,7 +33,7 @@ os valores vieram da medição do acapella oficial:
 | Medida no acapella | Valor | No preset |
 |---|---|---|
 | Voz a menos de 10 cents da nota | 69% do tempo | Retune rápido, Humanize 0 |
-| Tempo de troca de nota (10–90%) | ~30 ms | Retune **20** (no VozTune dá 30 ms) |
+| Tempo de troca de nota (10–90%) | ~30 ms | Retune **20** (no YouTune dá 30 ms) |
 | Energia uma oitava abaixo (f/2) | −45 dB (= ruído) | Oitava −1 desligada (era 45%) |
 | Queda do som no fim da música | 40 dB em 0,5 s, sem repetições | Reverb 4%, curto; eco desligado |
 | Timbre (3–6 kHz vs 200–400 Hz) | −24 dB (escuro) | Agudos cortados em 10 kHz, Air −2 |
@@ -46,7 +46,7 @@ Distorção (12%) e o detune da dobra continuam sendo estimativa minha.
 
 *Hide and Seek* foi feita só com a voz dela passando por um **harmonizador** da DigiTech (linha
 Vocalist), controlado por um teclado: o aparelho cria cópias da voz em cada nota do acorde, com
-timbre robótico. O **Harmonizador** do VozTune faz o mesmo: cada voz é uma cópia da sua voz (grãos
+timbre robótico. O **Harmonizador** do YouTune faz o mesmo: cada voz é uma cópia da sua voz (grãos
 PSOLA centrados nos pulsos da voz, formantes preservados), com uma desafinação fixa pequena (4 a 7
 cents) para soar como pessoas diferentes.
 
@@ -80,7 +80,7 @@ análise foi um mapa de notas (saliência harmônica, janela de 0,19 s) dos dois
 no mesmo tom da prévia oficial (Si♭ menor: as notas mais fortes da prévia são Lá♭, Sol♭, Si♭, Mi♭, Ré♭
 e Fá). O que o mapa mostrou, e o que o modo **Crush** do harmonizador faz:
 
-| Voz | No vídeo | No VozTune |
+| Voz | No vídeo | No YouTune |
 |---|---|---|
 | Principal | melodia (Si♭3 Lá♭3 Sol♭3 … Dó4 Ré♭4) | sua voz |
 | Terça | sempre dois graus da escala abaixo da melodia (Mi♭3 sob Sol♭3, Lá♭3 sob Dó4, Si♭3 sob Ré♭4, Sol♭3 sob Si♭3) | dois graus da escala menor abaixo da sua nota |
@@ -104,7 +104,7 @@ refrão é cantada só pela voz principal.
 O acapella não foi incluído no repositório; serviu só para medir. Os refrões (cerca de 15–32 s e
 85–102 s) foram o foco.
 
-| Medida | Resultado | Ajuste no VozTune |
+| Medida | Resultado | Ajuste no YouTune |
 |---|---|---|
 | Afinação nos refrões | 67% do tempo a menos de 10 cents da nota, 85% a menos de 20 | Retune 0, Humanize 0 |
 | Transição entre notas | Nos versos, salto instantâneo (mediana 0 ms) | Retune 0 (já era) |
@@ -178,7 +178,7 @@ com as notas da faixa "resto" em cada instante.
 | Run It Up | Não está nas lojas (só no SoundCloud). Nada mudou |
 
 **Vozes.** Medi a voz separada e passei a mesma voz seca (canto sintético e fala) pela cadeia
-de efeitos do próprio VozTune (a mesma da exportação), para comparar os mesmos números.
+de efeitos do próprio YouTune (a mesma da exportação), para comparar os mesmos números.
 
 - **Largura do estéreo** (quanto o lado fica abaixo do centro, nos trechos com voz): foi a medida
   confiável. No Heartless deu −11,1 dB, igual ao acapella oficial (−11 dB), e a mesma regulagem dá

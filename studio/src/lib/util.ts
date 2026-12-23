@@ -64,7 +64,7 @@ export function downloadBlob(blob: Blob, filename: string) {
 }
 
 export function safeFileName(s: string): string {
-  return s.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'voztune';
+  return s.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'youtune';
 }
 
 /** Picos absolutos em `n` faixas (para miniaturas). */

@@ -333,7 +333,7 @@ export function Editor({ id }: { id: string }) {
         const c = await analyzePitch(buffer, latest.current, latestEdits.current);
         if (token === j.token) setCurve(c);
       } catch (e) {
-        console.error('VozTune: a análise da voz falhou', e);
+        console.error('YouTune: a análise da voz falhou', e);
         if (token === j.token) setPitchFailed(true);
       } finally {
         j.running = false;
@@ -533,7 +533,7 @@ export function Editor({ id }: { id: string }) {
   return (
     <div className="editor">
       <header className="ed-head">
-        <a className="ed-logo" href={href({ page: 'home' })} aria-label="VozTune, início" title="Voltar ao início"><Logo size={30} /></a>
+        <a className="ed-logo" href={href({ page: 'home' })} aria-label="YouTune, início" title="Voltar ao início"><Logo size={32} /></a>
         <div className="ed-title">
           {editingName ? (
             <input className="input ed-name-input" defaultValue={project.name} autoFocus maxLength={80} aria-label="Nome do projeto"

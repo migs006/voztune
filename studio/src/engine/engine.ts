@@ -200,13 +200,13 @@ class Engine {
       this.analyser, this.recorder, this.beatDelay, this.beatOut, this.moog, this.moogOut];
     for (const n of nodes) {
       if (!n) continue;
-      try { n.disconnect(); } catch (e) { console.warn('VozTune: nó de áudio não desconectou', e); }
+      try { n.disconnect(); } catch (e) { console.warn('YouTune: nó de áudio não desconectou', e); }
     }
     for (const w of [this.tuner, this.recorder, this.moog]) if (w) w.port.onmessage = null;
     this.inGain = null; this.tuner = null; this.chain = null; this.monitor = null; this.analyser = null;
     this.recorder = null; this.beatDelay = null; this.beatOut = null; this.moog = null; this.moogOut = null;
     if (this.ctx === ctx) this.ctx = null;
-    if (ctx.state !== 'closed') ctx.close().catch((e) => console.warn('VozTune: o contexto de áudio não fechou', e));
+    if (ctx.state !== 'closed') ctx.close().catch((e) => console.warn('YouTune: o contexto de áudio não fechou', e));
   }
 
   /**

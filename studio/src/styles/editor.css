@@ -9,9 +9,8 @@
   grid-column: 1 / -1; display: flex; align-items: center; gap: 14px;
   padding: 0 6px; background: var(--bg);
 }
-.ed-logo { display: flex; align-items: center; flex: none; padding: 4px; margin-right: -2px; border-radius: var(--r-2); text-decoration: none !important; }
+.ed-logo { display: flex; align-items: center; flex: none; padding: 5px; margin-right: -4px; color: var(--text); border-radius: var(--r-2); text-decoration: none !important; }
 .ed-logo:hover { background: var(--bg-3); }
-.ed-logo .logo { height: 30px; width: auto; }
 .ed-title { flex: 1; display: grid; min-width: 0; }
 .ed-name {
   justify-self: start; max-width: 100%; padding: 0 4px; margin-left: -4px; border: 0; border-radius: var(--r-1);

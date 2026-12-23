@@ -24,7 +24,7 @@ export function engineFile(root, url) {
     real = realpathSync(file);
     if (!inside(realpathSync(base), real) || !statSync(real).isFile()) return null;
   } catch (e) {
-    console.warn('[voztune] não consegui verificar', path, e);
+    console.warn('[youtune] não consegui verificar', path, e);
     return null;
   }
   return real;

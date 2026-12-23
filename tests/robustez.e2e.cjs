@@ -60,8 +60,8 @@ const check = C.check;
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const ready = () => page.evaluate(() => window.__voztune.storageReady);
-  const status = () => page.evaluate(() => window.__voztune.getSaveStatus().state);
+  const ready = () => page.evaluate(() => window.__youtune.storageReady);
+  const status = () => page.evaluate(() => window.__youtune.getSaveStatus().state);
   const lsHas = (name) => page.evaluate((n) => (localStorage.getItem('voztune.v2.data') || '').includes(n), name);
 
   await page.goto(URL);
@@ -71,31 +71,31 @@ const check = C.check;
   console.log('\n== salvamento com o localStorage cheio');
   const pid = await page.evaluate(() => {
     window.__failLS = true;
-    const p = window.__voztune.actions.createProject('Projeto sem espaço', null);
-    window.__voztune.actions.saveProject(p.id);
+    const p = window.__youtune.actions.createProject('Projeto sem espaço', null);
+    window.__youtune.actions.saveProject(p.id);
     return p.id;
   });
-  await page.waitForFunction(() => window.__voztune.getSaveStatus().state === 'backup');
-  check('falha de cota detectada como espaço cheio', await page.evaluate(() => window.__voztune.getSaveStatus().problem) === 'quota');
+  await page.waitForFunction(() => window.__youtune.getSaveStatus().state === 'backup');
+  check('falha de cota detectada como espaço cheio', await page.evaluate(() => window.__youtune.getSaveStatus().problem) === 'quota');
   check('aviso fixo aparece (cópia de segurança)', await page.locator('.save-notice.backup').isVisible()
     && /espaço do navegador para este site acabou/.test(await page.locator('.save-notice').innerText()));
   check('o localStorage não recebeu nada pela metade', !(await lsHas('Projeto sem espaço')));
-  check('o estado na tela continua com o projeto', await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), pid));
+  check('o estado na tela continua com o projeto', await page.evaluate((id) => window.__youtune.getState().data.projects.some((p) => p.id === id), pid));
   check('a cópia de segurança está no IndexedDB', await page.evaluate(async () => {
-    const b = await window.__voztune.blobs.get('__voztune_backup__');
+    const b = await window.__youtune.blobs.get('__voztune_backup__');
     return !!b && (await b.text()).includes('Projeto sem espaço');
   }));
-  check('flushSave não diz "salvo" quando só a cópia foi gravada', await page.evaluate(() => window.__voztune.flushSave()) === 'backup');
+  check('flushSave não diz "salvo" quando só a cópia foi gravada', await page.evaluate(() => window.__youtune.flushSave()) === 'backup');
 
   console.log('\n== localStorage e IndexedDB falhando juntos');
-  await page.evaluate((id) => { window.__failPut = true; window.__voztune.actions.updateProject(id, { name: 'Projeto renomeado' }); }, pid);
-  await page.waitForFunction(() => window.__voztune.getSaveStatus().state === 'failed');
+  await page.evaluate((id) => { window.__failPut = true; window.__youtune.actions.updateProject(id, { name: 'Projeto renomeado' }); }, pid);
+  await page.waitForFunction(() => window.__youtune.getSaveStatus().state === 'failed');
   check('aviso de "não foram salvas"', await page.locator('.save-notice.failed').isVisible()
     && /não foram salvas/.test(await page.locator('.save-notice').innerText()));
-  check('flushSave devolve "failed"', await page.evaluate(() => window.__voztune.flushSave()) === 'failed');
+  check('flushSave devolve "failed"', await page.evaluate(() => window.__youtune.flushSave()) === 'failed');
   await page.evaluate(() => { window.__failPut = false; });
   await page.locator('.save-notice').getByRole('button', { name: 'Tentar de novo' }).click();
-  await page.waitForFunction(() => window.__voztune.getSaveStatus().state === 'backup');
+  await page.waitForFunction(() => window.__youtune.getSaveStatus().state === 'backup');
   check('"Tentar de novo" grava a cópia quando o IndexedDB volta', await page.locator('.save-notice.backup').isVisible());
 
   console.log('\n== recuperação ao abrir de novo');
@@ -103,29 +103,29 @@ const check = C.check;
   await page.waitForSelector('.drop');
   await ready();
   const rec = await page.evaluate((id) => {
-    const p = window.__voztune.getState().data.projects.find((x) => x.id === id);
-    return { name: p && p.name, st: window.__voztune.getSaveStatus() };
+    const p = window.__youtune.getState().data.projects.find((x) => x.id === id);
+    return { name: p && p.name, st: window.__youtune.getSaveStatus() };
   }, pid);
   check('a mudança que não coube voltou da cópia de segurança', rec.name === 'Projeto renomeado', JSON.stringify(rec));
   check('e agora está no localStorage', await lsHas('Projeto renomeado'));
-  check('a cópia de segurança foi apagada depois de recuperar', await page.evaluate(async () => !(await window.__voztune.blobs.get('__voztune_backup__'))));
+  check('a cópia de segurança foi apagada depois de recuperar', await page.evaluate(async () => !(await window.__youtune.blobs.get('__voztune_backup__'))));
   check('aviso de recuperação para o usuário', await page.getByText('foram recuperadas da cópia de segurança').isVisible());
   check('sem aviso de problema depois de recuperar', await page.locator('.save-notice').count() === 0);
 
   console.log('\n== cópia mais velha que o localStorage não sobrescreve nada');
   await page.evaluate(async () => {
     const json = JSON.stringify({ data: { projects: [] }, prefs: {}, savedAt: 1 });
-    await window.__voztune.blobs.put('__voztune_backup__', new Blob([json]));
+    await window.__youtune.blobs.put('__voztune_backup__', new Blob([json]));
   });
   await page.reload();
   await page.waitForSelector('.drop');
   await ready();
   check('projetos intactos e cópia velha apagada', await page.evaluate(async (id) =>
-    window.__voztune.getState().data.projects.some((p) => p.id === id) && !(await window.__voztune.blobs.get('__voztune_backup__')), pid));
+    window.__youtune.getState().data.projects.some((p) => p.id === id) && !(await window.__youtune.blobs.get('__voztune_backup__')), pid));
 
   console.log('\n== histórico com mais de 200 exportações');
   const hist = await page.evaluate(async () => {
-    const v = window.__voztune;
+    const v = window.__youtune;
     const ids = [];
     for (let i = 0; i < 203; i++) {
       const h = await v.actions.addHistory(new Blob(['export ' + i]), { projectId: 'p', projectName: 'P', fileName: `f${i}.wav`, format: 'wav', duration: 1, preset: 'X' });
@@ -144,7 +144,7 @@ const check = C.check;
   check('os arquivos das 3 que saíram foram apagados do IndexedDB', hist.droppedGone);
   check('os arquivos das que ficaram continuam lá', hist.keptThere && hist.xKeys === 200, `${hist.xKeys} arquivos x_`);
   const failAdd = await page.evaluate(async () => {
-    const v = window.__voztune;
+    const v = window.__youtune;
     const before = v.getState().data.history.length;
     window.__failPut = true;
     let err = '';
@@ -155,7 +155,7 @@ const check = C.check;
   });
   check('falha ao gravar a exportação: erro e histórico intacto', failAdd.err === 'QuotaExceededError' && failAdd.same, JSON.stringify(failAdd));
   const del = await page.evaluate(async () => {
-    const v = window.__voztune;
+    const v = window.__youtune;
     const h = v.getState().data.history[0];
     await v.actions.deleteHistory(h.id);
     return !(await v.blobs.keys()).includes(h.blobId) && !v.getState().data.history.some((x) => x.id === h.id);
@@ -164,7 +164,7 @@ const check = C.check;
 
   console.log('\n== conferência dos arquivos (órfãos)');
   const orph = await page.evaluate(async () => {
-    const v = window.__voztune;
+    const v = window.__youtune;
     const old = 'x_' + (Date.now() - 3600e3).toString(36) + 'velho';
     const fresh = 'x_' + Date.now().toString(36) + 'novo';
     const oldAudio = 'a_' + (Date.now() - 3600e3).toString(36) + 'velho';
@@ -184,13 +184,13 @@ const check = C.check;
   });
   check('órfãos antigos apagados (exportação e áudio)', orph.oldGone && orph.r.removedFiles === 2, JSON.stringify(orph.r));
   check('arquivo recém-gravado (talvez de outra aba) é mantido', orph.freshKept);
-  check('chaves que não são do VozTune não são tocadas', orph.otherKept);
+  check('chaves que não são do YouTune não são tocadas', orph.otherKept);
   check('exportação sem arquivo sai do histórico', orph.lostRemoved && orph.r.removedHistory === 1);
   check('nenhum arquivo ainda usado foi apagado', orph.refsKept);
 
   console.log('\n== AudioContext: falha no meio da inicialização');
   const init = await page.evaluate(async () => {
-    const e = window.__voztune.engine;
+    const e = window.__youtune.engine;
     const n0 = window.__ctxs.length;
     window.__failWorklet = 2;   // o endereço blob: e o data: falham
     let err = '';
@@ -210,13 +210,13 @@ const check = C.check;
 
   console.log('\n== microfone');
   const live = () => page.evaluate(() => window.__streams.reduce((n, s) => n + s.getTracks().filter((t) => t.readyState === 'live').length, 0));
-  await page.evaluate(() => window.__voztune.engine.startMic());
-  check('liga normalmente', await page.evaluate(() => window.__voztune.engine.micOn) && await live() === 1);
-  await page.evaluate(() => window.__voztune.engine.stopMic());
-  check('desligar solta o microfone', await live() === 0 && !(await page.evaluate(() => window.__voztune.engine.micOn)));
+  await page.evaluate(() => window.__youtune.engine.startMic());
+  check('liga normalmente', await page.evaluate(() => window.__youtune.engine.micOn) && await live() === 1);
+  await page.evaluate(() => window.__youtune.engine.stopMic());
+  check('desligar solta o microfone', await live() === 0 && !(await page.evaluate(() => window.__youtune.engine.micOn)));
 
   const race = await page.evaluate(async () => {
-    const e = window.__voztune.engine;
+    const e = window.__youtune.engine;
     const p = e.startMic();
     await e.stopMic();   // desliga antes do navegador entregar o microfone
     let name = '';
@@ -227,7 +227,7 @@ const check = C.check;
   check('o microfone que chegou atrasado foi desligado', await live() === 0);
 
   const wire = await page.evaluate(async () => {
-    const e = window.__voztune.engine;
+    const e = window.__youtune.engine;
     window.__failSource = 1;
     let err = null;
     try { await e.startMic(); } catch (x) { err = { name: x.name, msg: x.message }; }
@@ -235,29 +235,29 @@ const check = C.check;
   });
   check('falha ao ligar o microfone no áudio: erro com explicação', wire.err && wire.err.name === 'NotSupportedError' && /taxa de amostragem/.test(wire.err.msg) && !wire.on, JSON.stringify(wire));
   check('e o microfone não fica aceso', await live() === 0);
-  await page.evaluate(async () => { const e = window.__voztune.engine; await e.startMic(); });
-  check('depois da falha, liga de novo', await page.evaluate(() => window.__voztune.engine.micOn) && await live() === 1);
+  await page.evaluate(async () => { const e = window.__youtune.engine; await e.startMic(); });
+  check('depois da falha, liga de novo', await page.evaluate(() => window.__youtune.engine.micOn) && await live() === 1);
 
   await page.evaluate(async () => {
-    const e = window.__voztune.engine;
+    const e = window.__youtune.engine;
     const ps = [];
     for (let i = 0; i < 6; i++) { ps.push(e.startMic().catch(() => '')); if (i % 2) ps.push(e.stopMic()); }
     await Promise.all(ps);
     await e.stopMic();
   });
-  check('liga/desliga repetido termina sem microfone aceso', await live() === 0 && !(await page.evaluate(() => window.__voztune.engine.micOn)),
+  check('liga/desliga repetido termina sem microfone aceso', await live() === 0 && !(await page.evaluate(() => window.__youtune.engine.micOn)),
     `${await page.evaluate(() => window.__streams.length)} pedidos ao navegador`);
 
-  await page.evaluate(async () => { await window.__voztune.engine.startMic(); });
+  await page.evaluate(async () => { await window.__youtune.engine.startMic(); });
   await page.evaluate(() => window.__streams[window.__streams.length - 1].getAudioTracks()[0].dispatchEvent(new Event('ended')));
   await page.waitForTimeout(100);
-  check('microfone desconectado (faixa terminou): o site desliga', !(await page.evaluate(() => window.__voztune.engine.micOn)) && await live() === 0);
+  check('microfone desconectado (faixa terminou): o site desliga', !(await page.evaluate(() => window.__youtune.engine.micOn)) && await live() === 0);
 
   console.log('\n== mensagem de falta de espaço em português');
   const q = await page.evaluate(async () => {
     window.__failPut = true;
     let r = null;
-    try { await window.__voztune.actions.addAudio(new Blob(['a']), { name: 'x', kind: 'import', duration: 1, sampleRate: 48000, channels: 1, peaks: [] }); }
+    try { await window.__youtune.actions.addAudio(new Blob(['a']), { name: 'x', kind: 'import', duration: 1, sampleRate: 48000, channels: 1, peaks: [] }); }
     catch (e) { r = { name: e.name, msg: e.message }; }
     window.__failPut = false;
     return r;
@@ -273,17 +273,17 @@ const check = C.check;
     && /Ganho de entrada/.test(await page.locator('.mic-gain').innerText()));
   check('com dica antes de ligar o microfone', /Ligue o microfone/.test(await page.locator('.gain-tip').innerText()));
   await page.locator('#mic-gain').fill('6');
-  check('mexer no ganho muda a preferência', await page.evaluate(() => window.__voztune.getState().prefs.inputGain) === 6);
+  check('mexer no ganho muda a preferência', await page.evaluate(() => window.__youtune.getState().prefs.inputGain) === 6);
   await page.getByRole('button', { name: 'Ligar microfone' }).click();
-  await page.waitForFunction(() => window.__voztune.engine.micOn);
+  await page.waitForFunction(() => window.__youtune.engine.micOn);
   await page.waitForTimeout(1200);
-  const gainNow = await page.evaluate(() => window.__voztune.engine.inGain.gain.value);
+  const gainNow = await page.evaluate(() => window.__youtune.engine.inGain.gain.value);
   check('e o ganho do áudio (+6 dB) vale ao ligar o microfone', Math.abs(gainNow - Math.pow(10, 6 / 20)) < 0.02, String(gainNow));
   await page.locator('#mic-gain').fill('3');
   await page.waitForTimeout(200);
-  check('mexer com o microfone ligado muda o ganho na hora', Math.abs(await page.evaluate(() => window.__voztune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
+  check('mexer com o microfone ligado muda o ganho na hora', Math.abs(await page.evaluate(() => window.__youtune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
   check('a dica reage à voz', !/Ligue o microfone/.test(await page.locator('.gain-tip').innerText()), await page.locator('.gain-tip').innerText());
-  const monG = () => page.evaluate(() => window.__voztune.engine.monitor.gain.value);
+  const monG = () => page.evaluate(() => window.__youtune.engine.monitor.gain.value);
   check('fone desligado: voz muda no fone', (await monG()) < 0.001);
   check('controle de volume do fone aparece (apagado com o fone desligado)', await page.locator('.mon-vol.off #mon-vol').isVisible());
   await page.locator('.mic-monitor .switch').click();
@@ -291,8 +291,8 @@ const check = C.check;
   check('fone ligado: volume 0 dB', Math.abs((await monG()) - 1) < 0.02);
   await page.locator('#mon-vol').fill('-12');
   await page.waitForTimeout(200);
-  check('volume do fone em −12 dB', Math.abs((await monG()) - Math.pow(10, -12 / 20)) < 0.02 && await page.evaluate(() => window.__voztune.getState().prefs.monitorVol) === -12);
-  check('o volume do fone não mexe no ganho da gravação', Math.abs(await page.evaluate(() => window.__voztune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
+  check('volume do fone em −12 dB', Math.abs((await monG()) - Math.pow(10, -12 / 20)) < 0.02 && await page.evaluate(() => window.__youtune.getState().prefs.monitorVol) === -12);
+  check('o volume do fone não mexe no ganho da gravação', Math.abs(await page.evaluate(() => window.__youtune.engine.inGain.gain.value) - Math.pow(10, 3 / 20)) < 0.02);
   await page.locator('#mon-vol').fill('-40');
   await page.waitForTimeout(200);
   check('volume do fone no mínimo = mudo', (await monG()) < 0.001 && /mudo/.test(await page.locator('.mon-vol output').innerText()));
@@ -306,13 +306,13 @@ const check = C.check;
   const pageB = await ctx.newPage();
   pageB.on('pageerror', (e) => errors.push('B: ' + e.message));
   await pageB.goto(URL + '#/projetos');
-  await pageB.evaluate(() => window.__voztune.storageReady);
-  const mk = (pg, name) => pg.evaluate((n) => { const a = window.__voztune.actions; const p = a.createProject(n, null); a.saveProject(p.id); return p.id; }, name);
+  await pageB.evaluate(() => window.__youtune.storageReady);
+  const mk = (pg, name) => pg.evaluate((n) => { const a = window.__youtune.actions; const p = a.createProject(n, null); a.saveProject(p.id); return p.id; }, name);
   const idA = await mk(page, 'Projeto da aba A');
   await page.waitForTimeout(400);
   const idB = await mk(pageB, 'Projeto da aba B');
   await page.waitForTimeout(800);
-  const names = (pg) => pg.evaluate(() => window.__voztune.getState().data.projects.map((p) => p.name));
+  const names = (pg) => pg.evaluate(() => window.__youtune.getState().data.projects.map((p) => p.name));
   const lsNames = await page.evaluate(() => JSON.parse(localStorage.getItem('voztune.v2.data')).projects.map((p) => p.name));
   check('projeto criado na aba A aparece na aba B', (await names(pageB)).includes('Projeto da aba A'));
   check('e o da aba B aparece na aba A', (await names(page)).includes('Projeto da aba B'));
@@ -320,21 +320,21 @@ const check = C.check;
   check('a lista de Meus projetos da aba B atualiza sozinha', await pageB.getByText('Projeto da aba A').first().isVisible());
   // as duas mexem ao mesmo tempo, em projetos diferentes, sem esperar a outra salvar
   await Promise.all([
-    page.evaluate((id) => window.__voztune.actions.updateProject(id, { name: 'A renomeado' }), idA),
-    pageB.evaluate((id) => window.__voztune.actions.updateProject(id, { name: 'B renomeado' }), idB),
+    page.evaluate((id) => window.__youtune.actions.updateProject(id, { name: 'A renomeado' }), idA),
+    pageB.evaluate((id) => window.__youtune.actions.updateProject(id, { name: 'B renomeado' }), idB),
   ]);
   await page.waitForTimeout(1200);
   const both = async (pg) => { const n = await names(pg); return n.includes('A renomeado') && n.includes('B renomeado'); };
   check('mudanças simultâneas nas duas abas: as duas ficam', await both(page) && await both(pageB));
   check('e o localStorage tem as duas', await page.evaluate(() => { const n = JSON.parse(localStorage.getItem('voztune.v2.data')).projects.map((p) => p.name); return n.includes('A renomeado') && n.includes('B renomeado'); }));
-  await pageB.evaluate((id) => window.__voztune.actions.deleteProject(id), idA);
+  await pageB.evaluate((id) => window.__youtune.actions.deleteProject(id), idA);
   await page.waitForTimeout(800);
   check('apagar numa aba apaga na outra (não volta)', !(await names(page)).includes('A renomeado')
     && !(await page.evaluate(() => localStorage.getItem('voztune.v2.data'))).includes('A renomeado'));
-  await page.evaluate(() => window.__voztune.actions.setPrefs({ followPlayhead: false }));
+  await page.evaluate(() => window.__youtune.actions.setPrefs({ followPlayhead: false }));
   await page.waitForTimeout(600);
-  check('preferências também passam de uma aba para a outra', await pageB.evaluate(() => window.__voztune.getState().prefs.followPlayhead) === false);
-  await page.evaluate(() => window.__voztune.actions.setPrefs({ followPlayhead: true }));
+  check('preferências também passam de uma aba para a outra', await pageB.evaluate(() => window.__youtune.getState().prefs.followPlayhead) === false);
+  await page.evaluate(() => window.__youtune.actions.setPrefs({ followPlayhead: true }));
 
   console.log('\n== rascunho aberto em outra aba não é descartado');
   await page.getByRole('button', { name: 'Gravar com microfone' }).click();
@@ -343,21 +343,21 @@ const check = C.check;
   await page.waitForTimeout(600);
   const pageC = await ctx.newPage();
   await pageC.goto(URL + '#/');
-  await pageC.evaluate(() => window.__voztune.storageReady);
+  await pageC.evaluate(() => window.__youtune.storageReady);
   await page.waitForTimeout(600);
-  check('abrir o site em outra aba mantém o rascunho aberto no editor', await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft)
-    && await pageC.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft));
+  check('abrir o site em outra aba mantém o rascunho aberto no editor', await page.evaluate((id) => window.__youtune.getState().data.projects.some((p) => p.id === id), draft)
+    && await pageC.evaluate((id) => window.__youtune.getState().data.projects.some((p) => p.id === id), draft));
   await pageC.close();
   await pageB.close();
   await page.goto(URL + '#/');
   await page.waitForTimeout(600);
-  check('sair do editor sem salvar ainda descarta o rascunho', !(await page.evaluate((id) => window.__voztune.getState().data.projects.some((p) => p.id === id), draft)));
+  check('sair do editor sem salvar ainda descarta o rascunho', !(await page.evaluate((id) => window.__youtune.getState().data.projects.some((p) => p.id === id), draft)));
 
   console.log('\n== cancelar a exportação');
   await page.getByRole('button', { name: 'Usar voz de exemplo' }).click();
   await page.waitForURL(/#\/editor\//);
   await page.waitForSelector('.arrange-badge', { state: 'detached', timeout: 20000 });
-  const histBefore = await page.evaluate(() => window.__voztune.getState().data.history.length);
+  const histBefore = await page.evaluate(() => window.__youtune.getState().data.history.length);
   let downloads = 0;
   page.on('download', () => { downloads++; });
   for (const fmt of ['WAV', 'MP3']) {
@@ -375,7 +375,7 @@ const check = C.check;
       check('WAV: a renderização cancelada fica parada (não termina em segundo plano)', st === 'suspended', st);
     }
     check(`${fmt}: nada é baixado nem vai para o histórico depois de cancelar`, downloads === 0
-      && await page.evaluate(() => window.__voztune.getState().data.history.length) === histBefore);
+      && await page.evaluate(() => window.__youtune.getState().data.history.length) === histBefore);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
   }

@@ -103,7 +103,7 @@ async function mp3Tests() {
 async function pathTests() {
   console.log('\n== servidor de desenvolvimento: caminhos de /js/');
   const { engineFile } = await import(path.join(ROOT, 'scripts/engine-path.mjs'));
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voztune-path-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'youtune-path-'));
   fs.mkdirSync(path.join(tmp, 'js/vendor'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'js-other'));
   fs.writeFileSync(path.join(tmp, 'js/a.js'), '1');

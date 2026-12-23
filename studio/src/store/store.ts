@@ -5,6 +5,8 @@ import { decodeId, uid } from '../lib/util';
 import { blobs } from './idb';
 import { addTombstones, mergeList, mergePrefs, mergeTombstones, pruneTombstones, same, type Tombstones } from './merge';
 
+// Os nomes com "voztune" (aqui, em idb.ts e em studio/index.html) são de antes de o app virar YouTune.
+// Eles marcam onde estão os projetos de quem já usa: se mudarem, os projetos somem da tela.
 const KEY_DATA = 'voztune.v2.data';
 const KEY_PREFS = 'voztune.v2.prefs';
 const KEY_OLD_PRESETS = 'voztune.presets.v1';
@@ -60,7 +62,7 @@ function load<T>(key: string, fallback: T): T {
     const v = JSON.parse(raw);
     return v && typeof v === 'object' ? v : fallback;
   } catch (e) {
-    console.error(`VozTune: dados ilegíveis em ${key}`, e);
+    console.error(`YouTune: dados ilegíveis em ${key}`, e);
     return fallback;
   }
 }
@@ -81,9 +83,9 @@ function setAsideBroken() {
     localStorage.removeItem(KEY_DATA);
     localStorage.setItem(KEY_BROKEN, raw);
     localStorage.removeItem(KEY_BROKEN_SEEN);
-    console.error('VozTune: a lista de projetos estava ilegível e foi guardada à parte');
+    console.error('YouTune: a lista de projetos estava ilegível e foi guardada à parte');
   } catch (e) {
-    console.error('VozTune: não foi possível guardar à parte a lista ilegível', e);
+    console.error('YouTune: não foi possível guardar à parte a lista ilegível', e);
     try { if (raw) localStorage.setItem(KEY_DATA, raw); } catch { /* armazenamento bloqueado */ }
   }
 }
@@ -205,7 +207,7 @@ function saveNow(): boolean {
     basePrefs = state.prefs;
   } catch (e) {
     const problem = storageProblem(e);
-    console.error('VozTune: não foi possível salvar no localStorage', e);
+    console.error('YouTune: não foi possível salvar no localStorage', e);
     void writeBackup(problem, savedAt);
     return false;
   }
@@ -213,7 +215,7 @@ function saveNow(): boolean {
     // o localStorage voltou a funcionar: a cópia ficou velha
     hasBackup = false;
     backupSeq++;
-    blobs.del(BACKUP_KEY).catch((e) => console.warn('VozTune: cópia de segurança antiga não foi apagada', e));
+    blobs.del(BACKUP_KEY).catch((e) => console.warn('YouTune: cópia de segurança antiga não foi apagada', e));
   }
   if (saveStatus.state !== 'ok' || saveStatus.recovered) setSaveStatus({ state: 'ok' });
   return true;
@@ -228,7 +230,7 @@ async function writeBackup(problem: SaveProblem, savedAt: number) {
     hasBackup = true;
     if (seq === backupSeq) setSaveStatus({ state: 'backup', problem });
   } catch (e) {
-    console.error('VozTune: a cópia de segurança também falhou', e);
+    console.error('YouTune: a cópia de segurança também falhou', e);
     if (seq === backupSeq) setSaveStatus({ state: 'failed', problem, message: (e as Error)?.message || String(e) });
   }
 }
@@ -318,8 +320,8 @@ function askPersist() {
   persistAsked = true;
   void (async () => {
     if (await navigator.storage.persisted()) return;
-    if (!(await navigator.storage.persist())) console.info('VozTune: o navegador não garantiu os arquivos (pode apagá-los se faltar espaço)');
-  })().catch((e) => console.warn('VozTune: não deu para pedir a proteção dos arquivos', e));
+    if (!(await navigator.storage.persist())) console.info('YouTune: o navegador não garantiu os arquivos (pode apagá-los se faltar espaço)');
+  })().catch((e) => console.warn('YouTune: não deu para pedir a proteção dos arquivos', e));
 }
 
 // ------------------------------------------------------------------ ações
@@ -460,7 +462,7 @@ export const actions = {
     let ok = true;
     try { await blobs.clear(); } catch (e) {
       ok = false;
-      console.error('VozTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
+      console.error('YouTune: não foi possível apagar os arquivos de áudio agora (a limpeza da próxima visita apaga)', e);
     }
     hasBackup = false;
     brokenCopy = null;
@@ -493,7 +495,7 @@ function keyTime(id: string): number {
 
 /** Apaga um arquivo; se falhar, ele vira órfão e a limpeza da próxima visita tenta de novo. */
 async function deleteBlob(id: string) {
-  try { await blobs.del(id); } catch (e) { console.warn(`VozTune: o arquivo ${id} não foi apagado agora`, e); }
+  try { await blobs.del(id); } catch (e) { console.warn(`YouTune: o arquivo ${id} não foi apagado agora`, e); }
 }
 
 /**
@@ -508,7 +510,7 @@ export async function checkStorage(): Promise<{ removedFiles: number; removedHis
   const keys = await blobs.keys();
   const have = new Set(keys);
   const used = new Set<string>([BACKUP_KEY, ...state.data.audio.map((a) => a.id), ...state.data.history.map((h) => h.blobId)]);
-  // só arquivos do próprio VozTune (a_ áudio, x_ exportação) e com mais de 10 minutos: outra aba
+  // só arquivos do próprio YouTune (a_ áudio, x_ exportação) e com mais de 10 minutos: outra aba
   // aberta pode ter acabado de gravar um arquivo que esta aba ainda não conhece
   const now = Date.now();
   const lostList = keys.some((k) => k.startsWith(BROKEN_PREFIX)) || !!localStorage.getItem(KEY_BROKEN);
@@ -553,7 +555,7 @@ export function holdOpen(id: string): () => void {
   if (!locks) return () => undefined;
   let release: () => void = () => undefined;
   const held = new Promise<void>((r) => { release = r; });
-  locks.request(OPEN_LOCK + id, () => held).catch((e) => console.warn('VozTune: não deu para marcar o projeto como aberto', e));
+  locks.request(OPEN_LOCK + id, () => held).catch((e) => console.warn('YouTune: não deu para marcar o projeto como aberto', e));
   return () => release();
 }
 
@@ -571,24 +573,24 @@ async function openInTabs(): Promise<Set<string> | null> {
  * os arquivos. A conferência só roda se a lista carregada for a mais nova.
  */
 export const storageReady: Promise<void> = (async () => {
-  try { await keepBroken(); } catch (e) { console.error('VozTune: a lista ilegível não foi para o IndexedDB', e); }
+  try { await keepBroken(); } catch (e) { console.error('YouTune: a lista ilegível não foi para o IndexedDB', e); }
   let rec: 'none' | 'recovered' | 'skipped' | 'error' = 'none';
   try { rec = await recoverBackup(); } catch (e) {
     rec = 'error';
-    console.error('VozTune: não foi possível ler a cópia de segurança', e);
+    console.error('YouTune: não foi possível ler a cópia de segurança', e);
   }
   const m = location.hash.match(/^#\/editor\/([^/?]+)/);
   const open = m ? decodeId(m[1]) : '';
   let elsewhere: Set<string> | null = null;
-  try { elsewhere = await openInTabs(); } catch (e) { console.warn('VozTune: não deu para ver os projetos abertos em outras abas', e); }
+  try { elsewhere = await openInTabs(); } catch (e) { console.warn('YouTune: não deu para ver os projetos abertos em outras abas', e); }
   // sem saber o que está aberto em outras abas, só descarta rascunhos parados há mais de 12 horas
   const stale = (p: Project) => (elsewhere ? !elsewhere.has(p.id) : Date.now() - (p.updatedAt || 0) > 12 * 3600e3);
   for (const p of [...state.data.projects]) if (!isSaved(p) && p.id !== open && stale(p)) await actions.discardDraft(p.id);
   if (rec === 'skipped' || rec === 'error') return;
   try {
     const r = await checkStorage();
-    if (r.removedFiles || r.removedHistory || r.missingAudio) console.info('VozTune: conferência do armazenamento', r);
+    if (r.removedFiles || r.removedHistory || r.missingAudio) console.info('YouTune: conferência do armazenamento', r);
   } catch (e) {
-    console.warn('VozTune: não foi possível conferir os arquivos do IndexedDB', e);
+    console.warn('YouTune: não foi possível conferir os arquivos do IndexedDB', e);
   }
 })();

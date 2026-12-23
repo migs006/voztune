@@ -24,9 +24,9 @@ const A=`/*
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  *
- * VozTune: este arquivo tem só a primeira parte do original (a fábrica do módulo
+ * YouTune: este arquivo tem só a primeira parte do original (a fábrica do módulo
  * WASM, com o binário embutido). O nó de AudioWorklet do pacote foi removido; o
- * VozTune usa a fábrica dentro do próprio worklet (js/dsp-worklet.js).
+ * YouTune usa a fábrica dentro do próprio worklet (js/dsp-worklet.js).
  */
 
 var SignalsmithStretch = (() => {

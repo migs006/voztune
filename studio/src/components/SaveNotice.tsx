@@ -24,7 +24,7 @@ export function SaveNotice() {
           <strong>Não deu para ler sua lista de projetos.</strong> Ela estava com defeito, então o site abriu sem ela.
           Nenhum áudio foi apagado e a lista antiga está guardada. Para tentar recuperar, baixe a cópia e não limpe os dados do navegador.
         </p>
-        <button type="button" className="btn btn-sm" onClick={() => downloadBlob(broken, 'voztune-lista-com-defeito.json')}>Baixar cópia</button>
+        <button type="button" className="btn btn-sm" onClick={() => downloadBlob(broken, 'youtune-lista-com-defeito.json')}>Baixar cópia</button>
         <button type="button" className="btn btn-sm btn-ghost" onClick={dismissBroken}>Entendi</button>
       </div>
     );

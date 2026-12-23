@@ -199,7 +199,7 @@ export function MusicEditor({ id }: { id: string }) {
         musicPlayer.setVolume(volume);
         if (alive) setLoad({ state: 'ready' });
       } catch (e) {
-        console.error('VozTune: não deu para abrir a música', e);
+        console.error('YouTune: não deu para abrir a música', e);
         if (alive) setLoad({ state: 'error', msg: (e as Error).message || String(e) });
       }
     })();

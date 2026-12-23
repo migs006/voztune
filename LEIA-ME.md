@@ -1,4 +1,4 @@
-# VozTune: autotune ao vivo no navegador
+# YouTune: autotune ao vivo no navegador
 
 Recebe o áudio do microfone, corrige a afinação em tempo real e aplica a cadeia de
 efeitos (EQ, saturação, dobra de voz, delay e reverb). Tem presets de estilo
@@ -52,7 +52,7 @@ Arquivos processados é baixada do mesmo jeito, e uma gravação que não couber
 baixada como WAV para não se perder. Arquivos processados guarda as 200 exportações mais
 novas; as mais antigas saem com o arquivo junto.
 
-Dá para usar o VozTune em duas abas ao mesmo tempo: o que muda numa aba aparece na outra, e
+Dá para usar o YouTune em duas abas ao mesmo tempo: o que muda numa aba aparece na outra, e
 nenhuma apaga o trabalho da outra ao salvar (se as duas mexerem no mesmo projeto, fica a edição
 mais recente). Um rascunho aberto numa aba não é descartado quando o site é aberto em outra.
 
@@ -60,7 +60,7 @@ mais recente). Um rascunho aberto numa aba não é descartado quando o site é a
 
 1. No editor, clique em **Adicionar beat** (no topo) e escolha o instrumental (WAV, MP3…).
    O beat fica na **Biblioteca** (filtro Beats) e pode ser usado em outros projetos.
-2. O VozTune detecta o **BPM** do beat e já coloca o eco no tempo dele.
+2. O YouTune detecta o **BPM** do beat e já coloca o eco no tempo dele.
 3. No modo **Microfone**, use **fone de ouvido**. **Tocar beat** serve para ensaiar; ao clicar em
    gravar, o beat recomeça do início junto com a gravação. A tomada é cortada pelo atraso de ida e
    volta do som (saída até o fone + entrada do microfone), então a voz fica no tempo do beat.
@@ -72,7 +72,7 @@ mais recente). Um rascunho aberto numa aba não é descartado quando o site é a
 ## Coro tocado pelo teclado (Hide and Seek)
 
 Em *Hide and Seek*, a Imogen Heap tocava os acordes num teclado e um harmonizador fazia cópias da voz
-dela em cada nota. No VozTune, escolha o preset **Imogen Heap** ou, no Harmonizador, **Vozes: Teclado**.
+dela em cada nota. No YouTune, escolha o preset **Imogen Heap** ou, no Harmonizador, **Vozes: Teclado**.
 Aparece o **teclado do coro** embaixo do gráfico:
 
 - Segure as notas do acorde (até 4) na tela ou nas letras **A W S E D F T G Y H U J K O L P Ç**
@@ -99,7 +99,7 @@ da música** faz isso. Os detalhes da medição estão em `FONTES-PRESETS.md`.
 ## Tom automático
 
 O tom é o conjunto de notas em que a voz pode cair. Você não precisa escolher: em projetos novos o
-VozTune acha sozinho, nesta ordem:
+YouTune acha sozinho, nesta ordem:
 
 1. pelo **beat**, se ele tiver melodia (só bateria não serve);
 2. pela **sua voz**, no arquivo ou ao vivo (o primeiro palpite sai depois de uns 3 segundos cantando);
@@ -381,7 +381,7 @@ O coro e o Formant do modo arquivo usam o [Signalsmith Stretch](https://signalsm
 de Geraint Luff, sob a licença MIT (texto no começo de `js/vendor/signalsmith-stretch.js`).
 
 O visual aproveita ideias de quatro coleções de componentes, reescritas em CSS e React próprios (nenhuma
-biblioteca foi instalada), com as cores do VozTune:
+biblioteca foi instalada), com as cores do YouTune:
 [affectUI](https://www.affectui.com/components), de Florian Höller, licença MIT (pílula que desliza nas opções, cartões);
 [transitions.dev](https://transitions.dev/), de Jakub Antalik (tempos e curvas das animações, menus, janelas, avisos, troca de ícones).
 [Arc UI](https://uiarc.dev/components) e [Kobra](https://kobra.systems/) serviram de referência visual, sem uso de código.

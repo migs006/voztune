@@ -1,5 +1,5 @@
 /*
- * Junção dos dados de duas abas do VozTune abertas ao mesmo tempo. Não depende de qual aba
+ * Junção dos dados de duas abas do YouTune abertas ao mesmo tempo. Não depende de qual aba
  * salvou primeiro: cada projeto, áudio, exportação e preset fica com a versão editada por
  * último (updatedAt, ou createdAt para o que não se edita), e cada exclusão deixa uma marca
  * com a hora (`deleted`), para o item apagado numa aba não voltar pela outra. As duas abas

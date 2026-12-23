@@ -156,7 +156,7 @@ const FACTORY_PRESETS = [
   {
     id: 'kanye808', name: 'Kanye West (808s)', desc: 'Estilo "Heartless": Auto-Tune rápido e travado, voz seca, escura e um pouco aberta.',
     basis: 'parcial',
-    sourced: 'Medido no acapella oficial de "Heartless": a voz fica a menos de 10 cents da nota em 69% do tempo e troca de nota em ~30 ms (retune 20 no VozTune); não tem voz uma oitava abaixo (−45 dB em f/2); quase sem reverb e sem eco (o som cai 40 dB em 0,5 s no fim); timbre escuro (−24 dB em 3–6 kHz). Distorção e dobra são estimativa. A música está em Si bemol menor.',
+    sourced: 'Medido no acapella oficial de "Heartless": a voz fica a menos de 10 cents da nota em 69% do tempo e troca de nota em ~30 ms (retune 20 no YouTune); não tem voz uma oitava abaixo (−45 dB em f/2); quase sem reverb e sem eco (o som cai 40 dB em 0,5 s no fim); timbre escuro (−24 dB em 3–6 kHz). Distorção e dobra são estimativa. A música está em Si bemol menor.',
     sources: [
       { label: 'Wikipedia: Heartless (créditos e Auto-Tune)', url: 'https://en.wikipedia.org/wiki/Heartless_(Kanye_West_song)' },
       { label: 'Rolling Stone: making of 808s', url: 'https://www.rollingstone.com/music/music-features/making-of-808s-heartbreak-759011/' },

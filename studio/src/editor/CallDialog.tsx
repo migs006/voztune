@@ -80,7 +80,7 @@ export function CallDialog({ onClose, onStartMic }: { onClose: () => void; onSta
         <p className="call-lead">
           Faz o Discord, o Meet ou o Zoom receberem sua voz <strong>com o Auto-Tune e os efeitos</strong>.
           O navegador não consegue criar um microfone novo no computador, então isso usa um
-          <strong> cabo de áudio virtual</strong> gratuito: o VozTune manda o som para uma ponta e o programa da chamada ouve a outra ponta como se fosse um microfone.
+          <strong> cabo de áudio virtual</strong> gratuito: o YouTune manda o som para uma ponta e o programa da chamada ouve a outra ponta como se fosse um microfone.
         </p>
 
         {!supported && (
@@ -102,7 +102,7 @@ export function CallDialog({ onClose, onStartMic }: { onClose: () => void; onSta
           <li>
             <span className="call-n mono">2</span>
             <div className="call-grow">
-              <strong>Mande a voz do VozTune para o cabo</strong>
+              <strong>Mande a voz do YouTune para o cabo</strong>
               <div className="call-pick">
                 <select className="select" aria-label="Saída para a chamada" value={selected} disabled={!supported}
                   onChange={(e) => choose(e.target.value)}>

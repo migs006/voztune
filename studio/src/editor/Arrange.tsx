@@ -296,7 +296,7 @@ export function Arrange(p: Props) {
         g.restore();
       }
       // para os testes automáticos (tests/e2e.cjs): onde está cada nota e o que sai nela
-      (window as unknown as { __voztuneNotes?: unknown }).__voztuneNotes = blobs.map((b) => {
+      (window as unknown as { __youtuneNotes?: unknown }).__youtuneNotes = blobs.map((b) => {
         const cv = p.curve, mid = (b.t0 + b.t1) / 2;
         const k = cv ? Math.round((mid - cv.t0) / cv.hop) : -1;
         return { ...b, x: GUTTER + (mid - v.start) * v.pps, y: yOf(b.n + Math.round(p.settings.transpose || 0)), rowH,

@@ -20,13 +20,13 @@ setThemePref(getState().prefs.theme);
 subscribe(() => setThemePref(getState().prefs.theme));
 
 // usado pelos testes automáticos (tests/e2e.cjs)
-(window as unknown as { __voztune: unknown }).__voztune = { engine, musicPlayer, getState, actions, checkStorage, flushSave, getSaveStatus, storageReady, blobs, cacheInfo };
+(window as unknown as { __youtune: unknown }).__youtune = { engine, musicPlayer, getState, actions, checkStorage, flushSave, getSaveStatus, storageReady, blobs, cacheInfo };
 
 // cópia antiga do motor em cache (o navegador não pegou os js/*.js novos): pede para recarregar
 if (typeof (DEFAULT_SETTINGS as unknown as Record<string, unknown>).vibDepth !== 'number') {
-  const r = sessionStorage.getItem('voztune.reloaded');
-  if (!r) { sessionStorage.setItem('voztune.reloaded', '1'); location.reload(); }
-} else sessionStorage.removeItem('voztune.reloaded');
+  const r = sessionStorage.getItem('youtune.reloaded');
+  if (!r) { sessionStorage.setItem('youtune.reloaded', '1'); location.reload(); }
+} else sessionStorage.removeItem('youtune.reloaded');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

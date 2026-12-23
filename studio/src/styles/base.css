@@ -49,7 +49,6 @@
   --knob-edge: var(--line-3);
   --knob-tick: var(--text);
   --knob-shadow: none;
-  --logo-bg: #181818;
 
   --pk-w: #dcdcdc; --pk-w-text: #515151; --pk-w-hover: #ffffff;
   --pk-w-in: #bfe9d0; --pk-w-in-text: #12402a;
@@ -142,7 +141,6 @@
   --knob-edge: #8f918d;
   --knob-tick: #1d1f1d;
   --knob-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.18));
-  --logo-bg: #161716;
 
   --pk-w: #ffffff; --pk-w-text: #6a6c6a; --pk-w-hover: #f2f2f0;
   --pk-w-in: #d3efdd; --pk-w-in-text: #17573a;

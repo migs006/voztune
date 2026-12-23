@@ -22,9 +22,9 @@ export function Sidebar() {
   const active = route.page === 'editor' ? 'projects' : route.page === 'musicEditor' ? 'music' : route.page;
   return (
     <aside className="sidebar">
-      <a className="brand" href="#/" aria-label="VozTune, início">
+      <a className="brand" href="#/" aria-label="YouTune, início">
         <Logo />
-        <span className="brand-name">VozTune<span className="brand-sub">Studio</span></span>
+        <span className="brand-name">YouTune<span className="brand-sub">Studio</span></span>
       </a>
 
       <button type="button" className="btn btn-primary new-btn" onClick={() => setUI({ newProject: true })} title="Novo projeto">

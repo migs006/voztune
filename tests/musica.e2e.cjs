@@ -48,7 +48,7 @@ function readWav(buf) {
 const tone = (x, f) => { let re = 0, im = 0; for (let i = SR; i < 3 * SR; i++) { re += x[i] * Math.cos(2 * Math.PI * f * i / SR); im += x[i] * Math.sin(2 * Math.PI * f * i / SR); } return Math.hypot(re, im); };
 
 (async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voztune-musica-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'youtune-musica-'));
   const song = testSong();
   const songFile = path.join(tmp, 'Música de teste.wav');
   fs.writeFileSync(songFile, Buffer.from(await encodeWav(song.L, song.R, SR).arrayBuffer()));
@@ -65,14 +65,14 @@ const tone = (x, f) => { let re = 0, im = 0; for (let i = SR; i < 3 * SR; i++) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const state = () => page.evaluate(() => {
-    const s = window.__voztune.getState().data;
+    const s = window.__youtune.getState().data;
     return { music: s.music, audio: s.audio.map((a) => ({ id: a.id, kind: a.kind, name: a.name })), history: s.history };
   });
-  const player = (expr) => page.evaluate(`(() => { const p = window.__voztune.musicPlayer; return ${expr}; })()`);
+  const player = (expr) => page.evaluate(`(() => { const p = window.__youtune.musicPlayer; return ${expr}; })()`);
 
   await page.goto(URL);
   await page.waitForSelector('.drop');
-  await page.evaluate(() => window.__voztune.storageReady);
+  await page.evaluate(() => window.__youtune.storageReady);
 
   console.log('\n== página Música');
   const nav = page.locator('.sidebar .nav-item', { hasText: 'Música' });
@@ -111,7 +111,7 @@ const tone = (x, f) => { let re = 0, im = 0; for (let i = SR; i < 3 * SR; i++) {
   const lvl = await player('p.outputLevel()');
   check('sai som', lvl > -20, lvl.toFixed(1) + ' dBFS');
   const lowBins = await page.evaluate(() => {
-    const p = window.__voztune.musicPlayer, a = p.analyser, d = new Float32Array(a.frequencyBinCount);
+    const p = window.__youtune.musicPlayer, a = p.analyser, d = new Float32Array(a.frequencyBinCount);
     a.getFloatFrequencyData(d);
     const hz = p.ctx.sampleRate / a.fftSize;
     let lo = -200, mid = -200;
@@ -226,7 +226,7 @@ const tone = (x, f) => { let re = 0, im = 0; for (let i = SR; i < 3 * SR; i++) {
   check('filtro "Músicas" na Biblioteca', await page.locator('.table tbody tr').count() === 1);
   check('a Biblioteca diz onde o áudio é usado', await page.locator('.cell-sub', { hasText: '1 música da seção Música' }).count() === 1);
   // apagar o áudio: a música fica sem áudio, sem quebrar
-  await page.evaluate((id) => window.__voztune.actions.deleteAudio(id), m0.audioId);
+  await page.evaluate((id) => window.__youtune.actions.deleteAudio(id), m0.audioId);
   st = await state();
   check('apagar o áudio solta a música', st.music[0].audioId === null);
   await page.goto(URL + '#/musica/' + m0.id);

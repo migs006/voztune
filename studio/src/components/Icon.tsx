@@ -1,7 +1,4 @@
-import logoDark from '../assets/logo.png';
-import logoLight from '../assets/logo-light.png';
-import { useTheme } from '../lib/theme';
-/* Ícones desenhados para o VozTune (traço de 1,6 px em grade de 20). */
+/* Ícones desenhados para o YouTune (traço de 1,6 px em grade de 20). */
 const P: Record<string, string> = {
   plus: 'M10 4v12M4 10h12',
   home: 'M3.5 9 10 3.8 16.5 9v7.2h-4.3v-4.4H7.8v4.4H3.5z',
@@ -78,8 +75,13 @@ export function SwapIcon({ on, a, b, size, stroke }: { on: boolean; a: IconName;
   );
 }
 
-/** Marca do app (imagem em assets/; versão escura do "A" no tema claro). */
-export function Logo({ size = 30 }: { size?: number }) {
-  const theme = useTheme();
-  return <img className="logo" src={theme === 'light' ? logoLight : logoDark} height={size} alt="" aria-hidden="true" draggable={false} />;
+/** Marca do app: um diapasão (o garfo de metal que dá a nota para afinar) em forma de Y. Segue as cores do tema. */
+export function Logo({ size = 32 }: { size?: number }) {
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 48 48" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12.5 5.5C12.5 19 16 27 24 27S35.5 19 35.5 5.5M24 27v12" stroke="currentColor" strokeWidth="5.4" />
+      <path className="logo-wave" d="M4.5 7.5v9M43.5 7.5v9" stroke="var(--accent)" strokeWidth="3.6" />
+      <circle cx="24" cy="41" r="4.6" fill="var(--accent)" />
+    </svg>
+  );
 }

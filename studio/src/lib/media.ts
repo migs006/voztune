@@ -53,7 +53,7 @@ export async function importFile(file: File, kind: 'import' | 'beat' | 'music' =
   try {
     buf = await engine.decode(await file.arrayBuffer());
   } catch (e) {
-    console.warn('VozTune: falha ao decodificar', file.name, e);
+    console.warn('YouTune: falha ao decodificar', file.name, e);
     throw new Error(`Não consegui ler "${file.name}". Tente WAV ou MP3.`);
   }
   if (buf.duration < 0.3) throw new Error(`"${file.name}" é curto demais.`);
@@ -81,7 +81,7 @@ export async function saveTake(buf: AudioBuffer, name: string): Promise<AudioIte
     });
   } catch (e) {
     // sem espaço no navegador: a gravação não pode se perder, vai para a pasta de downloads
-    console.error('VozTune: a gravação não coube no navegador', e);
+    console.error('YouTune: a gravação não coube no navegador', e);
     downloadBlob(blob, safeFileName(name) + '.wav');
     throw new Error('A gravação não coube no navegador (sem espaço) e foi baixada como WAV. Libere espaço na Biblioteca e importe o arquivo baixado.');
   }
