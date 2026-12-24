@@ -149,7 +149,9 @@ function Overview({ d, setInfo }: { d: DeckId; setInfo: Info }) {
 // ------------------------------------------------------------------ disco
 function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
   const mark = useRef<HTMLDivElement>(null), last = useRef<number | null>(null), moves = useRef<{ t: number; by: number }[]>([]), k = dj.decks[d];
-  useFrame(() => { if (mark.current) mark.current.style.transform = `rotate(${dj.decks[d].id ? jogAngle(d) : 0}deg)`; });
+  const bpm = useRef<number | null>(null), turn = useRef(0);   // na função BPM: valor enquanto a mão está no disco, e o quanto ela já girou
+  useEffect(() => { turn.current = 0; }, [k.jogBpm, k.id]);
+  useFrame(() => { if (mark.current) mark.current.style.transform = `rotate(${dj.decks[d].id ? jogAngle(d) + turn.current : 0}deg)`; });
   const ang = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
   /** Velocidade da mão ao largar: o quanto girou nos últimos 0,12 s. Mão parada antes de soltar = 0. */
   const flick = (now: number) => {
@@ -160,23 +162,24 @@ function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
     if (now - m[m.length - 1].t > Math.max(70, Math.min(200, 1.6 * gap)) || Math.abs(sum) < 0.1) return 0;
     return ((sum / (2 * Math.PI)) * SPIN) / Math.max(0.02, (m[m.length - 1].t - m[0].t) / 1000);
   };
-  const drop = (v = 0) => { if (last.current !== null) { last.current = null; dj.release(d, v); } };
+  const drop = (v = 0) => { if (last.current === null) return; last.current = null; if (bpm.current !== null) bpm.current = null; else dj.release(d, v); };
   return (
-    <div className={cx('jog', k.playing && 'on')} role="img" aria-label={`Disco do deck ${d + 1}`}
-      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Solte no meio do giro e ele continua no embalo. Jogado para trás, a música toca ao contrário até o disco parar, e volta na hora. Encoste para parar.')}
-      onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); moves.current = []; void dj.grab(d).catch(fail); }}
+    <div className={cx('jog', k.playing && 'on', k.jogBpm && 'bpm')} role="img" aria-label={`Disco do deck ${d + 1}`}
+      {...tip(setInfo, k.jogBpm ? 'Disco na função BPM: gire para a direita (como o relógio) para acelerar e para a esquerda para desacelerar. Uma volta inteira muda 10 BPM. A música não para.' : 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Solte no meio do giro e ele continua no embalo. Jogado para trás, a música toca ao contrário até o disco parar, e volta na hora. Encoste para parar.')}
+      onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); moves.current = []; if (k.jogBpm) { bpm.current = k.track.bpm ? dj.bpm(d) : k.tempo; return; } void dj.grab(d).catch(fail); }}
       onPointerMove={(e) => {
         if (last.current === null) return;
         const a = ang(e);
         let by = a - last.current;
         if (by > Math.PI) by -= 2 * Math.PI; else if (by < -Math.PI) by += 2 * Math.PI;
         last.current = a;
+        if (bpm.current !== null) { turn.current += (by * 180) / Math.PI; bpm.current = dj.jogTempo(d, bpm.current + (by / (2 * Math.PI)) * 10); return; }
         moves.current.push({ t: e.timeStamp, by });
         if (moves.current.length > 60) moves.current.shift();
         dj.hand(d, (by / (2 * Math.PI)) * SPIN);
       }} onPointerUp={(e) => drop(flick(e.timeStamp))} onPointerCancel={() => drop()}>
       <div className="jog-disc" ref={mark}><span /></div>
-      <div className="jog-hub"><small>Deck</small>{d + 1}</div>
+      <div className="jog-hub">{k.jogBpm ? <><small>BPM</small><span>{k.track.bpm ? num(dj.bpm(d), 1) : `${sign(k.tempo, 0)}%`}</span></> : <><small>Deck</small>{d + 1}</>}</div>
     </div>
   );
 }
@@ -334,6 +337,8 @@ function DeckPanel({ d, setInfo, onLoad, onSlot, onAsk }: { d: DeckId; setInfo: 
           <div {...tip(setInfo, 'Manter o tom: a velocidade muda sem deixar a voz fina ou grossa. Desligado, soa como disco de vinil acelerado.')}>
             <Switch checked={k.keylock} onChange={(v) => dj.setKeylock(d, v)} label="Manter o tom" />
           </div>
+          <button type="button" className={cx('btn btn-sm dj-jogbpm', k.jogBpm && 'btn-on')} aria-pressed={k.jogBpm} onClick={() => dj.setJogBpm(d, !k.jogBpm)}
+            {...tip(setInfo, 'Disco BPM: ligado, girar o disco muda a velocidade da música em vez de mexer nela com a mão. Clique de novo para o disco voltar ao normal.')}>Disco BPM<Key k={d ? '⇧K' : '⇧D'} /></button>
         </div>
         <Jog d={d} setInfo={setInfo} />
         <div className="dj-tempo">
@@ -590,6 +595,7 @@ function Help({ onClose }: { onClose: () => void }) {
             <tr><td>Loop de 4 batidas / sair</td><td><kbd className="kbd">E</kbd></td><td><kbd className="kbd">I</kbd></td></tr>
             <tr><td>Loop ½ e 2×</td><td><kbd className="kbd">R</kbd> <kbd className="kbd">T</kbd></td><td><kbd className="kbd">U</kbd> <kbd className="kbd">Y</kbd></td></tr>
             <tr><td>Entrada e Saída do loop</td><td><kbd className="kbd">A</kbd> <kbd className="kbd">D</kbd></td><td><kbd className="kbd">J</kbd> <kbd className="kbd">K</kbd></td></tr>
+            <tr><td>Disco BPM</td><td><kbd className="kbd">⇧D</kbd></td><td><kbd className="kbd">⇧K</kbd></td></tr>
             <tr><td>Acapella e Instrumental</td><td><kbd className="kbd">⇧R</kbd> <kbd className="kbd">⇧T</kbd></td><td><kbd className="kbd">⇧Y</kbd> <kbd className="kbd">⇧U</kbd></td></tr>
             <tr><td>Sync</td><td><kbd className="kbd">F</kbd></td><td><kbd className="kbd">H</kbd></td></tr>
             <tr><td>BeatSync</td><td colSpan={2}><kbd className="kbd">5</kbd> mesa toda</td></tr>
@@ -658,6 +664,7 @@ export function DjPage() {
       const k = KEYS[e.code], t = e.target as HTMLElement | null;
       if (!k || (typeof k[1] === 'number' && k[1] > 3 && dj.decks[k[0]].pads !== 'sampler') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim') || t?.closest('input, select, textarea')) return;
       e.preventDefault();
+      if (e.shiftKey && (e.code === 'KeyD' || e.code === 'KeyK')) { const j: DeckId = e.code === 'KeyD' ? 0 : 1; dj.setJogBpm(j, !dj.decks[j].jogBpm); return; }
       const sk = e.shiftKey ? STEM_KEYS[e.code] : undefined;
       if (sk) { pressStem(sk[0], sk[1], () => setModal('stems')); return; }
       const [d] = k, x = dj.decks[d], act = typeof k[1] === 'number' && k[1] < 4 && e.shiftKey ? k[1] + (x.pads === 'sampler' ? SAMPLES.length : PADS / 2) : k[1];

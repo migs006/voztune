@@ -50,9 +50,9 @@
 .dj-stems .btn.wait:not(:disabled) { color: var(--text-3); background: linear-gradient(90deg, color-mix(in srgb, var(--deck) 26%, transparent) var(--pct), transparent var(--pct)), var(--btn-bg); }
 .dj-stems-st { flex: none; min-width: 30px; text-align: right; font-size: 12px; color: var(--deck); }
 .dj-stem-now { color: var(--deck); }
-.dj-side { display: grid; gap: 10px; width: 100%; justify-items: center; text-align: center; font-size: 12px; color: var(--text-2); }
-.dj-push { display: grid; gap: 4px; }
-.dj-side .switch { display: grid; justify-items: center; gap: 4px; font-size: 12px; }
+.dj-side { display: grid; gap: 5px; width: 100%; justify-items: center; text-align: center; font-size: 12px; color: var(--text-2); }
+.dj-push { display: grid; gap: 2px; }
+.dj-side .switch { display: grid; justify-items: center; gap: 1px; font-size: 12px; }
 .dj-duo { display: flex; align-items: center; gap: 6px; justify-content: center; }
 .dj-duo .btn { padding: 0 9px; }
 .dj-duo-label { font-size: 12px; color: var(--text-2); min-width: 62px; text-align: center; }
@@ -71,6 +71,10 @@
   background: var(--bg-2); border: 1px solid var(--line-3); font-size: 18px; font-weight: 700; pointer-events: none;
 }
 .jog-hub small { font-size: 10px; font-weight: 500; color: var(--text-3); }
+.jog.bpm { border-color: var(--deck); cursor: ew-resize; }
+.jog.bpm .jog-hub { inset: 29%; } .jog.bpm .jog-hub span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.dj-side .dj-jogbpm { width: 100%; justify-content: center; padding: 0; gap: 3px; font-size: 12px; }
+.dj-jogbpm > .dj-kbd { position: static; }
 .jog.on .jog-hub { border-color: var(--deck); color: var(--deck); }
 .dj-tempo { display: grid; justify-items: center; gap: 3px; }
 .dj-tempo-v { font-size: 12px; }
@@ -218,6 +222,7 @@
   .dj-deck { padding-inline: 9px; }
   .dj-main { grid-template-columns: 82px minmax(0, 1fr) 52px; gap: 6px; }
   .dj-loops { gap: 4px; } .dj-loops .btn { padding: 0 4px; }
+  .dj-jogbpm > .dj-kbd { position: absolute; }
   .dj-stems { gap: 4px; } .dj-stems .btn { padding: 0 4px; font-size: 11px; } .dj-stems .btn > .dj-kbd { position: absolute; margin: 0; } .dj-stems-st { display: none; }
   .dj-hands { gap: 9px; }
   .dj-pads-box .seg button { font-size: 11px; }
@@ -227,7 +232,7 @@
 @media (min-height: 860px) {
   .page.dj { --jog: 176px; --pad-h: 52px; --round: 60px; --wave-h: 78px; gap: 12px; padding-top: 18px; }
   .dj-head h1 { font-size: 28px; }
-  .dj-deck { gap: 14px; padding-block: 12px 14px; }
+  .dj-deck { gap: 14px; padding-block: 12px 14px; } .dj-side { gap: 10px; } .dj-push, .dj-side .switch { gap: 4px; }
   .dj-over { height: 34px; }
   .dj-mixer { padding-block: 14px; }
   .dj-ch-knobs { gap: 8px; }
@@ -245,7 +250,7 @@
   .dj-over { height: 20px; }
   .jog-hub small { display: none; }
   .dj-deck .btn-sm, .dj-mixer .btn-sm { --h: 26px; }
-  .dj-side { gap: 5px; } .dj-push, .dj-side .switch { gap: 2px; }
+  .dj-push > span:first-child { display: none; }
   .dj-pads-box { gap: 4px; } .dj-pads { gap: 4px; }
   .dj-pads-box .seg button { height: 24px; }
   .dj-mixer { gap: 3px; padding-block: 6px; }

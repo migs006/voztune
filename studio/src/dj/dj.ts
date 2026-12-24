@@ -60,6 +60,7 @@ export interface Deck {
   pads: PadMode;
   trim: number; hi: number; mid: number; low: number; cfx: number; fader: number;
   cut: boolean;                             // volume cortado pelo botão Cortar (o fader volta para onde estava)
+  jogBpm: boolean;                          // o disco muda o BPM em vez de mexer a música
   stem: boolean;                            // a voz já está separada e carregada no motor
   part: Part;
   from: number | null;                      // último hot cue apertado (para mostrar na onda)
@@ -70,7 +71,7 @@ const newDeck = (): Deck => ({
   id: null, name: '', loading: null, duration: 0, peaks: null, track: newTrack(),
   playing: false, preview: false, hand: false, p: 0, f: 0, v: 0,
   tempo: 0, range: 10, keylock: true, sync: false, loop: null, loopIn: null, pads: 'hot',
-  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100, cut: false, stem: false, part: 'full', from: null,
+  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100, cut: false, jogBpm: false, stem: false, part: 'full', from: null,
 });
 
 const db = (v: number) => Math.pow(10, v / 20);
@@ -335,7 +336,7 @@ class Dj {
   eject(d: DeckId) {
     const k = this.decks[d];
     this.post(d, 'unload');
-    const keep = { trim: k.trim, hi: k.hi, mid: k.mid, low: k.low, cfx: k.cfx, fader: k.fader, cut: k.cut, range: k.range, keylock: k.keylock, pads: k.pads };
+    const keep = { trim: k.trim, hi: k.hi, mid: k.mid, low: k.low, cfx: k.cfx, fader: k.fader, cut: k.cut, range: k.range, keylock: k.keylock, pads: k.pads, jogBpm: k.jogBpm };
     this.decks[d] = { ...newDeck(), ...keep };
     this.decks[1 - d].sync = false;
     stems.prune();
@@ -506,6 +507,16 @@ class Dj {
     this.post(d, 'align', { mult: m });
   }
   setTempo(d: DeckId, v: number) { this.decks[d].sync = false; this.applyTempo(d, clamp(v, -50, 50)); this.emit(); }
+  setJogBpm(d: DeckId, on: boolean) { this.decks[d].jogBpm = on; this.emit(); }
+  /** Velocidade pelo disco: `v` em BPM (ou em %, se a batida não foi achada). O alcance abre sozinho. Devolve onde parou. */
+  jogTempo(d: DeckId, v: number): number {
+    const k = this.decks[d], b = k.track.bpm, max = b ? b * 1.5 : 50, min = b ? b * 0.5 : -50;
+    v = clamp(v, min, max);
+    const r = Math.round(v * 10) / 10, tempo = clamp(b ? (r / b - 1) * 100 : r, -50, 50);
+    while (Math.abs(tempo) > k.range && k.range < 50) k.range = TEMPO_RANGES[TEMPO_RANGES.indexOf(k.range) + 1];
+    this.setTempo(d, tempo);
+    return v;
+  }
   setRange(d: DeckId, r: number) { const k = this.decks[d]; k.range = r; if (Math.abs(k.tempo) > r) this.setTempo(d, clamp(k.tempo, -r, r)); this.emit(); }
   /** Por que não dá para sincronizar (null = dá). */
   syncBlock(d: DeckId): string | null {

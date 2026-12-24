@@ -312,7 +312,7 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
 - **Músicas:** arquivo do computador, Biblioteca ou dois exemplos feitos pelo próprio app. Até 20 minutos
   cada, porque a música inteira fica na memória.
 - **Decks:** Cue, Tocar, Sync (mesma velocidade e batidas juntas), velocidade com ou sem manter o tom,
-  disco para scratch (solto no meio do giro, segue no embalo; jogado para trás com a música tocando, ela toca ao contrário até o disco parar e volta na hora, na velocidade normal), Empurrar, loop (4 batidas, ½, 2×, Entrada, Saída) e 8 pads com 4 funções:
+  disco para scratch (solto no meio do giro, segue no embalo; jogado para trás com a música tocando, ela toca ao contrário até o disco parar e volta na hora, na velocidade normal), **Disco BPM** (o disco passa a mudar a velocidade: uma volta = 10 BPM), Empurrar, loop (4 batidas, ½, 2×, Entrada, Saída) e 8 pads com 4 funções:
   Hot cue, Efeitos (repetir, ao contrário, eco, reverb, freio), Pular e Sons.
   O Freio para a música enquanto você segura e, ao soltar, ela continua de onde parou (com Sync ligado, já na batida do outro deck).
 - **Sons:** 8 prontos (corneta, sirene, subida, impacto, trovão, águia, espada e risada; os 4 últimos são
@@ -412,7 +412,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 93 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 98 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

@@ -259,8 +259,23 @@ function beatWav(bpm, sec, off) {
   await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('5'); check('5 desliga, sem mudar a velocidade', await dj('!k[0].sync && !k[1].sync && Math.abs(dj.bpm(0) - dj.bpm(1)) < 0.01'));
   await set('dj.setTempo(0, 4); dj.setX(60);'); await page.keyboard.press('5'); await wait(100); check('com o deck 1 mais baixo, é ele que muda', await dj('k[0].sync && !k[1].sync && Math.abs(dj.bpm(0) - dj.bpm(1)) < 0.01'));
   await page.keyboard.press('5'); await set('dj.setTempo(0, 0); dj.setTempo(1, 0); dj.setX(0);');
+  {
+    const j = await deck(1).locator('.jog').boundingBox(), X = j.x + j.width / 2, Y = j.y + j.height / 2, R = j.width * 0.4;
+    const spin = async (deg) => { const n = Math.abs(deg) / 10, at = (i) => ((-90 + (deg / n) * i) * Math.PI) / 180; await page.mouse.move(X, Y - R); await page.mouse.down(); for (let i = 1; i <= n; i++) await page.mouse.move(X + R * Math.cos(at(i)), Y + R * Math.sin(at(i))); await page.mouse.up(); await wait(80); };
+    await deck(1).getByRole('button', { name: 'Disco BPM' }).click();
+    const b0 = await dj('dj.bpm(0)'), on = await dj('k[0].playing');
+    await spin(180); const up = await dj('dj.bpm(0)');
+    check('disco BPM: meia volta para a direita soma 5 BPM', Math.abs(up - b0 - 5) < 0.3, `${b0} -> ${up.toFixed(1)}`);
+    check('disco BPM: a música não para nem é arrastada', await dj('k[0].playing') === on && !(await dj('k[0].hand')));
+    await spin(-360); const low = await dj('dj.bpm(0)');
+    check('disco BPM: uma volta para a esquerda tira 10', Math.abs(low - up + 10) < 0.3, low.toFixed(1));
+    await spin(-720); check('passa do alcance: ele abre sozinho', await dj('k[0].range > 10 && Math.abs(k[0].tempo) <= k[0].range'), String(await dj('k[0].range + " " + k[0].tempo')));
+    await shot('dj-disco-bpm');
+    await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('Shift+D'); check('Shift+D volta o disco ao normal', await dj('!k[0].jogBpm'));
+    await set('dj.setRange(0, 10); dj.setTempo(0, 0);');
+  }
   const caps = await page.evaluate(() => { const l = [...document.querySelectorAll('.dj-kbd')]; return { n: l.length, bad: l.filter((k) => { const r = k.getBoundingClientRect(); const b = k.parentElement.getBoundingClientRect(); return !r.width || parseFloat(getComputedStyle(k).fontSize) < 10 || r.right > b.right + 8 || r.bottom > b.bottom + 10 || r.left < b.left || r.top < b.top; }).length, txt: [...document.querySelectorAll('.dj-deck[data-deck="1"] .dj-kbd')].map((k) => k.textContent).join(' ') }; });
-  check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F ⇧R ⇧T Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
+  check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F ⇧R ⇧T ⇧D Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
   const fxBar = await page.evaluate(() => { const y = [...document.querySelectorAll('.dj-fx > *')].map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }); return Math.max(...y) - Math.min(...y); });
   check('as teclas não quebram a barra de efeitos em duas linhas', fxBar < 12, fxBar.toFixed(0) + ' px');
   await set('for (const d of [0, 1]) if (k[d].sync) dj.toggleSync(d); dj.setPads(0, "fx"); dj.exitLoop(0);'); await wait(150);
