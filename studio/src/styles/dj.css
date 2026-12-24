@@ -169,9 +169,11 @@
 .dj-cut.on { background: var(--danger); border-color: var(--danger); color: #fff; }
 .dj-meter { position: relative; width: 8px; border-radius: 3px; background: var(--tray); overflow: hidden; border: 1px solid var(--line); }
 .dj-meter span { position: absolute; inset: 0; clip-path: inset(100% 0 0 0); background: linear-gradient(to top, var(--signal) 0 66%, var(--warn) 66% 90%, var(--danger) 90%); }
-.dj-mid { display: grid; justify-items: center; align-content: start; gap: 9px; border: solid var(--line); border-width: 0 1px; }
-.dj-mid > .dj-meter { height: 84px; width: 12px; }
+.dj-mid { display: flex; flex-direction: column; align-items: center; gap: 9px; border: solid var(--line); border-width: 0 1px; }
+.dj-mid > .dj-meter { flex: 0 1 84px; min-height: 30px; height: auto; width: 12px; }
 .dj-mid .btn { padding: 0 9px; }
+.dj-mid .dj-beatsync { padding: 0 5px; font-size: 11px; margin-bottom: 6px; }
+.dj-mid .dj-beatsync .dj-kbd { right: 50%; bottom: -10px; translate: 50% 0; }
 .dj-x { display: grid; grid-template-columns: 20px 1fr 20px; gap: 8px; align-items: center; padding-top: 4px; border-top: 1px solid var(--line); }
 .dj-x .fader-cap { --deck: var(--text); }
 .dj-smart { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px; line-height: 1.2; }
@@ -225,7 +227,7 @@
   .dj-ch-knobs { gap: 8px; }
   .dj-ch .knob-value { position: static; opacity: 1; }
   .dj-ch .knob.dragging .knob-label, .dj-ch .knob:focus-within .knob-label { opacity: 1; }
-  .dj-mid > .dj-meter { height: 150px; }
+  .dj-mid > .dj-meter { flex-basis: 150px; }
   .dj-fx { padding-block: 10px; }
 }
 /* notebook com as barras do navegador */

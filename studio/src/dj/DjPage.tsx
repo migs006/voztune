@@ -319,7 +319,18 @@ function Channel({ d, setInfo }: { d: DeckId; setInfo: Info }) {
   );
 }
 
+/** Liga ou desliga o BeatSync e conta o resultado. */
+function beatSync() {
+  const r = dj.beatSync();
+  if (r.why) { toast(r.why); return; }
+  if (!r.on || r.d === undefined) { toast('BeatSync desligado. As velocidades ficam como estão.'); return; }
+  const o = (1 - r.d) as DeckId, a = dj.bpm(r.d), b = dj.bpm(o), f = (v: number) => v.toFixed(1).replace('.', ',');
+  toast(Math.abs(a - b) < 0.05 ? `As duas músicas estão em ${f(b)} BPM. Quem mudou foi o deck ${r.d + 1}.`
+    : `O deck ${r.d + 1} foi para ${f(a)} BPM, ${a < b ? 'a metade' : 'o dobro'} do deck ${o + 1}: as batidas caem juntas sem deformar a música.`);
+}
+
 function Mixer({ setInfo }: { setInfo: Info }) {
+  const synced = dj.decks.some((k) => k.sync);
   return (
     <section className="dj-mixer" aria-label="Mixer">
       <div className="dj-chs">
@@ -327,6 +338,8 @@ function Mixer({ setInfo }: { setInfo: Info }) {
         <div className="dj-mid">
           <Knob id="dj-master" def={DEFS.master} size={46} value={dj.masterVol} defaultValue={0} onChange={(v) => dj.setMaster(v)} onInfo={setInfo} />
           <Meter get={() => dj.masterLevel()} label="Nível geral" />
+          <button type="button" className={cx('btn btn-sm dj-beatsync', synced && 'btn-on')} aria-pressed={synced} onClick={beatSync}
+            {...tip(setInfo, 'BeatSync: põe as duas músicas no mesmo BPM, com as batidas juntas. Quem muda de velocidade é a que está parada ou mais baixa. Clique de novo para soltar.')}>BeatSync<Key k="5" /></button>
           <button type="button" className={cx('btn btn-sm', dj.mic.on && 'btn-on')} aria-pressed={dj.mic.on} onClick={() => (dj.mic.on ? dj.micOff() : void dj.micOn().catch(fail))}
             {...tip(setInfo, 'Microfone: sua voz entra na mixagem. Use fone de ouvido, senão o microfone pega a caixa de som e apita.')}><Icon name="mic" size={14} /> Mic</button>
           {dj.mic.on && <Knob id="dj-mic" def={DEFS.mic} size={38} value={dj.mic.vol} defaultValue={0} onChange={(v) => dj.setMicVol(v)} onInfo={setInfo} />}
@@ -505,6 +518,7 @@ function Help({ onClose }: { onClose: () => void }) {
             <tr><td>Loop ½ e 2×</td><td><kbd className="kbd">R</kbd> <kbd className="kbd">T</kbd></td><td><kbd className="kbd">U</kbd> <kbd className="kbd">Y</kbd></td></tr>
             <tr><td>Entrada e Saída do loop</td><td><kbd className="kbd">A</kbd> <kbd className="kbd">D</kbd></td><td><kbd className="kbd">J</kbd> <kbd className="kbd">K</kbd></td></tr>
             <tr><td>Sync</td><td><kbd className="kbd">F</kbd></td><td><kbd className="kbd">H</kbd></td></tr>
+            <tr><td>BeatSync</td><td colSpan={2}><kbd className="kbd">5</kbd> mesa toda</td></tr>
             <tr><td>Efeito no ritmo: ligar</td><td colSpan={2}><kbd className="kbd">B</kbd> mesa toda</td></tr>
             <tr><td>Sair com eco</td><td colSpan={2}><kbd className="kbd">G</kbd> mesa toda</td></tr>
             <tr><td>Cortar o volume</td><td><kbd className="kbd">S</kbd></td><td><kbd className="kbd">L</kbd></td></tr>
@@ -534,10 +548,10 @@ function RecButton({ setInfo }: { setInfo: Info }) {
 }
 
 // ------------------------------------------------------------------ página
-type Act = 'in' | 'out' | 'sync' | 'fx' | 'echo' | 'cue' | 'play' | 'loop' | 'half' | 'double' | 'cut' | number;
+type Act = 'beatsync' | 'in' | 'out' | 'sync' | 'fx' | 'echo' | 'cue' | 'play' | 'loop' | 'half' | 'double' | 'cut' | number;
 const KEYS: Record<string, [DeckId, Act]> = {
   KeyE: [0, 'loop'], KeyR: [0, 'half'], KeyT: [0, 'double'], KeyS: [0, 'cut'], KeyI: [1, 'loop'], KeyU: [1, 'half'], KeyY: [1, 'double'], KeyL: [1, 'cut'],
-  KeyA: [0, 'in'], KeyD: [0, 'out'], KeyF: [0, 'sync'], KeyJ: [1, 'in'], KeyK: [1, 'out'], KeyH: [1, 'sync'], KeyB: [0, 'fx'], KeyG: [0, 'echo'],   // B e G valem para a mesa toda
+  KeyA: [0, 'in'], KeyD: [0, 'out'], KeyF: [0, 'sync'], KeyJ: [1, 'in'], KeyK: [1, 'out'], KeyH: [1, 'sync'], KeyB: [0, 'fx'], KeyG: [0, 'echo'], Digit5: [0, 'beatsync'],   // B, G e 5 valem para a mesa toda
   KeyQ: [0, 'cue'], KeyW: [0, 'play'], KeyO: [1, 'cue'], KeyP: [1, 'play'],
   KeyZ: [0, 4], KeyX: [0, 5], KeyC: [0, 6], KeyV: [0, 7], KeyN: [1, 4], KeyM: [1, 5], Comma: [1, 6], Period: [1, 7],   // só na aba Sons
   Digit1: [0, 0], Digit2: [0, 1], Digit3: [0, 2], Digit4: [0, 3], Digit7: [1, 0], Digit8: [1, 1], Digit9: [1, 2], Digit0: [1, 3],
@@ -569,6 +583,7 @@ export function DjPage() {
       else if (act === 'in') dj.loopInAt(d);
       else if (act === 'out') { if (x.loopIn !== null && !x.loop) dj.loopOutAt(d); }
       else if (act === 'sync') { const why = x.sync ? null : dj.syncBlock(d); if (why) toast(why); else dj.toggleSync(d); }
+      else if (act === 'beatsync') beatSync();
       else if (act === 'fx') dj.setFx({ on: !dj.fx.on });
       else if (act === 'echo') { if (canEcho()) dj.echoOut(); }
       else if (x.pads === 'sampler' && act >= SAMPLES.length && !dj.slot(act)) setModal({ kind: 'sound', i: act });

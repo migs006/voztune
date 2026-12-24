@@ -251,6 +251,13 @@ function beatWav(bpm, sec, off) {
   await page.keyboard.press('a'); await wait(1200); await page.keyboard.press('d'); await wait(100);
   check('A e D marcam o loop à mão', await dj('!!k[0].loop && k[0].loop.b > k[0].loop.a')); await page.keyboard.press('e');
   await page.keyboard.press('b'); const fxOn = await dj('dj.fx.on'); await page.keyboard.press('b'); check('B liga e desliga o efeito', fxOn && !(await dj('dj.fx.on')));
+  await set('for (const d of [0, 1]) if (k[d].sync) dj.toggleSync(d); dj.setTempo(0, 0); dj.setTempo(1, 7); dj.setX(-60);'); await wait(150);
+  await page.getByRole('button', { name: 'BeatSync' }).click(); await wait(500);
+  check('BeatSync: as duas no mesmo BPM e com as batidas juntas', Math.abs(await dj('dj.bpm(0) - dj.bpm(1)')) < 0.01 && await phase() < 0.03, String(await phase()));
+  check('BeatSync muda a música mais baixa', await dj('k[1].sync && !k[0].sync && k[0].tempo === 0'));
+  await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press('5'); check('5 desliga, sem mudar a velocidade', await dj('!k[0].sync && !k[1].sync && Math.abs(dj.bpm(0) - dj.bpm(1)) < 0.01'));
+  await set('dj.setTempo(0, 4); dj.setX(60);'); await page.keyboard.press('5'); await wait(100); check('com o deck 1 mais baixo, é ele que muda', await dj('k[0].sync && !k[1].sync && Math.abs(dj.bpm(0) - dj.bpm(1)) < 0.01'));
+  await page.keyboard.press('5'); await set('dj.setTempo(0, 0); dj.setTempo(1, 0); dj.setX(0);');
   const caps = await page.evaluate(() => { const l = [...document.querySelectorAll('.dj-kbd')]; return { n: l.length, bad: l.filter((k) => { const r = k.getBoundingClientRect(); const b = k.parentElement.getBoundingClientRect(); return !r.width || parseFloat(getComputedStyle(k).fontSize) < 10 || r.right > b.right + 8 || r.bottom > b.bottom + 10 || r.left < b.left || r.top < b.top; }).length, txt: [...document.querySelectorAll('.dj-deck[data-deck="1"] .dj-kbd')].map((k) => k.textContent).join(' ') }; });
   check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
   const fxBar = await page.evaluate(() => { const y = [...document.querySelectorAll('.dj-fx > *')].map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }); return Math.max(...y) - Math.min(...y); });
@@ -280,6 +287,7 @@ function beatWav(bpm, sec, off) {
   for (const fx of ['Delay', 'Reverb', 'Flanger', 'Eco']) await page.locator('.dj-fx .seg').first().getByRole('button', { name: fx, exact: true }).click();
   await page.locator('.dj-fx-on').click();
   check('efeito no ritmo liga', await dj('dj.fx.on && dj.fx.type === "echo"'));
+  await set('dj.seek(1, 20)');   // um trecho cheio: depois de 1:02 a música de exemplo fica quase muda
   await btn('Gravar mixagem').click(); await wait(1800);
   await btn('Sair com eco').click(); await wait(900);
   check('Sair com eco para a música', await dj('!k[1].playing && !dj.fx.on'));

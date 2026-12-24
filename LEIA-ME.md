@@ -319,12 +319,14 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
   gravações, ver `studio/src/dj/sons/ORIGEM.md`) e 4 lugares para os seus: clique em um pad vazio e
   escolha um MP3, WAV, M4A, OGG ou FLAC de até 60 segundos. Eles valem nos dois decks e ficam na Biblioteca.
   O lápis (ao passar o mouse no pad) põe um som seu no lugar de um dos prontos.
+- **BeatSync** (no mixer): um clique põe as duas músicas no mesmo BPM, com as batidas juntas. Muda a que está parada ou mais
+  baixa; se uma tiver perto do dobro do BPM da outra, fica no dobro exato, para não deformar o som.
 - **Mixer:** ganho, agudo, médio, grave, filtro e volume por canal, **Cortar** (tira e devolve o volume na hora), crossfader, volume geral, microfone,
   **Troca o grave sozinho** e **Filtro com eco**.
 - **Efeitos no ritmo:** Eco, Delay, Reverb e Flanger no tempo da batida, e **Sair com eco**.
 - **Gravar mixagem** guarda na Biblioteca tudo que sai da mesa (até 30 minutos).
 - **Teclado** (deck 1 e deck 2; a tecla aparece em cada botão): Q e O = Cue, W e P = Tocar, E e I = loop de 4 batidas, R e U = loop ½,
-  T e Y = loop 2×, S e L = Cortar, A e J = Entrada, D e K = Saída, F e H = Sync, B = ligar o efeito, G = sair com eco,
+  T e Y = loop 2×, S e L = Cortar, A e J = Entrada, D e K = Saída, F e H = Sync, B = ligar o efeito, G = sair com eco, 5 = BeatSync,
   1 a 4 e 7 a 0 = pads de cima (com Shift, os de baixo); na aba Sons, Z X C V e N M , . = fileira do meio.
 
 O BPM e as batidas são achados sozinhos ao carregar a música, supondo velocidade constante. Se os números
@@ -404,7 +406,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 81 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 85 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

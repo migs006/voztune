@@ -472,6 +472,22 @@ class Dj {
     this.pushFx();
     this.emit();
   }
+  /**
+   * Um botão só para as duas músicas: quem muda de velocidade é a que o público menos ouve (a parada, ou a de
+   * volume mais baixo). Devolve o que aconteceu, para avisar na tela.
+   */
+  beatSync(): { on: boolean; d?: DeckId; why?: string } {
+    const s = this.decks.findIndex((k) => k.sync);
+    if (s >= 0) { this.toggleSync(s as DeckId); return { on: false }; }
+    if (this.decks.some((k) => !k.id)) return { on: false, why: 'Coloque uma música em cada deck para usar o BeatSync.' };
+    const why = this.syncBlock(0);
+    if (why) return { on: false, why };
+    const [a, b] = this.decks, side = (d: DeckId) => Math.min(1, 1 + (d === 0 ? -this.x : this.x) / 100);
+    const vol = (d: DeckId) => (this.decks[d].cut ? 0 : this.decks[d].fader * side(d));
+    const d: DeckId = a.playing !== b.playing ? (a.playing ? 1 : 0) : vol(0) < vol(1) ? 0 : 1;
+    this.toggleSync(d);
+    return { on: true, d };
+  }
   setKeylock(d: DeckId, on: boolean) { this.decks[d].keylock = on; this.post(d, 'key', { on }); this.emit(); }
   setQuantize(on: boolean) { this.quantize = on; this.emit(); }
 
