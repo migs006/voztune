@@ -214,5 +214,28 @@ console.log('\n== grade de batidas');
   check('sem ritmo: não inventa grade', detectGrid(new Float32Array(20 * SR), SR) === null);
 }
 
+console.log('\n== acapella e instrumental');
+{
+  const m = mesa(), v = sine(300, 6, SR, 0.3), beat = sine(1000, 6, SR, 0.3), x = v.map((a, i) => a + beat[i]);
+  load(m, 0, x);
+  m.send(0, 'part', { part: 'voice' }); m.send(0, 'play');
+  check('sem a voz separada, o botão não muda nada', m.run(0.2)[0].slice(400).every((a, i) => a === x[i + 400]));
+  m.send(0, 'stems', { L: v.slice(0, 1000), R: v.slice(0, 1000) });
+  check('voz de tamanho errado é recusada', m.deck[0].VL === null);
+  m.send(0, 'stems', { L: v, R: v });
+  const at = () => Math.round(m.deck[0].pos), off = (o, y, p) => { let e = 0; for (let i = 800; i < o.length; i++) e = Math.max(e, Math.abs(o[i] - y[p + i])); return e; };
+  let p = at(); check('a música inteira segue idêntica', off(m.run(0.3)[0], x, p) === 0);
+  p = at(); m.send(0, 'part', { part: 'voice' }); let o = m.run(0.5)[0];
+  check('acapella: só a voz, no mesmo ponto', off(o, v, p) < 1e-6);
+  check('trocar não estala', jumpy(o) < jumpy(x) * 1.05, jumpy(o).toFixed(3));
+  p = at(); m.send(0, 'part', { part: 'inst' }); o = m.run(0.5)[0];
+  check('instrumental: a música sem a voz', off(o, beat, p) < 1e-6);
+  p = at(); m.send(0, 'part', { part: 'full' }); check('volta para a música inteira', off(m.run(0.3)[0], x, p) === 0);
+  m.send(0, 'part', { part: 'voice' }); m.send(0, 'rate', { v: 1.1 }); m.run(0.2); o = m.run(1)[0];
+  check('acapella acelerada mantém o tom', Math.abs(freq(o, 0) - 300) < 2, freq(o, 0).toFixed(1));
+  m.send(0, 'rate', { v: 1 }); m.send(0, 'pause'); m.run(0.1); load(m, 0, x); m.send(0, 'play'); m.run(0.05); p = at();
+  check('música nova no deck começa inteira', off(m.run(0.3)[0], x, p) === 0);
+}
+
 console.log(`\n${C.oks} ok, ${C.fails} falhas`);
 process.exit(C.fails ? 1 : 0);

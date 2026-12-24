@@ -41,6 +41,7 @@ export const DEFAULT_PREFS: Prefs = {
   synthPage: null,
   djSounds: [null, null, null, null],
   djStock: [],
+  stems: '',
   callDeviceId: '',
 };
 
@@ -357,6 +358,7 @@ export const actions = {
       music: d.music.map((m) => (m.audioId === id ? { ...m, audioId: null, updatedAt: Date.now() } : m)),
     }));
     await deleteBlob(id);
+    await deleteBlob('s_' + id);            // a voz separada na mesa de DJ
   },
 
   /** `ownsAudio`: o áudio acabou de ser importado para este projeto (não veio da Biblioteca). */
@@ -522,6 +524,8 @@ export async function checkStorage(): Promise<{ removedFiles: number; removedHis
   const now = Date.now();
   const lostList = keys.some((k) => k.startsWith(BROKEN_PREFIX)) || !!localStorage.getItem(KEY_BROKEN);
   const orphans = lostList ? [] : keys.filter((k) => /^[ax]_/.test(k) && !used.has(k) && !writing.has(k) && now - keyTime(k) > ORPHAN_AGE);
+  // vozes separadas (s_ + id do áudio) de músicas que não existem mais
+  if (!lostList) orphans.push(...keys.filter((k) => k.startsWith('s_') && !used.has(k.slice(2)) && now - keyTime(k.slice(2)) > ORPHAN_AGE));
   for (const k of orphans) await deleteBlob(k);
   const lost = state.data.history.filter((h) => !have.has(h.blobId) && !writing.has(h.blobId));
   if (lost.length) {

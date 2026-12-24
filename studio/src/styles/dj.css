@@ -43,6 +43,13 @@
 .dj-main { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px; gap: 10px; align-items: center; justify-items: center; }
 .dj-loops { display: flex; gap: 6px; }
 .dj-loops .btn { position: relative; flex: 1 1 auto; padding: 0 7px; justify-content: center; white-space: nowrap; }
+/* sync, acapella e instrumental */
+.dj-stems { display: flex; align-items: center; gap: 6px; }
+.dj-stems .btn { flex: 1 1 auto; justify-content: center; gap: 4px; padding: 0 6px; white-space: nowrap; }
+.dj-stems .btn > .dj-kbd { position: static; margin-left: 2px; }
+.dj-stems .btn.wait:not(:disabled) { color: var(--text-3); background: linear-gradient(90deg, color-mix(in srgb, var(--deck) 26%, transparent) var(--pct), transparent var(--pct)), var(--btn-bg); }
+.dj-stems-st { flex: none; min-width: 30px; text-align: right; font-size: 12px; color: var(--deck); }
+.dj-stem-now { color: var(--deck); }
 .dj-side { display: grid; gap: 10px; width: 100%; justify-items: center; text-align: center; font-size: 12px; color: var(--text-2); }
 .dj-push { display: grid; gap: 4px; }
 .dj-side .switch { display: grid; justify-items: center; gap: 4px; font-size: 12px; }
@@ -67,7 +74,6 @@
 .jog.on .jog-hub { border-color: var(--deck); color: var(--deck); }
 .dj-tempo { display: grid; justify-items: center; gap: 3px; }
 .dj-tempo-v { font-size: 12px; }
-.dj-sync { width: 100%; justify-content: center; padding: 0; }
 .dj-tempo .fader { height: calc(var(--jog) - 34px); }
 [data-deck='2'] .btn-on { color: var(--warn); border-color: var(--warn-line); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 [data-deck='2'] .knob-dial path[stroke='var(--accent)'] { stroke: var(--warn); }
@@ -108,7 +114,6 @@
 .btn:has(> .dj-kbd) { position: relative; }
 .btn > .dj-kbd { right: -2px; bottom: -8px; }
 /* onde sobra espaço, a tecla fica ao lado do nome */
-.dj-sync > .dj-kbd { position: static; margin-left: 2px; }
 :disabled > .dj-kbd { color: var(--text-2); }
 .dj-pads-box { display: grid; gap: 7px; }
 .dj-pads-box .seg { display: flex; }
@@ -213,6 +218,7 @@
   .dj-deck { padding-inline: 9px; }
   .dj-main { grid-template-columns: 82px minmax(0, 1fr) 52px; gap: 6px; }
   .dj-loops { gap: 4px; } .dj-loops .btn { padding: 0 4px; }
+  .dj-stems { gap: 4px; } .dj-stems .btn { padding: 0 4px; font-size: 11px; } .dj-stems .btn > .dj-kbd { position: absolute; margin: 0; } .dj-stems-st { display: none; }
   .dj-hands { gap: 9px; }
   .dj-pads-box .seg button { font-size: 11px; }
   .dj-fx h2 { display: none; }

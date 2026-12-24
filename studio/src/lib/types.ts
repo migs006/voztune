@@ -135,5 +135,6 @@ export interface Prefs {
   synthPage: { patch: SynthPatch; bpm: number } | null;   // último som usado na página Synths
   djSounds: (string | null)[];   // sons da pessoa nos 4 últimos pads da aba Sons da mesa de DJ (ids da Biblioteca)
   djStock: (string | null)[];    // sons da pessoa no lugar dos que já vêm na mesa (null = o original)
+  stems: '' | 'no' | 'manual' | 'auto';   // separar voz na mesa de DJ: ainda não perguntou, não quis, só no clique, sozinha
   callDeviceId: string;    // saída virtual usada para mandar a voz para chamadas
 }

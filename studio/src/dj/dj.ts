@@ -14,10 +14,13 @@ import { loadBuffer, mixdown } from '../lib/media';
 import type { AudioItem, DjTrack } from '../lib/types';
 import { clamp } from '../lib/util';
 import { actions, getState } from '../store/store';
+import { STEM_MAX_MIN, isolate, stems, weakDevice, type Voice } from './stems';
 import { DEMOS, SAMPLES, demoTrack } from './sounds';
 
 export type DeckId = 0 | 1;
 export type FxType = 'delay' | 'echo' | 'reverb' | 'flanger';
+/** O que o deck toca: a música inteira, só a voz ou só o instrumental. */
+export type Part = 'full' | 'voice' | 'inst';
 export type PadMode = 'hot' | 'fx' | 'jump' | 'sampler';
 export type PadFx = 'roll' | 'rev' | 'brake' | 'echo' | 'reverb';
 export const TEMPO_RANGES = [6, 10, 16, 50];
@@ -57,6 +60,8 @@ export interface Deck {
   pads: PadMode;
   trim: number; hi: number; mid: number; low: number; cfx: number; fader: number;
   cut: boolean;                             // volume cortado pelo botão Cortar (o fader volta para onde estava)
+  stem: boolean;                            // a voz já está separada e carregada no motor
+  part: Part;
   from: number | null;                      // último hot cue apertado (para mostrar na onda)
 }
 
@@ -65,7 +70,7 @@ const newDeck = (): Deck => ({
   id: null, name: '', loading: null, duration: 0, peaks: null, track: newTrack(),
   playing: false, preview: false, hand: false, p: 0, f: 0, v: 0,
   tempo: 0, range: 10, keylock: true, sync: false, loop: null, loopIn: null, pads: 'hot',
-  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100, cut: false, from: null,
+  trim: 0, hi: 0, mid: 0, low: 0, cfx: 0, fader: 100, cut: false, stem: false, part: 'full', from: null,
 });
 
 const db = (v: number) => Math.pow(10, v / 20);
@@ -271,13 +276,60 @@ class Dj {
       const hot = newTrack().hot.map((_, i) => (typeof track!.hot?.[i] === 'number' ? track!.hot[i] : null));
       Object.assign(k, {
         id, name: k.loading, duration: L.length / sr, peaks: makePeaks(mono, sr), track: { ...newTrack(), ...track, hot },
-        playing: false, preview: false, tempo: 0, sync: false, loop: null, loopIn: null, from: null, p: track.cue || 0, v: 0,
+        playing: false, preview: false, tempo: 0, sync: false, loop: null, loopIn: null, stem: false, part: 'full', from: null, p: track.cue || 0, v: 0,
       });
+      this.frames[d] = { sr, len: L.length };
       this.decksNode!.port.postMessage({ d, type: 'load', L, R, sr, bpm: track.bpm, off: track.off }, [L.buffer, R.buffer]);
       this.post(d, 'rate', { v: 1 });
       this.post(d, 'jump', { at: k.p });
       this.pushFx();
-    } finally { k.loading = null; this.emit(); }
+      if (item) void this.prepStems(d, item.id);
+    } finally { k.loading = null; stems.prune(); this.emit(); }
+  }
+
+  // ---------------------------------------------------------------- acapella e instrumental
+  /** Pede para a página perguntar se a pessoa quer a separação. */
+  askStems = false;
+  private frames = [{ sr: 0, len: 0 }, { sr: 0, len: 0 }];
+
+  /** Música nova no deck: usa a voz já guardada ou, se a pessoa ligou, põe na fila para separar. */
+  private async prepStems(d: DeckId, id: string) {
+    const f = this.frames[d], v = await stems.saved(id, f.sr, f.len);
+    if (this.decks[d].id !== id || this.frames[d] !== f) return;
+    if (v) { this.setStems(d, v); return; }
+    const mode = getState().prefs.stems;
+    if (mode === 'auto' && !this.stemBlock(d)) stems.add(id);
+    else if (!mode && !weakDevice() && !this.stemBlock(d) && !this.decks.some((k) => k.playing) && !this.rec) { this.askStems = true; this.emit(); }
+  }
+  private setStems(d: DeckId, v: Voice) {
+    this.decksNode!.port.postMessage({ d, type: 'stems', L: v.L, R: v.R }, [v.L.buffer, v.R.buffer]);
+    this.decks[d].stem = true;
+    this.emit();
+  }
+  /** Por que esta música não pode ser separada. */
+  stemBlock(d: DeckId): string | null {
+    const k = this.decks[d];
+    if (!k.id) return 'Escolha uma música primeiro.';
+    if (k.id.startsWith('demo:')) return 'Os exemplos não têm voz para separar. Use uma música sua.';
+    if (k.duration > STEM_MAX_MIN * 60) return `A separação só funciona com músicas de até ${STEM_MAX_MIN} minutos.`;
+    return null;
+  }
+  /** Liga a parte; clicar na que já está ligada volta para a música inteira. */
+  setPart(d: DeckId, part: Part) {
+    const k = this.decks[d];
+    if (!k.stem) return;
+    k.part = k.part === part ? 'full' : part;
+    this.post(d, 'part', { part: k.part });
+    this.emit();
+  }
+  /** Põe na fila o que está nos decks e ainda não foi separado. */
+  separateDecks(only?: DeckId) {
+    ([0, 1] as DeckId[]).forEach((d) => { if ((only === undefined || only === d) && !this.decks[d].stem && !this.stemBlock(d)) stems.add(this.decks[d].id!); });
+  }
+  /** A pessoa aceitou: recarrega se for preciso (nunca no meio de um som) e começa. */
+  async startStems() {
+    if (!this.decks.some((k) => k.playing) && !this.rec && await isolate(this.decks.map((k) => k.id))) return;
+    this.separateDecks();
   }
 
   eject(d: DeckId) {
@@ -286,6 +338,7 @@ class Dj {
     const keep = { trim: k.trim, hi: k.hi, mid: k.mid, low: k.low, cfx: k.cfx, fader: k.fader, cut: k.cut, range: k.range, keylock: k.keylock, pads: k.pads };
     this.decks[d] = { ...newDeck(), ...keep };
     this.decks[1 - d].sync = false;
+    stems.prune();
     this.emit();
   }
 
@@ -803,6 +856,15 @@ class Dj {
     setTimeout(() => { if (this.away && this.ctx?.state === 'running') void this.ctx.suspend(); }, 400);
   }
   away = true;
+
+  constructor() {
+    stems.onChange = () => this.emit();
+    stems.wanted = (id) => this.decks.some((k) => k.id === id);
+    stems.onReady = (id, v, sr) => ([0, 1] as DeckId[]).forEach((d) => {
+      const f = this.frames[d];
+      if (this.decks[d].id === id && !this.decks[d].loading && f.sr === sr && f.len === v.L.length) this.setStems(d, { L: v.L.slice(), R: v.R.slice() });
+    });
+  }
 }
 
 export const dj = new Dj();

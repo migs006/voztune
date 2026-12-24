@@ -33,6 +33,9 @@ function djWorkletSource() {
 
     unload() {
       this.L = this.R = null;
+      this.VL = this.VR = null;           // só a voz, quando já foi separada
+      this.ga = this.wa = 1;              // quanto sai da música inteira e quanto da voz: agora e aonde quer chegar
+      this.gb = this.wb = 0;              // inteira (1, 0), acapella (0, 1), instrumental = música menos voz (1, -1)
       this.len = 0;
       this.ratio = 1;                     // amostras do arquivo por amostra de saída
       this.fsr = this.sr;
@@ -75,6 +78,31 @@ function djWorkletSource() {
       if (f === 0) return ch[i];
       const a = i > 0 ? ch[i - 1] : 0, b = ch[i], c = i + 1 < this.len ? ch[i + 1] : 0, d = i + 2 < this.len ? ch[i + 2] : 0;
       return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+    }
+
+    /** O que sai do canal `c` no ponto `x`: a música inteira, só a voz ou só o instrumental. */
+    out(c, x) {
+      const a = this.ga, b = this.gb;
+      if (b === 0) return this.at(c ? this.R : this.L, x);
+      const v = this.at(c ? this.VR : this.VL, x) * b;
+      return a === 0 ? v : this.at(c ? this.R : this.L, x) * a + v;
+    }
+
+    /** Troca de parte em 8 ms, sem estalo e sem sair do lugar. */
+    slide() {
+      const s = 1 / (0.008 * this.sr), to = (g, w) => (Math.abs(w - g) <= s ? w : g + Math.sign(w - g) * s);
+      this.ga = to(this.ga, this.wa); this.gb = to(this.gb, this.wb);
+    }
+
+    stems(L, R) {
+      if (!this.L || L.length !== this.len) return;
+      this.VL = L; this.VR = R;
+    }
+
+    part(p) {
+      if (!this.VL) return;
+      this.wa = p === 'voice' ? 0 : 1;
+      this.wb = p === 'voice' ? 1 : p === 'inst' ? -1 : 0;
     }
 
     /** Emenda: o que está soando some em 5 ms enquanto o novo entra. */
@@ -177,10 +205,13 @@ function djWorkletSource() {
       t = Math.round(t); s = Math.round(s);
       if (t < 0 || s - max < 0 || t + n >= this.len || s + max + n >= this.len) return s;
       let best = 0, bs = -Infinity;
+      // o encaixe olha o que está saindo: na acapella, a batida não pode mandar
+      const a0 = this.wa, b0 = this.wb, VL = this.VL, VR = this.VR;
+      const mono = b0 === 0 ? (i) => L[i] + R[i] : (i) => a0 * (L[i] + R[i]) + b0 * (VL[i] + VR[i]);
       const score = (d, st) => {
         let c = 0, e = 1e-9;
         for (let k = 0; k < n; k += st) {
-          const a = L[t + k] + R[t + k], b = L[s + d + k] + R[s + d + k];
+          const a = mono(t + k), b = mono(s + d + k);
           c += a * b; e += b * b;
         }
         return c / Math.sqrt(e) * (1 - 0.08 * Math.abs(d) / max);
@@ -197,6 +228,7 @@ function djWorkletSource() {
       const ks = 1 / (0.012 * this.sr), vm = 8 * r;
       for (let i = 0; i < n; i++) {
         let l = 0, rr = 0, g = 0;
+        if (this.ga !== this.wa || this.gb !== this.wb) this.slide();
         if (this.scratch) {
           // disco na mão: a agulha persegue o ponto em que a mão está
           // (com peso, para os avisos espaçados do mouse virarem um giro liso, e não uma tremida)
@@ -205,14 +237,14 @@ function djWorkletSource() {
           this.handV = v;
           this.pos += v;
           g = Math.min(1, Math.abs(v) / (0.06 * r));   // disco parado não faz som
-          l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
+          l = this.out(0, this.pos) * g; rr = this.out(1, this.pos) * g;
           this.last = this.pos; this.lastV = v; this.lastG = g;
         } else if (this.coast) {
           const c = this.coast, rest = this.playing ? this.rate * (1 + this.bend) : 0;
           c.v += (rest - c.v) * c.k;
           const v = c.v * r;
           g = Math.min(1, Math.abs(c.v) / 0.06);
-          l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
+          l = this.out(0, this.pos) * g; rr = this.out(1, this.pos) * g;
           this.last = this.pos; this.lastV = v; this.lastG = g;
           this.pos += v;
           if (this.playing && this.inLoop && this.pos >= this.loop.b) {
@@ -227,13 +259,13 @@ function djWorkletSource() {
         } else if (this.playing) {
           const rate = this.rate * (1 + this.bend), v = rate * r;
           if (this.fx === 'rev') {
-            l = this.at(this.L, this.pos); rr = this.at(this.R, this.pos); g = 1;
+            l = this.out(0, this.pos); rr = this.out(1, this.pos); g = 1;
             this.last = this.pos; this.lastV = -v;
             this.pos -= v;
           } else if (this.fx === 'brake') {
             const b = this.brake;
             g = Math.min(1, b / 0.06);
-            l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
+            l = this.out(0, this.pos) * g; rr = this.out(1, this.pos) * g;
             this.last = this.pos; this.lastV = v * b;
             this.pos += v * b;
             this.brake = Math.max(0, b - this.brakeStep * rate);
@@ -249,10 +281,10 @@ function djWorkletSource() {
               }
               const w = this.first ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * this.p / H);
               const xb = this.gB + this.p * r;
-              l = this.at(this.L, xb) * w; rr = this.at(this.R, xb) * w;
+              l = this.out(0, xb) * w; rr = this.out(1, xb) * w;
               if (w < 1) {
                 const xa = this.gA + (H + this.p) * r;
-                l += this.at(this.L, xa) * (1 - w); rr += this.at(this.R, xa) * (1 - w);
+                l += this.out(0, xa) * (1 - w); rr += this.out(1, xa) * (1 - w);
               }
               this.last = xb; this.lastV = r;
               if (++this.p >= H) {
@@ -263,7 +295,7 @@ function djWorkletSource() {
               }
             } else {
               if (this.ola) this.cut();
-              l = this.at(this.L, this.pos); rr = this.at(this.R, this.pos);
+              l = this.out(0, this.pos); rr = this.out(1, this.pos);
               this.last = this.pos; this.lastV = v;
             }
             g = 1;
@@ -286,7 +318,7 @@ function djWorkletSource() {
         const o = this.old;
         if (o) {
           const f = (1 - o.n / fN) * o.g;
-          l += this.at(this.L, o.x + o.v * (o.n + 1)) * f; rr += this.at(this.R, o.x + o.v * (o.n + 1)) * f;
+          l += this.out(0, o.x + o.v * (o.n + 1)) * f; rr += this.out(1, o.x + o.v * (o.n + 1)) * f;
           if (++o.n >= fN) this.old = null;
         }
         oL[i] = l; oR[i] = rr;
@@ -309,6 +341,8 @@ function djWorkletSource() {
       switch (m.type) {
         case 'load': d.load(m); break;
         case 'unload': d.unload(); break;
+        case 'stems': d.stems(m.L, m.R); break;
+        case 'part': d.part(m.part); break;
         case 'grid': d.grid(m.bpm, m.off); break;
         case 'play':
           d.play();

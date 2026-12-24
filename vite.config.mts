@@ -20,7 +20,7 @@ function serveEngine(): Plugin {
       server.middlewares.use((req, res, next) => {
         const file = engineFile(ROOT, req.url || '');
         if (!file) return next();
-        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Content-Type', file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8');
         createReadStream(file).pipe(res);
       });
     },
@@ -57,6 +57,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [react(), serveEngine(), versionEngine()],
+  worker: { format: 'es' },
   build: {
     outDir: ROOT,
     emptyOutDir: false,

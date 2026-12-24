@@ -324,6 +324,11 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
 - **Mixer:** ganho, agudo, médio, grave, filtro e volume por canal, **Cortar** (tira e devolve o volume na hora), crossfader, volume geral, microfone,
   **Troca o grave sozinho** e **Filtro com eco**.
 - **Efeitos no ritmo:** Eco, Delay, Reverb e Flanger no tempo da batida, e **Sair com eco**.
+- **Acapella** e **Instrumental** em cada deck: uma IA (Demucs, `htdemucs`) separa a voz da música, no próprio
+  computador. Na primeira vez a mesa pergunta e baixa a IA (180 MB, do Hugging Face, versão fixa e conferida por
+  SHA-256). Uma música por vez, até 10 minutos, guardada no navegador; pede de 3 a 5 GB de memória. Usa a placa
+  de vídeo quando dá; senão, até 4 núcleos do processador (sobra um para o som), o que exige o `sw.js` (põe os
+  cabeçalhos que o GitHub Pages não deixa configurar). O motor da IA é o ONNX Runtime Web (MIT), em `js/vendor/ort/`.
 - **Gravar mixagem** guarda na Biblioteca tudo que sai da mesa (até 30 minutos).
 - **Teclado** (deck 1 e deck 2; a tecla aparece em cada botão): Q e O = Cue, W e P = Tocar, E e I = loop de 4 batidas, R e U = loop ½,
   T e Y = loop 2×, S e L = Cortar, A e J = Entrada, D e K = Saída, F e H = Sync, B = ligar o efeito, G = sair com eco, 5 = BeatSync,
@@ -399,7 +404,7 @@ npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 340 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 29 testes de robustez: limite de 4 GB do WAV, WAV mono, MP3 longo, caminhos do servidor de desenvolvimento
 npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
-npm test             # + 67 da mesa de DJ: velocidade, cue, loop, efeitos dos pads, scratch, sincronia, grade de batidas
+npm test             # + 76 da mesa de DJ: velocidade, cue, loop, efeitos dos pads, scratch, sincronia, grade de batidas
 npm run test:e2e     # 160 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
@@ -407,7 +412,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 86 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 93 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:

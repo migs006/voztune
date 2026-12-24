@@ -6,10 +6,11 @@ import { toast } from '../components/Toasts';
 import type { ControlDef } from '../lib/controls';
 import { ACCEPT, MAX_SOUND, importFile } from '../lib/media';
 import { clamp, cx, fmtClock } from '../lib/util';
-import { useStore } from '../store/store';
+import { actions, getState, useStore } from '../store/store';
 import { EQ_MIN, FX_BEATS, PADS, SOUNDS, PAD_FX, PAD_JUMPS, SPIN, TEMPO_RANGES, dj, type DeckId, type FxType, type PadMode } from './dj';
 import { DECK_COLOR, HOT, HOT_VARS, drawOverview, drawWave, jogAngle, useFrame } from './draw';
 import { DEMOS, SAMPLES } from './sounds';
+import { MODEL_MB, comeback, isolate, stems, weakDevice } from './stems';
 
 const useDj = () => useSyncExternalStore(dj.subscribe, dj.snapshot);
 const fail = (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error');
@@ -17,6 +18,7 @@ const num = (v: number, d: number) => v.toFixed(d).replace('.', ',').replace('-'
 const sign = (v: number, d: number) => (v > 0 ? '+' : '') + num(v, d);
 
 dj.onError = fail;
+stems.onNotice = (t) => toast(t, 'error', 8000);
 // a gravação pode terminar de salvar depois de a pessoa sair da página
 dj.onRecSaved = ({ item, error, full }) => {
   if (item) toast(`${full ? 'A gravação chegou a 30 minutos e parou. ' : ''}"${item.name}" salva na Biblioteca.`);
@@ -120,6 +122,7 @@ function WaveRow({ d, setInfo, onGrid }: { d: DeckId; setInfo: Info; onGrid: () 
         <button type="button" className="icon-btn sm dj-mini-play" disabled={!k.id || !!k.loading} aria-label={`${k.playing ? 'Pausar' : 'Tocar'} (deck ${d + 1})`} onClick={() => void dj.play(d).catch(fail)}><Icon name={k.playing ? 'pause' : 'play'} size={16} /></button>
         <strong className="dj-name">{k.loading || k.name || 'Nenhuma música'}</strong>
         {k.id && !k.loading && <button type="button" className="link-btn dj-fix" onClick={onGrid} {...tip(setInfo, 'Se os números das batidas não caem junto com o som, acerte aqui.')}>Ajustar batida</button>}
+        {stemText(d) && <span className="dj-status dj-stem-now" role="status">{stemText(d)}</span>}
         <span className={cx('dj-status', k.playing && 'on')}>{status}</span>
         <span className="dj-beats" ref={beats} aria-hidden="true"><i /><i /><i /><i /></span>
         <span className="mono dj-clock" ref={clock} />
@@ -225,8 +228,77 @@ function Pads({ d, setInfo, onSlot }: { d: DeckId; setInfo: Info; onSlot: (i: nu
 }
 
 // ------------------------------------------------------------------ deck
-function DeckPanel({ d, setInfo, onLoad, onSlot }: { d: DeckId; setInfo: Info; onLoad: () => void; onSlot: (i: number) => void }) {
-  const k = dj.decks[d], has = !!k.id && !k.loading, block = dj.syncBlock(d);
+const leftText = (s: number | null) => (s === null ? '' : s < 50 ? ', menos de 1 min' : `, uns ${Math.round(s / 60) || 1} min`);
+
+/** Em que pé está a separação desta música, em palavras ('' se não há nada acontecendo). */
+function stemText(d: DeckId): string {
+  const k = dj.decks[d], s = k.loading || k.stem ? null : stems.status(k.id);
+  return !s ? '' : s.kind === 'queue' ? 'Na fila para separar a voz' : s.kind === 'error' ? 'A separação não deu certo'
+    : `${s.kind === 'down' ? 'Baixando a IA' : 'Separando a voz'}: ${Math.floor(s.pct)}%${leftText(s.left)}`;
+}
+
+/** Sync, Acapella e Instrumental. Os dois últimos só funcionam depois que a IA separou a música. */
+function Stems({ d, setInfo, onAsk }: { d: DeckId; setInfo: Info; onAsk: () => void }) {
+  const k = dj.decks[d], s = stems.status(k.id);
+  const text = stemText(d), pct = s?.kind === 'work' || s?.kind === 'down' ? s.pct : 0, block = dj.syncBlock(d);
+  const why = k.stem ? null : text ? `${text}. Os botões acendem quando terminar; a música inteira já pode tocar.` : dj.stemBlock(d) || 'Clique para separar a voz do instrumental desta música.';
+  return (
+    <div className="dj-stems" style={{ ['--pct' as string]: `${pct}%` }}>
+        <button type="button" className={cx('btn btn-sm dj-sync', k.sync && 'btn-on')} disabled={!!block && !k.sync} aria-pressed={k.sync} title={block || undefined} onClick={() => dj.toggleSync(d)}
+          {...tip(setInfo, block || `Sync: deixa esta música na mesma velocidade da do deck ${2 - d} e encaixa as batidas das duas.`)}>Sync<Key k={d ? 'H' : 'F'} /></button>
+      {(['voice', 'inst'] as const).map((p) => {
+        const name = p === 'voice' ? 'Acapella' : 'Instrumental';
+        return (
+          <button key={p} type="button" className={cx('btn btn-sm', k.part === p && 'btn-on', !k.stem && 'wait')} disabled={!k.id || !!k.loading} aria-pressed={k.part === p}
+            onClick={() => pressStem(d, p, onAsk)}
+            {...tip(setInfo, why || (p === 'voice' ? 'Acapella: toca só a voz da música. Clique de novo para voltar à música inteira.' : 'Instrumental: toca a música sem a voz. Clique de novo para voltar à música inteira.'))}>
+            {name}<Key k={p === 'voice' ? (d ? '⇧Y' : '⇧R') : (d ? '⇧U' : '⇧T')} /></button>
+        );
+      })}
+      {pct > 0 && <span className="mono dj-stems-st" aria-hidden="true">{Math.floor(pct)}%</span>}
+    </div>
+  );
+}
+function pressStem(d: DeckId, p: 'voice' | 'inst', onAsk: () => void) {
+  const k = dj.decks[d], s = stems.status(k.id), mode = getState().prefs.stems;
+  if (!k.id || k.loading) return;
+  if (k.stem) dj.setPart(d, p);
+  else if (dj.stemBlock(d)) toast(dj.stemBlock(d)!);
+  else if (s && s.kind !== 'error') toast(`${stemText(d)}. Os botões acendem quando terminar.`);
+  else if (!mode || mode === 'no') onAsk();
+  else dj.separateDecks(d);
+}
+
+/** Pergunta antes de baixar a IA; depois vira a janela de opções. */
+function StemsModal({ onClose }: { onClose: () => void }) {
+  const mode = useStore((x) => x.prefs.stems), on = mode === 'auto' || mode === 'manual', [use, setUse] = useState<{ songs: number; mb: number } | null>(null);
+  useEffect(() => { void stems.usage().then(setUse, () => {}); }, []);
+  const no = () => { if (!mode) actions.setPrefs({ stems: 'no' }); onClose(); };
+  if (!on) return (
+    <Modal title="Separar voz e instrumental" onClose={no} footer={<>
+      <button type="button" className="btn" onClick={no}>Agora não</button>
+      <button type="button" className="btn btn-primary" data-autofocus onClick={() => { actions.setPrefs({ stems: 'auto' }); onClose(); void dj.startStems().catch(fail); }}><Icon name="download" size={15} /> Baixar a IA e ligar</button></>}>
+      <p>Uma IA separa a voz do resto da música. Cada deck ganha dois botões: <strong>Acapella</strong>, só a voz, e <strong>Instrumental</strong>, a música sem a voz.</p>
+      <ul className="dj-steps">
+        <li>Na primeira vez, o navegador baixa a IA ({MODEL_MB} MB) do site Hugging Face. A página pode recarregar sozinha uma vez.</li>
+        <li>A separação começa quando você põe uma música no deck e leva alguns minutos, conforme o computador. Cada música é separada uma vez só.</li>
+        <li>Sua música não sai do computador.</li>
+      </ul>
+      <p className="muted">{weakDevice() ? 'Em celular e tablet provavelmente não funciona: a IA precisa de até 5 GB de memória livre.' : 'Precisa de 3 a 5 GB de memória livre enquanto separa. Num computador fraco, separe as músicas antes de começar a mixar.'}</p>
+    </Modal>
+  );
+  return (
+    <Modal title="Separação de voz" onClose={onClose}>
+      <Switch checked={mode === 'auto'} onChange={(v) => { actions.setPrefs({ stems: v ? 'auto' : 'manual' }); if (v) dj.separateDecks(); else stems.cancelAll(); }} label="Separar sozinha quando a música entra no deck" />
+      <p className="muted">Desligado, a separação só começa quando você clica em Acapella ou Instrumental. Ela usa bastante o computador: se o som falhar enquanto separa, desligue aqui.</p>
+      {use && <p>{use.songs === 1 ? '1 música separada guardada' : `${use.songs} músicas separadas guardadas`}. Com a IA, ocupam {use.mb} MB neste navegador.</p>}
+      <button type="button" className="btn" onClick={() => { onClose(); void stems.wipe().then(() => toast('IA e separações apagadas. Suas músicas continuam na Biblioteca.'), fail); }}><Icon name="trash" size={14} /> Apagar a IA e as separações</button>
+    </Modal>
+  );
+}
+
+function DeckPanel({ d, setInfo, onLoad, onSlot, onAsk }: { d: DeckId; setInfo: Info; onLoad: () => void; onAsk: () => void; onSlot: (i: number) => void }) {
+  const k = dj.decks[d], has = !!k.id && !k.loading;
   const [over, setOver] = useState(false);
   const bend = (v: number) => hold(() => dj.bend(d, v), () => dj.bend(d, 0));
   return (
@@ -248,10 +320,10 @@ function DeckPanel({ d, setInfo, onLoad, onSlot }: { d: DeckId; setInfo: Info; o
         <button type="button" className="btn btn-sm" disabled={!k.loop} aria-label="Loop em dobro" onClick={() => dj.resizeLoop(d, 2)}>2×<Key k={d ? 'Y' : 'T'} /></button>
       </div>
 
+      <Stems d={d} setInfo={setInfo} onAsk={onAsk} />
+
       <div className="dj-main">
         <div className="dj-side">
-          <button type="button" className={cx('btn btn-sm dj-sync', k.sync && 'btn-on')} disabled={!!block && !k.sync} aria-pressed={k.sync} title={block || undefined} onClick={() => dj.toggleSync(d)}
-            {...tip(setInfo, block || `Sync: deixa esta música na mesma velocidade da do deck ${2 - d} e encaixa as batidas das duas.`)}>Sync<Key k={d ? 'H' : 'F'} /></button>
           <div className="dj-push" {...tip(setInfo, 'Empurrar: segure para adiantar ou atrasar a música um pouquinho e encaixar a batida de ouvido.')}>
             <span>Empurrar</span>
             <span className="dj-duo">
@@ -507,6 +579,7 @@ function Help({ onClose }: { onClose: () => void }) {
             <dt>Cue</dt><dd>O ponto de partida. O botão volta para ele.</dd>
             <dt>Hot cue</dt><dd>Até 8 pontos marcados, para pular direto ao refrão, por exemplo.</dd>
             <dt>Loop</dt><dd>Um trecho repetindo sem parar.</dd>
+            <dt>Acapella</dt><dd>Só a voz da música. O instrumental é o contrário: tudo menos a voz.</dd>
             <dt>BPM</dt><dd>Batidas por minuto, a velocidade da música.</dd>
           </dl></div>
         <div><h3>Pelo teclado</h3>
@@ -517,6 +590,7 @@ function Help({ onClose }: { onClose: () => void }) {
             <tr><td>Loop de 4 batidas / sair</td><td><kbd className="kbd">E</kbd></td><td><kbd className="kbd">I</kbd></td></tr>
             <tr><td>Loop ½ e 2×</td><td><kbd className="kbd">R</kbd> <kbd className="kbd">T</kbd></td><td><kbd className="kbd">U</kbd> <kbd className="kbd">Y</kbd></td></tr>
             <tr><td>Entrada e Saída do loop</td><td><kbd className="kbd">A</kbd> <kbd className="kbd">D</kbd></td><td><kbd className="kbd">J</kbd> <kbd className="kbd">K</kbd></td></tr>
+            <tr><td>Acapella e Instrumental</td><td><kbd className="kbd">⇧R</kbd> <kbd className="kbd">⇧T</kbd></td><td><kbd className="kbd">⇧Y</kbd> <kbd className="kbd">⇧U</kbd></td></tr>
             <tr><td>Sync</td><td><kbd className="kbd">F</kbd></td><td><kbd className="kbd">H</kbd></td></tr>
             <tr><td>BeatSync</td><td colSpan={2}><kbd className="kbd">5</kbd> mesa toda</td></tr>
             <tr><td>Efeito no ritmo: ligar</td><td colSpan={2}><kbd className="kbd">B</kbd> mesa toda</td></tr>
@@ -556,16 +630,27 @@ const KEYS: Record<string, [DeckId, Act]> = {
   KeyZ: [0, 4], KeyX: [0, 5], KeyC: [0, 6], KeyV: [0, 7], KeyN: [1, 4], KeyM: [1, 5], Comma: [1, 6], Period: [1, 7],   // só na aba Sons
   Digit1: [0, 0], Digit2: [0, 1], Digit3: [0, 2], Digit4: [0, 3], Digit7: [1, 0], Digit8: [1, 1], Digit9: [1, 2], Digit0: [1, 3],
 };
+/** Com Shift. */
+const STEM_KEYS: Record<string, [DeckId, 'voice' | 'inst']> = { KeyR: [0, 'voice'], KeyT: [0, 'inst'], KeyY: [1, 'voice'], KeyU: [1, 'inst'] };
 type Tab = '0' | 'mix' | '1';
 
 export function DjPage() {
   useDj();
   const [info, setInfoState] = useState<string | null>(null);
-  const [modal, setModal] = useState<{ kind: 'load' | 'grid'; d: DeckId } | { kind: 'sound'; i: number } | 'help' | null>(null);
+  const [modal, setModal] = useState<{ kind: 'load' | 'grid'; d: DeckId } | { kind: 'sound'; i: number } | 'help' | 'stems' | null>(null);
   const [tab, setTab] = useState<Tab>('0');
   const setInfo = useCallback<Info>((t) => setInfoState(t), []);
   const close = () => setModal(null);
 
+  const ask = dj.askStems;
+  useEffect(() => { if (ask) { dj.askStems = false; setModal((m) => m || 'stems'); } }, [ask]);
+  useEffect(() => {
+    const back = comeback(), mode = getState().prefs.stems;
+    void (async () => {
+      if (!back.length && (mode === 'auto' || mode === 'manual') && !dj.decks.some((k) => k.id || k.loading) && await isolate([])) return;
+      for (const d of [0, 1] as DeckId[]) if (back[d] && !dj.decks[d].id) await dj.load(d, back[d]!).catch(fail);
+    })();
+  }, []);
   useEffect(() => { dj.away = false; dj.warmSounds(); return () => { dj.away = true; dj.leave(); }; }, []);
   useEffect(() => {
     const held = new Map<string, Act>();
@@ -573,6 +658,8 @@ export function DjPage() {
       const k = KEYS[e.code], t = e.target as HTMLElement | null;
       if (!k || (typeof k[1] === 'number' && k[1] > 3 && dj.decks[k[0]].pads !== 'sampler') || e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.scrim') || t?.closest('input, select, textarea')) return;
       e.preventDefault();
+      const sk = e.shiftKey ? STEM_KEYS[e.code] : undefined;
+      if (sk) { pressStem(sk[0], sk[1], () => setModal('stems')); return; }
       const [d] = k, x = dj.decks[d], act = typeof k[1] === 'number' && k[1] < 4 && e.shiftKey ? k[1] + (x.pads === 'sampler' ? SAMPLES.length : PADS / 2) : k[1];
       held.set(e.code, act);
       if (act === 'cue') void dj.cueDown(d).catch(fail);
@@ -597,12 +684,13 @@ export function DjPage() {
     return () => { blur(); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); window.removeEventListener('beforeunload', unload); };
   }, []);
 
-  const deck = (d: DeckId) => <DeckPanel d={d} setInfo={setInfo} onLoad={() => setModal({ kind: 'load', d })} onSlot={(i) => setModal({ kind: 'sound', i })} />;
+  const deck = (d: DeckId) => <DeckPanel d={d} setInfo={setInfo} onLoad={() => setModal({ kind: 'load', d })} onAsk={() => setModal('stems')} onSlot={(i) => setModal({ kind: 'sound', i })} />;
   return (
     <div className="page dj" data-tab={tab}>
       <header className="dj-head">
         <h1>Mesa de DJ</h1>
         <button type="button" className="btn" onClick={() => setModal('help')}><Icon name="info" size={15} /> Como usar</button>
+        <button type="button" className="btn" onClick={() => setModal('stems')} {...tip(setInfo, 'Separar voz: a IA que divide a música em voz e instrumental. Aqui você liga, desliga e apaga.')}><Icon name="mic" size={15} /> Separar voz</button>
         <div {...tip(setInfo, 'Encaixar na batida: cues, loops e pulos caem sempre em cima da batida, mesmo se você apertar um pouco fora.')}><Switch checked={dj.quantize} onChange={(v) => dj.setQuantize(v)} label="Encaixar na batida" /></div>
         <RecButton setInfo={setInfo} />
       </header>
@@ -611,7 +699,7 @@ export function DjPage() {
       <div className="dj-console">{deck(0)}<Mixer setInfo={setInfo} />{deck(1)}</div>
       <BeatFx setInfo={setInfo} />
       <p className="dj-info" aria-live="polite"><Icon name="info" size={15} /> <span>{info || 'Passe o mouse (ou toque) em um controle para ver o que ele faz.'}</span></p>
-      {modal === 'help' ? <Help onClose={close} /> : modal?.kind === 'load' ? <LoadModal d={modal.d} onClose={close} /> : modal?.kind === 'grid' ? <GridModal d={modal.d} onClose={close} /> : modal?.kind === 'sound' ? <SoundModal i={modal.i} onClose={close} /> : null}
+      {modal === 'help' ? <Help onClose={close} /> : modal === 'stems' ? <StemsModal onClose={close} /> : modal?.kind === 'load' ? <LoadModal d={modal.d} onClose={close} /> : modal?.kind === 'grid' ? <GridModal d={modal.d} onClose={close} /> : modal?.kind === 'sound' ? <SoundModal i={modal.i} onClose={close} /> : null}
     </div>
   );
 }

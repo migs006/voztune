@@ -46,6 +46,7 @@ function beatWav(bpm, sec, off) {
   await page.goto(URL);
   await page.waitForSelector('.drop');
   await page.evaluate(() => window.__youtune.storageReady);
+  await page.evaluate(() => window.__youtune.actions.setPrefs({ stems: 'no' }));   // a pergunta da separação tem os seus testes no fim
 
   console.log('\n== menu por função');
   const items = await page.locator('.nav-item .nav-text').allTextContents();
@@ -259,7 +260,7 @@ function beatWav(bpm, sec, off) {
   await set('dj.setTempo(0, 4); dj.setX(60);'); await page.keyboard.press('5'); await wait(100); check('com o deck 1 mais baixo, é ele que muda', await dj('k[0].sync && !k[1].sync && Math.abs(dj.bpm(0) - dj.bpm(1)) < 0.01'));
   await page.keyboard.press('5'); await set('dj.setTempo(0, 0); dj.setTempo(1, 0); dj.setX(0);');
   const caps = await page.evaluate(() => { const l = [...document.querySelectorAll('.dj-kbd')]; return { n: l.length, bad: l.filter((k) => { const r = k.getBoundingClientRect(); const b = k.parentElement.getBoundingClientRect(); return !r.width || parseFloat(getComputedStyle(k).fontSize) < 10 || r.right > b.right + 8 || r.bottom > b.bottom + 10 || r.left < b.left || r.top < b.top; }).length, txt: [...document.querySelectorAll('.dj-deck[data-deck="1"] .dj-kbd')].map((k) => k.textContent).join(' ') }; });
-  check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
+  check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F ⇧R ⇧T Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
   const fxBar = await page.evaluate(() => { const y = [...document.querySelectorAll('.dj-fx > *')].map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }); return Math.max(...y) - Math.min(...y); });
   check('as teclas não quebram a barra de efeitos em duas linhas', fxBar < 12, fxBar.toFixed(0) + ' px');
   await set('for (const d of [0, 1]) if (k[d].sync) dj.toggleSync(d); dj.setPads(0, "fx"); dj.exitLoop(0);'); await wait(150);
@@ -351,6 +352,41 @@ function beatWav(bpm, sec, off) {
   const nav = await page.locator('.sidebar').evaluate((el) => Array.from(el.querySelectorAll('.nav-item, .new-btn')).map((x) => x.getBoundingClientRect()).every((b) => b.left >= 0 && b.right <= innerWidth && b.width >= 32));
   check('celular: menu de baixo cabe inteiro', nav);
   await page.goto(URL + '#/synths'); await page.waitForSelector('.synths'); await wait(400); await shot('synths-360');
+
+  console.log('\n== acapella e instrumental');
+  {
+    const p2 = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage(), out = [];
+    p2.on('pageerror', (e) => errors.push(e.message)); p2.on('request', (r) => { if (!r.url().startsWith(URL) && /^http/.test(r.url())) out.push(r.url()); });
+    const open = async (n) => { await p2.locator(`.dj-deck[data-deck="${n}"]`).getByRole('button', { name: /Escolher música|Trocar/ }).click(); };
+    const two = (part) => p2.locator('.dj-deck[data-deck="1"]').getByRole('button', { name: part });
+    await p2.goto(URL + '#/dj'); await p2.waitForSelector('.dj-deck');
+    await open(1); await p2.locator('.modal .beat-pick').first().click(); await p2.waitForFunction(() => window.__youtune.dj.decks[0].id);
+    await two('Acapella').click();
+    check('exemplo: explica que não tem voz', await p2.getByText('Os exemplos não têm voz').first().isVisible());
+    await open(1); await p2.locator('.modal input[type=file]').setInputFiles(f1);
+    await p2.getByRole('button', { name: 'Baixar a IA e ligar' }).waitFor({ timeout: 15000 });
+    check('a primeira música pergunta antes de baixar', out.length === 0);
+    await p2.getByRole('button', { name: 'Agora não' }).click();
+    // finge que a separação já foi feita: a "voz" é a própria música pela metade
+    const id = await p2.evaluate(async () => {
+      const { dj, blobs } = window.__youtune, id = dj.decks[0].id, sr = dj.frames[0].sr, n = dj.frames[0].len, b = new ArrayBuffer(16 + n * 4), h = new DataView(b);
+      h.setUint32(0, 0x31535459, true); h.setUint32(4, sr, true); h.setUint32(8, n, true); h.setFloat32(12, 1, true);
+      new Int16Array(b, 16).fill(3000); await blobs.put('s_' + id, new Blob([b])); return id;
+    });
+    await open(1); await p2.locator('.modal .beat-pick', { hasText: 'Batida de cento' }).click();
+    await p2.waitForFunction(() => window.__youtune.dj.decks[0].stem, null, { timeout: 15000 });
+    check('"Agora não" vale: não pergunta de novo nem baixa nada', await p2.locator('.modal').count() === 0 && out.length === 0);
+    const part = () => p2.evaluate(() => window.__youtune.dj.decks[0].part);
+    await two('Acapella').click(); const a = await part(); await two('Instrumental').click(); const b = await part(); await two('Instrumental').click();
+    check('botões: acapella, instrumental e de volta', [a, b, await part()].join() === 'voice,inst,full');
+    await p2.keyboard.press('Shift+R'); const c1 = await part(); await p2.keyboard.press('Shift+T');
+    check('teclas Shift+R e Shift+T', c1 === 'voice' && await part() === 'inst');
+    await p2.evaluate(async () => { await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; });
+    await p2.reload(); await p2.waitForSelector('.dj-deck');
+    check('com o sw.js a página pode usar vários núcleos', await p2.evaluate(() => window.crossOriginIsolated));
+    await p2.evaluate((x) => window.__youtune.actions.deleteAudio(x), id);
+    check('apagar a música apaga a voz separada', await p2.evaluate(async (x) => !(await window.__youtune.blobs.keys()).includes('s_' + x), id));
+  }
 
   check('nenhum erro no console', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close(); srv.close(); fs.rmSync(dir, { recursive: true, force: true });
