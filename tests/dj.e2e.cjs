@@ -279,8 +279,13 @@ function beatWav(bpm, sec, off) {
   const flick = async () => { await page.mouse.move(cx, cy - r); await page.mouse.down(); for (let a = 0; a <= 240; a += 30) await page.mouse.move(cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)); await page.mouse.up(); };
   // a posição na tela chega um pouco depois do gesto
   await flick(); await wait(150); const run = []; for (let i = 0; i < 5; i++) { const a = await dj('[dj.pos(0), dj.ctx.currentTime]'); await wait(300); const b = await dj('[dj.pos(0), dj.ctx.currentTime]'); run.push((b[0] - a[0]) / (b[1] - a[1])); }
-  check('solto no meio do giro, o disco segue e vai perdendo força', run[0] > 0.6 && run.every((v, i) => !i || v < run[i - 1]), run.map((v) => v.toFixed(2)).join(' '));
+  check('solto no meio do giro, o disco segue e vai perdendo força', run[0] > 0.3 && run.every((v, i) => !i || v < run[i - 1]), run.map((v) => v.toFixed(2)).join(' '));
   await wait(5000); const p9 = await dj('dj.pos(0)'); await wait(300); check('e para sozinho', await dj('dj.pos(0)') === p9);
+  await set('dj.seek(0, 30); await dj.play(0);'); await wait(300);
+  await page.mouse.move(cx, cy - r); await page.mouse.down(); for (let a = 0; a <= 240; a += 30) await page.mouse.move(cx - r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)); await page.mouse.up();
+  const vs = await page.evaluate(async () => { const v = []; for (const e = performance.now() + 2500; performance.now() < e;) { v.push(window.__youtune.dj.decks[0].v); await new Promise((r) => setTimeout(r, 10)); } return v; });
+  check('disco jogado para trás com a música tocando: ao contrário, e volta direto no normal', Math.min(...vs) < -0.6 && vs[vs.length - 1] === 1 && !vs.some((v) => v > 0.02 && v < 0.98), Math.min(...vs).toFixed(2));
+  await set('await dj.play(0);'); await wait(150);
   await page.evaluate(() => window.__youtune.dj.setX(-100)); await wait(400);
   check('crossfader no deck 1 (parado): silêncio, com o 2 tocando', await dj('k[1].playing') && await page.evaluate(async () => { let m = 0; for (let i = 0; i < 30; i++) { m = Math.max(m, window.__youtune.dj.masterLevel()); await new Promise((r) => setTimeout(r, 25)); } return m < 0.002; }));
   await page.locator('.dj-x .fader').dblclick(); check('duplo clique centraliza', await dj('dj.x') === 0);

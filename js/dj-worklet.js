@@ -41,7 +41,7 @@ function djWorkletSource() {
       this.playing = false;
       this.loop = null;                   // { a, b }
       this.inLoop = false;
-      this.scratch = false; this.target = 0;
+      this.scratch = false; this.target = 0; this.handV = 0;
       this.wantAlign = 0;
       this.coast = null;                  // disco solto girando no embalo: { v, k, sync, mult }
       this.fx = null;                     // 'roll' | 'rev' | 'brake' (enquanto o pad está apertado)
@@ -141,9 +141,13 @@ function djWorkletSource() {
       else if (kind === 'brake') { this.brake = 1; this.brakeStep = this.ratio / (beat * 2); this.ola = false; }
     }
 
-    /** Solta o disco a `v` (1 = velocidade normal): ele gira no embalo e o atrito traz de volta ao normal, ou para. */
+    /**
+     * Solta o disco a `v` (1 = velocidade normal): ele gira no embalo e perde força. Parado, até parar. Tocando, a
+     * música nunca volta acelerando: jogado para trás, toca ao contrário até o disco parar e aí segue normal na hora.
+     */
     throwDisc(v, sync, mult) {
-      this.coast = { v: Math.min(6, Math.max(-6, v)), k: 1 / ((this.playing ? 0.8 : 1.1) * this.sr), sync, mult };
+      const tau = !this.playing ? 1.1 : v < 0 ? 0.8 : 0.4;
+      this.coast = { v: Math.min(6, Math.max(-6, v)), k: 1 / (tau * this.sr), sync, mult };
     }
 
     /** O embalo acabou: volta a tocar (ou fica parado) de onde está. */
@@ -190,14 +194,15 @@ function djWorkletSource() {
     render(oL, oR, n) {
       if (!this.L) return;
       const r = this.ratio, H = this.hop, fN = this.fadeN;
-      const ks = 1 / (0.012 * this.sr);
+      const ks = 1 / (0.012 * this.sr), vm = 8 * r;
       for (let i = 0; i < n; i++) {
         let l = 0, rr = 0, g = 0;
         if (this.scratch) {
           // disco na mão: a agulha persegue o ponto em que a mão está
-          let v = (this.target - this.pos) * ks;
-          const vm = 8 * r;
+          // (com peso, para os avisos espaçados do mouse virarem um giro liso, e não uma tremida)
+          let v = this.handV + ks * (ks * (this.target - this.pos) - 2 * this.handV);
           v = v > vm ? vm : v < -vm ? -vm : v;
+          this.handV = v;
           this.pos += v;
           g = Math.min(1, Math.abs(v) / (0.06 * r));   // disco parado não faz som
           l = this.at(this.L, this.pos) * g; rr = this.at(this.R, this.pos) * g;
@@ -218,7 +223,7 @@ function djWorkletSource() {
           else if (this.pos >= this.len - 1) {
             this.cut(); this.coast = null;
             if (this.playing) { this.playing = false; this.ended = true; this.pos = this.len; } else this.pos = this.len - 1;
-          } else if (Math.abs(c.v - rest) < 0.02) this.endCoast();
+          } else if (this.playing ? (v < 0 ? c.v > -0.05 : c.v < rest + 0.1) : Math.abs(c.v) < 0.02) this.endCoast();
         } else if (this.playing) {
           const rate = this.rate * (1 + this.bend), v = rate * r;
           if (this.fx === 'rev') {
@@ -324,7 +329,7 @@ function djWorkletSource() {
           }
           break;
         case 'scratch':
-          if (m.on && d.L) { d.endFx(); d.cut(); d.coast = null; d.scratch = true; d.target = d.pos; } else if (!m.on && d.scratch) {
+          if (m.on && d.L) { d.endFx(); d.cut(); d.coast = null; d.scratch = true; d.target = d.pos; d.handV = 0; } else if (!m.on && d.scratch) {
             d.scratch = false; d.cut();
             d.pos = Math.min(Math.max(d.pos, 0), Math.max(0, d.len - 1));
             if (d.loop) d.inLoop = d.pos < d.loop.b;

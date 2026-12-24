@@ -160,7 +160,7 @@ function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
   const drop = (v = 0) => { if (last.current !== null) { last.current = null; dj.release(d, v); } };
   return (
     <div className={cx('jog', k.playing && 'on')} role="img" aria-label={`Disco do deck ${d + 1}`}
-      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Solte no meio do giro e ele continua no embalo, perdendo força aos poucos. Encoste para parar.')}
+      {...tip(setInfo, 'Disco: segure e gire para mexer a música com a mão (o "scratch"). Solte no meio do giro e ele continua no embalo. Jogado para trás, a música toca ao contrário até o disco parar, e volta na hora. Encoste para parar.')}
       onPointerDown={(e) => { if (e.button !== 0 || !k.id) return; e.currentTarget.setPointerCapture?.(e.pointerId); last.current = ang(e); moves.current = []; void dj.grab(d).catch(fail); }}
       onPointerMove={(e) => {
         if (last.current === null) return;
