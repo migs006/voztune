@@ -184,7 +184,7 @@ export function Arrange(p: Props) {
     // teclado lateral
     g.fillStyle = C.bg1;
     g.fillRect(0, RULER, GUTTER, graphH);
-    g.font = '500 10px "Geist Mono", ui-monospace, monospace';
+    g.font = '500 10px "Source Sans Pro", system-ui, sans-serif';
     g.textBaseline = 'middle';
     for (let m = range.lo; m <= range.hi; m++) {
       const pc = ((m % 12) + 12) % 12;
@@ -209,7 +209,7 @@ export function Arrange(p: Props) {
     g.fillRect(0, 0, size.w, RULER);
     g.fillStyle = C.line;
     g.fillRect(0, RULER - 1, size.w, 1);
-    g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+    g.font = '400 10px "Source Sans Pro", system-ui, sans-serif';
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
 
@@ -219,14 +219,14 @@ export function Arrange(p: Props) {
     g.fillStyle = C.line;
     g.fillRect(0, waveTop - 1, size.w, 1);
     g.fillStyle = C.text3;
-    g.font = '500 10px "Geist", system-ui, sans-serif';
+    g.font = '500 10px "Source Sans Pro", system-ui, sans-serif';
     g.fillText('Onda', 10, waveTop + 16);
 
     if (p.mode === 'file' && p.buffer && p.view) {
       const v = p.view;
       const step = tickStep(v.pps);
       const first = Math.floor(v.start / step) * step;
-      g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+      g.font = '400 10px "Source Sans Pro", system-ui, sans-serif';
       for (let t = first; t < v.start + plotW / v.pps + step; t += step) {
         const x = GUTTER + (t - v.start) * v.pps;
         if (x < GUTTER - 1) continue;
@@ -386,7 +386,7 @@ export function Arrange(p: Props) {
           g.fillRect(Math.round(x), mid - h / 2, 1, h);
         }
         // régua relativa
-        g.font = '400 10px "Geist Mono", ui-monospace, monospace';
+        g.font = '400 10px "Source Sans Pro", system-ui, sans-serif';
         g.fillStyle = C.text3;
         for (let s = 0; s <= LIVE_SPAN; s += 2) {
           const x = x0 + w - (s / LIVE_SPAN) * w;
@@ -394,7 +394,7 @@ export function Arrange(p: Props) {
         }
         if (!engine.micOn) {
           g.fillStyle = C.text3;
-          g.font = '500 13px "Geist", system-ui, sans-serif';
+          g.font = '500 13px "Source Sans Pro", system-ui, sans-serif';
           g.textAlign = 'center';
           // na tela estreita a frase não cabe em uma linha
           const msg = plotW < 380 ? ['Ligue o microfone para ver', 'sua voz aqui em tempo real'] : ['Ligue o microfone para ver sua voz aqui em tempo real'];
@@ -439,7 +439,7 @@ export function Arrange(p: Props) {
         g.fillStyle = C.accent;
         roundRect(g, x0, y - bh / 2, w, bh, 3); g.fill();
         const label = noteName(to + tr);
-        g.font = '600 10px "Geist Mono", ui-monospace, monospace';
+        g.font = '600 10px "Source Sans Pro", system-ui, sans-serif';
         const tw = g.measureText(label).width + 10;
         g.fillStyle = C.bg4;
         g.fillRect(x0, y - bh / 2 - 20, tw, 17);
@@ -457,7 +457,7 @@ export function Arrange(p: Props) {
           const m = Math.round(range.lo - 0.5 + ((RULER + graphH - h.y) / graphH) * (range.hi - range.lo + 1));
           label += '  ' + noteName(m);
         }
-        g.font = '500 10px "Geist Mono", ui-monospace, monospace';
+        g.font = '500 10px "Source Sans Pro", system-ui, sans-serif';
         const tw = g.measureText(label).width + 10;
         const bx = Math.min(h.x + 8, size.w - tw - 4);
         g.fillStyle = C.bg4;

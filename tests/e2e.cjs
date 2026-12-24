@@ -229,7 +229,7 @@ function parseWav(buf) {
     const strip = page.locator('.info-strip'), idle = await strip.boundingBox();
     const cut = [], moved = [];
     let seen = 0;
-    for (const tab of [/Auto-Tune/, /Efeitos/, /Synth/]) {
+    for (const tab of [/Auto-Tune/, /Efeitos/]) {
       await page.getByRole('tab', { name: tab }).click();
       // passa por cada controle do painel, como o mouse faria
       const els = page.locator('.rack-scroll .knob, .rack-scroll .seg, .rack-scroll .scale-row, .rack-scroll .piano, .rack-scroll .btn, .rack-scroll .select');
@@ -241,7 +241,7 @@ function parseWav(buf) {
         if (r.h !== idle.height) moved.push(r.t.slice(0, 30));
       }
     }
-    check(`${w}×${h}: a caixa de ajuda não muda de tamanho`, seen > 40 && moved.length === 0, `${seen} controles, ${idle.height} px ${moved[0] || ''}`);
+    check(`${w}×${h}: a caixa de ajuda não muda de tamanho`, seen >= 40 && moved.length === 0, `${seen} controles, ${idle.height} px ${moved[0] || ''}`);
     check(`${w}×${h}: nenhum texto de ajuda sai cortado`, cut.length === 0, cut.map((x) => x.length + ' letras: ' + x.slice(0, 40)).join(' | '));
     await page.getByRole('tab', { name: /Auto-Tune/ }).click();
     const seg = page.getByRole('group', { name: 'Vozes do harmonizador' });
@@ -698,7 +698,12 @@ function parseWav(buf) {
 
   console.log('\n== synth');
   await page.getByRole('group', { name: 'Fonte do áudio' }).getByRole('button', { name: /Arquivo/ }).click();
+  check('sem aba Synth no editor (ela mora na página Synths)', await page.getByRole('tab').count() === 2);
+  // projeto antigo, com o synth ligado na voz: a aba continua lá
+  await page.evaluate(() => { const y = window.__youtune, p = y.getState().data.projects.find((x) => x.beatId); y.actions.updateProject(p.id, { synth: { ...p.synth, voice: 5 } }); });
   await page.getByRole('tab', { name: /Synth/ }).click();
+  await page.evaluate(() => { const y = window.__youtune, p = y.getState().data.projects.find((x) => x.beatId); y.actions.updateProject(p.id, { synth: { ...p.synth, voice: 0 } }); });
+  check('projeto que já usava o synth mantém a aba, mesmo ao desligar', await page.getByRole('tab').count() === 3);
   check('aba Synth mostra o painel e o teclado', await page.locator('#sy-cut').isVisible() && await page.locator('.synth-keys').isVisible());
   {
     const labels = await page.locator('.synth-keys .sk-k').allInnerTexts();

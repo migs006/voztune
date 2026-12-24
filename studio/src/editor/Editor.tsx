@@ -93,6 +93,10 @@ export function Editor({ id }: { id: string }) {
   const synth = useMemo(() => normalizeSynth(synthRaw), [synthRaw]);
   const synthNotes = project?.synthNotes || NO_NOTES;
   const synthBends = project?.synthBends || NO_BENDS;
+  // o synth mora na página Synths; aqui a aba só aparece em projetos que já o usavam, para dar para mexer nele ou tirá-lo
+  const synthOn = synth.voice > 0 || synthNotes.length > 0, synthProj = useRef('');
+  if (synthOn && project) synthProj.current = project.id;
+  const hasSynth = !!project && synthProj.current === project.id;
   const harmNotes = project?.harmNotes || NO_NOTES;
   const noteEdits = project?.noteEdits || NO_EDITS;
   const [editNotes, setEditNotes] = useState(false);
@@ -518,7 +522,6 @@ export function Editor({ id }: { id: string }) {
     });
   };
   const canRecordKeys = mode === 'file' && !!buffer;
-  const synthOn = synth.voice > 0 || synthNotes.length > 0;
   const keyNotes = keysTarget === 'synth' ? synthNotes : harmNotes;
 
   const rackProps: RackProps = {
@@ -653,9 +656,9 @@ export function Editor({ id }: { id: string }) {
           <button type="button" role="tab" aria-selected={tab === 'fx'} className={cx('rack-tab', tab === 'fx' && 'active')} onClick={() => setTab('fx')}>
             <span className={cx('tab-led', fxOn && 'on')} /> Efeitos
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'synth'} className={cx('rack-tab', tab === 'synth' && 'active')} onClick={() => setTab('synth')}>
+          {hasSynth && <button type="button" role="tab" aria-selected={tab === 'synth'} className={cx('rack-tab', tab === 'synth' && 'active')} onClick={() => setTab('synth')}>
             <span className={cx('tab-led', synthOn && 'on')} /> Synth
-          </button>
+          </button>}
           <Pill active='.active' value={tab} />
         </div>
         <div className="rack-scroll">

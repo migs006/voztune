@@ -107,7 +107,7 @@
 }
 /* mesma altura de antes (43px), agora com a pílula que desliza */
 .rack-tabs {
-  position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 43px; margin: 0 0 1px; padding: 5px;
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 43px; margin: 0 0 1px; padding: 5px;
   background: var(--tray); border-bottom: 1px solid var(--line);
 }
 .rack-tab {

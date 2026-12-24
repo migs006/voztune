@@ -42,7 +42,7 @@ para a página Auto-Tune.
 
 Atalhos no editor: Espaço (tocar/pausar), B (comparar A/B), Home (voltar ao início),
 Ctrl+Z / Ctrl+Shift+Z (desfazer/refazer), Ctrl+S (salvar o projeto). Duplo clique num controle volta ao valor padrão.
-Com a aba **Synth** aberta, as letras tocam o synth (veja abaixo).
+Na página **Synths**, as letras tocam o synth (veja abaixo).
 
 **Salvar:** todo projeto novo começa como **rascunho** ("Não salvo" no topo do editor) e não aparece
 em Meus projetos. Para guardar, clique em **Salvar** ou aperte **Ctrl+S**. Se você sair do editor
@@ -124,7 +124,8 @@ O detector pode errar, em geral por uma nota ou duas, quando a voz usa poucas no
 A página **Synths** (menu da esquerda) toca os mesmos sons sem precisar de um projeto de voz: escolha o
 som, toque, aperte **Gravar** e depois ouça, salve na Biblioteca ou baixe em WAV.
 
-A aba **Synth** do editor tem um sintetizador inspirado no Minimoog, com alguns recursos de synths
+O editor de voz não tem mais a aba Synth. Ela só aparece em projetos que já usavam o synth (ligado na voz ou com
+faixa gravada), para dar para mudar ou tirar. O sintetizador é inspirado no Minimoog, com alguns recursos de synths
 posteriores (Oberheim, Juno) para chegar nos sons das músicas:
 
 | Parte | O que tem |
@@ -152,17 +153,16 @@ conferido contra a música original (FE!N e 20 Min foram ajustados assim). Nos p
 a largura do estéreo de Future, Lil Uzi Vert, Young Thug e Travis Scott foi medida nas músicas. Como nos presets de voz, cada um mostra o selo (**Com fonte**, **Parte com fonte** ou **Estimativa**) e o botão **De onde vêm esses valores?**
 (detalhes em [FONTES-PRESETS.md](FONTES-PRESETS.md)). Trocar o som não mexe nos dois volumes de saída:
 
-- **Na voz**: o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto
+- **Na voz** (só na aba Synth desses projetos antigos): o synth toca a nota que você canta, já corrigida pelo Auto-Tune (com o Pitch), junto
   com a voz: ao vivo, na gravação e na exportação. Em 100% ele fica com o mesmo volume da voz.
   Use as oitavas dos osciladores para ele tocar abaixo ou acima de você. Desliga junto com o Auto-Tune.
-- **Teclado**: volume do synth tocado à mão. Com a aba Synth aberta aparece um piano embaixo da
-  linha do tempo: clique (ou arraste) nas teclas, ou use o teclado do computador como nas DAWs:
+- **Teclado**: volume do synth tocado à mão. O piano fica no alto da página Synths (e embaixo da linha do tempo, nos projetos antigos): clique (ou arraste) nas teclas, ou use o teclado do computador como nas DAWs:
   **A W S E D F T G Y H U J K O L P Ç** (A = Dó, W = Dó#…); **Z** e **X** descem e sobem uma oitava;
   segurar **↓** ou **↑** faz pitch bend (volta ao soltar).
   Cada tecla do piano mostra a letra correspondente (as letras somem em telas de toque).
   Como no Minimoog, tocando ligado (sem soltar a tecla anterior) os envelopes não recomeçam e o glide aparece.
 
-**Faixa do synth:** no modo **Arquivo**, clique em **Gravar faixa**. O áudio do projeto toca a
+**Faixa do synth (projetos antigos):** no modo **Arquivo**, clique em **Gravar faixa**. O áudio do projeto toca a
 partir do cursor e o que você tocar vira a faixa, desenhada em laranja no gráfico de notas
 (o pitch bend que você fizer, com as setas ou a faixa de bend, é gravado junto).
 Gravar de novo substitui só o trecho tocado; **Apagar** limpa a faixa e Ctrl+Z desfaz. A faixa
@@ -377,6 +377,7 @@ studio/                código-fonte da interface (React + TypeScript)
   src/music/           editor da seção Música (player, espectro, controles, exportação)
   src/components/      botões, knobs, sliders, modais, barra lateral
   src/styles/          CSS
+  src/assets/fontes/   Source Sans Pro (Source Sans 3, licença OFL)
 index.html, assets/    versão compilada (gerada por `npm run build`; não editar à mão)
 js/dsp-worklet.js      DSP: detecção de pitch (YIN) + correção (PSOLA), o synth (Moog) e os efeitos da seção Música, roda no AudioWorklet
 js/dj-worklet.js       motor da mesa de DJ (dois decks: cue, loop, velocidade, scratch, sincronia) no AudioWorklet
