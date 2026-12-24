@@ -574,7 +574,7 @@ class Dj {
     else if (kind === 'reverb') this.ramp(s.padRev.gain, on ? 0.9 : 0, 0.005);
     else {
       if (on) for (const o of [...this.held[d]]) if (o !== key && o !== 'echo' && o !== 'reverb') this.held[d].delete(o);
-      if (on || ![...this.held[d]].some((o) => o !== 'echo' && o !== 'reverb')) this.post(d, 'fx', { on, kind, beats });
+      if (on || ![...this.held[d]].some((o) => o !== 'echo' && o !== 'reverb')) this.post(d, 'fx', { on, kind, beats, ...(kind === 'brake' && !on && this.decks.some((x) => x.sync) ? { sync: true, mult: this.mult(d) } : {}) });
     }
     this.emit();
   }

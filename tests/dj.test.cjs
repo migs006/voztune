@@ -118,7 +118,20 @@ console.log('\n== efeitos dos pads');
   m.send(0, 'fx', { on: false, kind: 'rev' });
   m.send(0, 'fx', { on: true, kind: 'brake' }); m.run(1.2); const p2 = m.deck[0].pos; const q = m.run(0.3)[0];
   check('freio para o disco e silencia', Math.abs(m.deck[0].pos - p2) < 1 && peak(q) === 0);
-  m.send(0, 'fx', { on: false, kind: 'brake' }); check('soltar o freio volta a tocar', hits(m.run(1)[0]).length >= 1);
+  m.run(2); m.send(0, 'fx', { on: false, kind: 'brake' });
+  check('soltar o freio continua de onde parou, sem pulo', Math.abs(m.deck[0].pos - p2) < 1); m.run(0.5);
+  check('e já na velocidade normal', Math.abs(m.deck[0].pos - p2 - 0.5 * SR) < 130); check('e tocando', hits(m.run(1)[0]).length >= 1);
+
+  const s = mesa(); load(s, 0, sine(300, 20)); s.send(0, 'play'); s.run(1); s.send(0, 'fx', { on: true, kind: 'brake' }); s.run(3);
+  s.send(0, 'fx', { on: false, kind: 'brake' }); check('o som volta inteiro em até 10 ms', peak(s.run(0.02)[0].slice(Math.round(0.01 * SR))) > 0.9 * peak(s.run(0.2)[0]));
+
+  const lp = mesa(); load(lp, 0, clicks(120, 20)); lp.send(0, 'loop', { on: true, a: 1, b: 1.5 }); lp.send(0, 'jump', { at: 1.4 }); lp.send(0, 'play');
+  lp.send(0, 'fx', { on: true, kind: 'brake' }); lp.run(2);
+  check('frear dentro do loop não sai dele', lp.deck[0].pos >= SR && lp.deck[0].pos < 1.5 * SR);
+
+  const y = mesa(); load(y, 0, clicks(120, 20)); load(y, 1, clicks(120, 20)); y.send(0, 'play'); y.send(1, 'play'); y.run(1);
+  y.send(0, 'fx', { on: true, kind: 'brake' }); y.run(1.83); y.send(0, 'fx', { on: false, kind: 'brake', sync: true, mult: 1 });
+  const df = (y.deck[0].pos - y.deck[1].pos) / (SR / 2); check('com Sync, volta na batida do outro deck', Math.abs(df - Math.round(df)) < 0.001, df.toFixed(3));
 }
 
 console.log('\n== disco (scratch)');

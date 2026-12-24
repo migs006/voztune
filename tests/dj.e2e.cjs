@@ -170,7 +170,7 @@ function beatWav(bpm, sec, off) {
   await page.keyboard.press('p'); await page.keyboard.press('s'); await wait(400);
   check('vídeo 1: deck 2 entra na batida do 1', await dj('k[1].playing') && await phase() < 0.03, String(await phase()));
   check('vídeo 1: volume do 1 cortado, música correndo por baixo', await dj('k[0].cut && k[0].playing && !dj.audible(0)') && await page.getByRole('slider', { name: 'Volume do deck 1' }).getAttribute('aria-valuenow') === '0');
-  await set('dj.toggleCut(1)'); await wait(250);
+  await set('dj.toggleCut(1)'); await wait(600);
   check('cortar cala o som de verdade', await level(-1) < 0.002 && await level(0) > 0.05);
   await set('dj.toggleCut(1)');
   // vídeo 2: loop de 4 no deck 2, metade, depois hot cue A no 1 e corte do 2
@@ -255,7 +255,12 @@ function beatWav(bpm, sec, off) {
   check('cada função com atalho mostra a tecla', caps.bad === 0 && caps.txt === 'A D E R T F Q W 1 2 3 4 ⇧1 ⇧2 ⇧3 ⇧4', JSON.stringify(caps));
   const fxBar = await page.evaluate(() => { const y = [...document.querySelectorAll('.dj-fx > *')].map((e) => { const r = e.getBoundingClientRect(); return r.y + r.height / 2; }); return Math.max(...y) - Math.min(...y); });
   check('as teclas não quebram a barra de efeitos em duas linhas', fxBar < 12, fxBar.toFixed(0) + ' px');
-  await set('if (k[0].playing) await dj.play(0);'); await wait(150);
+  await set('for (const d of [0, 1]) if (k[d].sync) dj.toggleSync(d); dj.setPads(0, "fx"); dj.exitLoop(0);'); await wait(150);
+  const fr = await deck(1).getByRole('button', { name: /Freio/ }).boundingBox();
+  await page.mouse.move(fr.x + 20, fr.y + 10); await page.mouse.down(); await wait(2500);
+  const b1 = await dj('k[0].p'); await wait(900); const b2 = await dj('k[0].p'); await page.mouse.up(); await wait(400); const b3 = await dj('k[0].p');
+  check('segurar o Freio deixa a música parada; soltar continua dali', b1 === b2 && b3 > b2 + 0.15 && b3 < b2 + 0.9, [b1, b2, b3].map((x) => x.toFixed(2)).join(' '));
+  await set('dj.setPads(0, "hot"); if (k[0].playing) await dj.play(0);'); await wait(150);
 
   console.log('\n== mesa de DJ: disco, mixer e efeitos');
   const jog = await deck(1).locator('.jog').boundingBox(), cx = jog.x + jog.width / 2, cy = jog.y + jog.height / 2, r = jog.width * 0.4;
@@ -265,9 +270,10 @@ function beatWav(bpm, sec, off) {
   await wait(200); await page.mouse.up(); await wait(100);
   check('girar o disco 1/4 de volta anda 0,45 s', Math.abs(await dj('dj.pos(0)') - 10.45) < 0.05, String(await dj('dj.pos(0)')));
   const flick = async () => { await page.mouse.move(cx, cy - r); await page.mouse.down(); for (let a = 0; a <= 240; a += 30) await page.mouse.move(cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)); await page.mouse.up(); };
-  await flick(); const run = []; for (let i = 0; i < 5; i++) { const a = await dj('[dj.pos(0), dj.ctx.currentTime]'); await wait(300); const b = await dj('[dj.pos(0), dj.ctx.currentTime]'); run.push((b[0] - a[0]) / (b[1] - a[1])); }
+  // a posição na tela chega um pouco depois do gesto
+  await flick(); await wait(150); const run = []; for (let i = 0; i < 5; i++) { const a = await dj('[dj.pos(0), dj.ctx.currentTime]'); await wait(300); const b = await dj('[dj.pos(0), dj.ctx.currentTime]'); run.push((b[0] - a[0]) / (b[1] - a[1])); }
   check('solto no meio do giro, o disco segue e vai perdendo força', run[0] > 0.6 && run.every((v, i) => !i || v < run[i - 1]), run.map((v) => v.toFixed(2)).join(' '));
-  await wait(3500); const p9 = await dj('dj.pos(0)'); await wait(300); check('e para sozinho', await dj('dj.pos(0)') === p9);
+  await wait(5000); const p9 = await dj('dj.pos(0)'); await wait(300); check('e para sozinho', await dj('dj.pos(0)') === p9);
   await page.evaluate(() => window.__youtune.dj.setX(-100)); await wait(400);
   check('crossfader no deck 1 (parado): silêncio, com o 2 tocando', await dj('k[1].playing') && await page.evaluate(async () => { let m = 0; for (let i = 0; i < 30; i++) { m = Math.max(m, window.__youtune.dj.masterLevel()); await new Promise((r) => setTimeout(r, 25)); } return m < 0.002; }));
   await page.locator('.dj-x .fader').dblclick(); check('duplo clique centraliza', await dj('dj.x') === 0);

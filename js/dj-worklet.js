@@ -154,9 +154,10 @@ function djWorkletSource() {
       if (c.sync && this.playing) this.wantAlign = c.mult || 1;   // no próximo bloco, com os dois decks no mesmo instante
     }
 
-    /** Solta o efeito: a música volta para onde estaria se nada tivesse acontecido. */
+    /** Solta o efeito: a música volta para onde estaria se nada tivesse acontecido. O freio é diferente: segue de onde parou. */
     endFx() {
       if (!this.fx) return;
+      if (this.fx === 'brake') this.slip = this.pos;
       this.fx = null; this.roll = null; this.brake = 1;
       this.cut();
       this.pos = this.slip;
@@ -231,6 +232,7 @@ function djWorkletSource() {
             this.last = this.pos; this.lastV = v * b;
             this.pos += v * b;
             this.brake = Math.max(0, b - this.brakeStep * rate);
+            if (this.inLoop && this.pos >= this.loop.b) { this.cut(); this.pos -= this.loop.b - this.loop.a; }
           } else {
             const stretch = this.key && Math.abs(rate - 1) > 1e-5;
             if (stretch) {
@@ -315,7 +317,12 @@ function djWorkletSource() {
         case 'key': d.key = !!m.on; break;
         case 'loop': d.setLoop(m.on ? { a: m.a * d.fsr, b: m.b * d.fsr } : null); break;
         case 'align': this.align(m.d, m.mult); break;
-        case 'fx': if (m.on) d.startFx(m.kind, m.beats); else if (!m.kind || m.kind === d.fx) d.endFx(); break;
+        case 'fx': if (m.on) d.startFx(m.kind, m.beats); else if (!m.kind || m.kind === d.fx) {
+            const braked = d.fx === 'brake';
+            d.endFx();
+            if (braked && m.sync) this.align(m.d, m.mult);   // com Sync, volta já na batida do outro deck
+          }
+          break;
         case 'scratch':
           if (m.on && d.L) { d.endFx(); d.cut(); d.coast = null; d.scratch = true; d.target = d.pos; } else if (!m.on && d.scratch) {
             d.scratch = false; d.cut();

@@ -181,7 +181,7 @@ function Jog({ d, setInfo }: { d: DeckId; setInfo: Info }) {
 // ------------------------------------------------------------------ pads
 const MODES: { value: PadMode; label: string; help: string }[] = [
   { value: 'hot', label: 'Hot cue', help: 'Hot cue: aperte um pad vazio para marcar o ponto onde a música está. Aperte de novo para voltar a ele na hora. O × apaga a marca. As marcas ficam guardadas com a música.' },
-  { value: 'fx', label: 'Efeitos', help: 'Efeitos: valem enquanto você segura o pad. Ao soltar, a música volta para onde estaria, sem sair do ritmo.' },
+  { value: 'fx', label: 'Efeitos', help: 'Efeitos: valem enquanto você segura o pad. Ao soltar, a música volta para onde estaria, sem sair do ritmo. O Freio é diferente: a música para e, ao soltar, continua de onde parou.' },
   { value: 'jump', label: 'Pular', help: 'Pular: anda para trás ou para a frente um número certo de batidas, sem sair do ritmo.' },
   { value: 'sampler', label: 'Sons', help: 'Sons: tocam por cima da música. Os 4 da última fileira são seus: clique em um vazio para colocar um arquivo (MP3, WAV…). O lápis troca qualquer som por um seu. Os de mais de 2 segundos param se você apertar de novo.' },
 ];

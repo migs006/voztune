@@ -314,6 +314,7 @@ da página ensina em 4 passos, e passar o mouse em qualquer controle mostra o qu
 - **Decks:** Cue, Tocar, Sync (mesma velocidade e batidas juntas), velocidade com ou sem manter o tom,
   disco para scratch (solto no meio do giro, segue no embalo e perde força aos poucos), Empurrar, loop (4 batidas, ½, 2×, Entrada, Saída) e 8 pads com 4 funções:
   Hot cue, Efeitos (repetir, ao contrário, eco, reverb, freio), Pular e Sons.
+  O Freio para a música enquanto você segura e, ao soltar, ela continua de onde parou (com Sync ligado, já na batida do outro deck).
 - **Sons:** 8 prontos (corneta, sirene, subida, impacto, trovão, águia, espada e risada; os 4 últimos são
   gravações, ver `studio/src/dj/sons/ORIGEM.md`) e 4 lugares para os seus: clique em um pad vazio e
   escolha um MP3, WAV, M4A, OGG ou FLAC de até 60 segundos. Eles valem nos dois decks e ficam na Biblioteca.
@@ -395,7 +396,7 @@ npm run build        # verifica os tipos e gera index.html + assets/ na raiz
 npm test             # 340 testes do DSP (precisão, escala, retune, flex-tune, vibrato, notas editadas, formant, harmonizador, coro pelo teclado, distorção, synth, poli, arpejador, efeitos do synth, alta qualidade, reverb, gate, de-esser, nível, CPU)
 npm test             # + 29 testes de robustez: limite de 4 GB do WAV, WAV mono, MP3 longo, caminhos do servidor de desenvolvimento
 npm test             # + 34 testes da seção Música: grave, agudo, EQ, tom, saturação, compressor, 8D, eco, limitador, estourado
-npm test             # + 57 da mesa de DJ: velocidade, cue, loop, efeitos dos pads, scratch, sincronia, grade de batidas
+npm test             # + 62 da mesa de DJ: velocidade, cue, loop, efeitos dos pads, scratch, sincronia, grade de batidas
 npm run test:e2e     # 160 verificações no Chromium com microfone simulado (precisa do Playwright)
                      # + 67 de robustez: falta de espaço, cópia de segurança, histórico, AudioContext, microfone,
                      #   ganho de entrada, volume do fone, duas abas, cancelar exportação
@@ -403,7 +404,7 @@ npm run test:e2e     # 160 verificações no Chromium com microfone simulado (pr
                      # + 46 contra perda de áudio e de peso: sair sem salvar, gravação interrompida, lista de projetos
                      #   ilegível, excluir o projeto aberto, desfazer, exemplo sem arquivo, endereço quebrado,
                      #   microfone desconectado, análise com erro, MP3 sob demanda, gravação mono, memória
-                     # + 80 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
+                     # + 81 do menu, da página Synths e da mesa de DJ (incluindo as trocas de dois tutoriais, passo a passo)
 ```
 
 Depois de mudar algo em `studio/`, rode `npm run build` e envie também `index.html` e `assets/`:
